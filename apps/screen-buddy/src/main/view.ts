@@ -121,7 +121,7 @@ export function buildView(state: ShowState): ControlView {
     layers: DOCK_ORDER.flatMap((kind) => service.layers.filter((l) => l.kind === kind)).map((l) => layerView(state, l)),
     screens,
     displays: state.world.displays
-      .filter((d) => d.id !== state.world.primaryId)
+      .filter((d) => d.id !== state.world.operatorId)
       .map((d) => ({
         id: d.id,
         label: d.label,

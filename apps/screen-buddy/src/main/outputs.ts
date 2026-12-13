@@ -1,7 +1,7 @@
 import type { ActionResult, Rect, Service, Snapshot } from '../shared/model'
 import type { ControlView } from '../shared/view'
 import type { DisplayProvider } from './displays'
-import { apply, initialState, statusOf, syncWorld, type ShowState, type World } from './show'
+import { apply, initialState, statusOf, syncWorld, withNotice, type ShowState, type World } from './show'
 import { snapshotOf } from './snapshot'
 import { buildView } from './view'
 
@@ -23,10 +23,21 @@ export interface OutputWindows {
   open(placement: Placement): OutputWindow
 }
 
+/** The control window, as far as the show needs it: where it is, and putting it back. A BrowserWindow fits. */
+export interface ControlWindow {
+  getBounds(): Rect
+  setBounds(bounds: Rect): void
+}
+
 export interface Show {
   /** Takes anything: a malformed action is answered, not trusted. */
   act(action: unknown): ActionResult
   view(): ControlView
+  /**
+   * Call on the control window's 'moved' event. A drag onto a live output's display snaps the window back
+   * to where it last was; any other move makes its new display the operator display.
+   */
+  controlMoved(): void
   /** Calls `listener` after every change. Returns an unsubscribe. */
   onChange(listener: () => void): () => void
   stop(): void
@@ -36,10 +47,10 @@ const WINDOWED = { width: 960, height: 540 }
 
 /** A "Window on this Mac" screen: a centred window on the operator's display. */
 function windowBounds(world: World): Rect {
-  const primary = world.displays.find((d) => d.id === world.primaryId)?.bounds ?? { x: 0, y: 0, ...WINDOWED }
+  const operator = world.displays.find((d) => d.id === world.operatorId)?.bounds ?? { x: 0, y: 0, ...WINDOWED }
   return {
-    x: primary.x + Math.round((primary.width - WINDOWED.width) / 2),
-    y: primary.y + Math.round((primary.height - WINDOWED.height) / 2),
+    x: operator.x + Math.round((operator.width - WINDOWED.width) / 2),
+    y: operator.y + Math.round((operator.height - WINDOWED.height) / 2),
     ...WINDOWED,
   }
 }
@@ -64,15 +75,19 @@ const samePlace = (a: Placement, b: Placement): boolean =>
 /**
  * Runs the show: owns the state, applies actions, and keeps exactly one output window per live screen
  * on the right display as displays come and go (spec 13.4, 14.2). Every output gets the current snapshot.
+ * The operator display is the one the control window is on.
  */
 export function runShow(
   displays: DisplayProvider,
   windows: OutputWindows,
+  control: ControlWindow,
   service: Service,
   now: () => number = Date.now,
 ): Show {
-  const world = (): World => ({ displays: displays.list(), primaryId: displays.primaryId() })
+  const world = (): World => ({ displays: displays.list(), operatorId: displays.displayAt(control.getBounds()) })
   let state = initialState(service, world(), now())
+  // Where the control window last was on a display it may be on, and that display.
+  let lastGood = { bounds: control.getBounds(), displayId: state.world.operatorId }
   const open = new Map<string, { placement: Placement; window: OutputWindow; sent: string }>()
   const listeners = new Set<() => void>()
 
@@ -115,6 +130,23 @@ export function runShow(
       return result.ok ? { ok: true } : { ok: false, error: result.error }
     },
     view: () => buildView(state),
+    controlMoved() {
+      const bounds = control.getBounds()
+      const displayId = displays.displayAt(bounds)
+      // When the display it was on has gone, the OS moved the window: no snap-back (spec 14.2.7 applies).
+      const fromConnected = displays.list().some((d) => d.id === lastGood.displayId)
+      const live = state.screens.find(
+        (s) => s.target.type === 'display' && s.target.displayKey.id === displayId && statusOf(s, state) === 'live',
+      )
+      if (live && fromConnected) {
+        control.setBounds(lastGood.bounds)
+        state = withNotice(state, `${live.name} is live on that display.`)
+        render()
+        return
+      }
+      lastGood = { bounds, displayId }
+      sync()
+    },
     onChange(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)

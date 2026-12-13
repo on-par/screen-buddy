@@ -1,10 +1,10 @@
 import type { Action, DisplayInfo, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
 import { findCue, stepCue, type Cue } from './cues'
 
-/** The connected displays and which one is the operator's (the primary display). */
+/** The connected displays and which one is the operator's: the display the control window is on. */
 export interface World {
   displays: DisplayInfo[]
-  primaryId: string
+  operatorId: string
 }
 
 /** The whole show. Only `apply` and `syncWorld` make a new one. */
@@ -47,7 +47,7 @@ export function statusOf(screen: Screen, state: Pick<ShowState, 'world' | 'onAir
   if (screen.target.type === 'display') {
     const { id } = screen.target.displayKey
     const present = state.world.displays.some((d) => d.id === id)
-    if (!present || id === state.world.primaryId) return 'lost'
+    if (!present || id === state.world.operatorId) return 'lost'
   }
   return state.onAir ? 'live' : 'ready'
 }
@@ -55,6 +55,12 @@ export function statusOf(screen: Screen, state: Pick<ShowState, 'world' | 'onAir
 /** "Main", "Main and Lobby", "Main, Lobby and Stage". */
 export const joinNames = (names: string[]): string =>
   `${names.slice(0, -1).join(', ')}${names.length > 1 ? ' and ' : ''}${String(names.at(-1))}`
+
+/** A new toast for the operator. */
+export const withNotice = (state: ShowState, text: string): ShowState => ({
+  ...state,
+  notice: { id: (state.notice?.id ?? 0) + 1, text },
+})
 
 /** Takes in a new display list: marks screens lost or back, with a toast for those that came back. */
 export function syncWorld(state: ShowState, world: World, now: number): ShowState {
@@ -66,10 +72,8 @@ export function syncWorld(state: ShowState, world: World, now: number): ShowStat
     if (statusOf(screen, next) === 'lost') lostSince[screen.id] = since ?? now
     else if (since !== undefined) back.push(screen.name)
   }
-  const notice = back.length
-    ? { id: (state.notice?.id ?? 0) + 1, text: `${joinNames(back)} ${back.length === 1 ? 'is' : 'are'} back.` }
-    : state.notice
-  return { ...next, lostSince, notice }
+  const synced = { ...next, lostSince }
+  return back.length ? withNotice(synced, `${joinNames(back)} ${back.length === 1 ? 'is' : 'are'} back.`) : synced
 }
 
 const fail = (error: string): Applied => ({ ok: false, error })
@@ -78,7 +82,7 @@ const fail = (error: string): Applied => ({ ok: false, error })
 function displayTarget(state: ShowState, displayId: string, screenId?: string): Screen['target'] | string {
   const d = state.world.displays.find((x) => x.id === displayId)
   if (!d) return 'That display is not connected.'
-  if (displayId === state.world.primaryId) return 'That is the operator display.'
+  if (displayId === state.world.operatorId) return 'That is the operator display.'
   const user = state.screens.find(
     (s) => s.id !== screenId && s.target.type === 'display' && s.target.displayKey.id === displayId,
   )

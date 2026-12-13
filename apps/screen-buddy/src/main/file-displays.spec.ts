@@ -19,19 +19,19 @@ describe('fake displays file (test seam)', () => {
   })
 
   it('lists the displays and the operator display from the file', () => {
-    const displays = fileDisplays(file({ displays: [laptop, projector], primaryId: '1' }))
+    const displays = fileDisplays(file({ displays: [laptop, projector], operatorId: '1' }))
     expect(displays.list()).toEqual([laptop, projector])
-    expect(displays.primaryId()).toBe('1')
+    expect(displays.displayAt({ x: 0, y: 0, width: 1, height: 1 })).toBe('1')
     displays.stop()
   })
 
   it('rewriting the file plugs and unplugs displays, like a real change', async () => {
-    const path = file({ displays: [laptop], primaryId: '1' })
+    const path = file({ displays: [laptop], operatorId: '1' })
     const displays = fileDisplays(path, 10)
     const changed = new Promise<void>((resolve) => displays.onChange(resolve))
     await new Promise((resolve) => setTimeout(resolve, 60)) // let the watcher take its first look
 
-    writeFileSync(path, JSON.stringify({ displays: [laptop, projector], primaryId: '1' }))
+    writeFileSync(path, JSON.stringify({ displays: [laptop, projector], operatorId: '1' }))
     await changed
 
     expect(displays.list()).toEqual([laptop, projector])
@@ -39,7 +39,7 @@ describe('fake displays file (test seam)', () => {
   })
 
   it('stops telling a listener once it unsubscribes, and stops reading once stopped', async () => {
-    const path = file({ displays: [laptop], primaryId: '1' })
+    const path = file({ displays: [laptop], operatorId: '1' })
     const displays = fileDisplays(path, 10)
     const heard: string[] = []
     const off = displays.onChange(() => heard.push('first'))
@@ -47,12 +47,12 @@ describe('fake displays file (test seam)', () => {
     off()
     await new Promise((resolve) => setTimeout(resolve, 60))
 
-    writeFileSync(path, JSON.stringify({ displays: [laptop, projector], primaryId: '1' }))
+    writeFileSync(path, JSON.stringify({ displays: [laptop, projector], operatorId: '1' }))
     await changed
     expect(heard).toEqual([])
 
     displays.stop()
-    writeFileSync(path, JSON.stringify({ displays: [], primaryId: '1' }))
+    writeFileSync(path, JSON.stringify({ displays: [], operatorId: '1' }))
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(displays.list()).toEqual([laptop, projector])
   })
@@ -60,17 +60,17 @@ describe('fake displays file (test seam)', () => {
   it('reads a missing or malformed file as no displays, with one warn line naming the code', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 
-    expect(readDisplaysFile('/no/such/file.json')).toEqual({ displays: [], primaryId: '' })
-    expect(readDisplaysFile(file({ displays: [{ id: 2 }], primaryId: '1' }))).toEqual({ displays: [], primaryId: '' })
-    expect(readDisplaysFile(file({ displays: [{ ...laptop, bounds: { x: 0 } }], primaryId: '1' }))).toEqual({ displays: [], primaryId: '' })
-    expect(readDisplaysFile(file({ displays: [laptop], primaryId: 1 }))).toEqual({ displays: [], primaryId: '' })
-    expect(readDisplaysFile(file({ displays: [{ ...laptop, label: 3 }], primaryId: '1' }))).toEqual({ displays: [], primaryId: '' })
-    expect(readDisplaysFile(file({ displays: [{ ...laptop, bounds: null }], primaryId: '1' }))).toEqual({ displays: [], primaryId: '' })
-    expect(readDisplaysFile(file({ displays: [{ ...laptop, id: 1 }], primaryId: '1' }))).toEqual({ displays: [], primaryId: '' })
-    expect(readDisplaysFile(file({ displays: [null], primaryId: '1' }))).toEqual({ displays: [], primaryId: '' })
-    expect(readDisplaysFile(file({ displays: [{ id: '1', label: 'x' }], primaryId: '1' }))).toEqual({ displays: [], primaryId: '' })
-    expect(readDisplaysFile(file('null'))).toEqual({ displays: [], primaryId: '' })
-    expect(readDisplaysFile(file('{not json'))).toEqual({ displays: [], primaryId: '' })
+    expect(readDisplaysFile('/no/such/file.json')).toEqual({ displays: [], operatorId: '' })
+    expect(readDisplaysFile(file({ displays: [{ id: 2 }], operatorId: '1' }))).toEqual({ displays: [], operatorId: '' })
+    expect(readDisplaysFile(file({ displays: [{ ...laptop, bounds: { x: 0 } }], operatorId: '1' }))).toEqual({ displays: [], operatorId: '' })
+    expect(readDisplaysFile(file({ displays: [laptop], operatorId: 1 }))).toEqual({ displays: [], operatorId: '' })
+    expect(readDisplaysFile(file({ displays: [{ ...laptop, label: 3 }], operatorId: '1' }))).toEqual({ displays: [], operatorId: '' })
+    expect(readDisplaysFile(file({ displays: [{ ...laptop, bounds: null }], operatorId: '1' }))).toEqual({ displays: [], operatorId: '' })
+    expect(readDisplaysFile(file({ displays: [{ ...laptop, id: 1 }], operatorId: '1' }))).toEqual({ displays: [], operatorId: '' })
+    expect(readDisplaysFile(file({ displays: [null], operatorId: '1' }))).toEqual({ displays: [], operatorId: '' })
+    expect(readDisplaysFile(file({ displays: [{ id: '1', label: 'x' }], operatorId: '1' }))).toEqual({ displays: [], operatorId: '' })
+    expect(readDisplaysFile(file('null'))).toEqual({ displays: [], operatorId: '' })
+    expect(readDisplaysFile(file('{not json'))).toEqual({ displays: [], operatorId: '' })
 
     expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([
       '[screen-buddy] fake-displays read failed code=ENOENT',

@@ -14,14 +14,6 @@ const seam = testSeam(process.env, app.isPackaged)
 function start(): void {
   const displays: DisplayProvider = seam.fakeDisplaysPath ? fileDisplays(seam.fakeDisplaysPath) : electronDisplays
   const outputs = outputWindows(seam.fakeDisplaysPath !== null)
-  const show = runShow(displays, outputs, sampleService(), clock(seam.nowStart))
-
-  // The control window's door to the action layer. A later API door calls the same `show.act`.
-  ipcMain.handle('show:view', () => show.view())
-  ipcMain.handle('show:act', (_event, action: unknown) => show.act(action))
-  if (seam.outputHook) {
-    Object.assign(globalThis, { screenBuddyE2E: { outputs: () => outputs.reports() } })
-  }
 
   // macOS keeps a window within its screen (enableLargerThanScreen is off), so no display lookup is needed here.
   const control = new BrowserWindow({
@@ -35,6 +27,16 @@ function start(): void {
     webPreferences: securePreferences('control'),
   })
   control.once('ready-to-show', () => control.show())
+  // The operator display is the one the control window is on: it opens on the primary display, then follows the window.
+  const show = runShow(displays, outputs, control, sampleService(), clock(seam.nowStart))
+  control.on('moved', () => show.controlMoved())
+
+  // The control window's door to the action layer. A later API door calls the same `show.act`.
+  ipcMain.handle('show:view', () => show.view())
+  ipcMain.handle('show:act', (_event, action: unknown) => show.act(action))
+  if (seam.outputHook) {
+    Object.assign(globalThis, { screenBuddyE2E: { outputs: () => outputs.reports() } })
+  }
   const unsubscribe = show.onChange(() => {
     if (!control.isDestroyed()) control.webContents.send('show:view', show.view())
   })

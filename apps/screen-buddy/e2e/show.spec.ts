@@ -170,7 +170,7 @@ test('a display unplugged mid-show, Reconnect, return and Pick another display (
   await expect.poll(() => slides(launched)).toEqual({ '2': VERSE_2, '4': VERSE_2, window: VERSE_2 })
   await expect(card(control, 'Lobby')).toContainText('Side TV')
 
-  // 44, 47: when Main's display becomes the operator display it goes lost; the window screen never does.
+  // 44, 47: when the control window ends up on Main's display (the OS moved it), Main goes lost; the window screen never does.
   launched.displays([laptop, projector, side], projector.id)
   await expect.poll(() => slides(launched)).toEqual({ '4': VERSE_2, window: VERSE_2 })
   await expect(card(control, 'Main')).toContainText('Display unplugged')

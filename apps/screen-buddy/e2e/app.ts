@@ -25,14 +25,14 @@ export interface Launched {
   app: ElectronApplication
   control: Page
   /** Rewrites the fake displays file: a plug or unplug, as the OS would report it. */
-  displays(list: FakeDisplay[], primaryId?: string): void
+  displays(list: FakeDisplay[], operatorId?: string): void
   /** What each output drew, read through the output hook. */
   outputs(): Promise<Output[]>
 }
 
 export async function launch(env: Record<string, string> = { SCREEN_BUDDY_E2E: '1' }, initial = [laptop, projector, tv]): Promise<Launched> {
   const file = join(mkdtempSync(join(tmpdir(), 'screen-buddy-e2e-')), 'displays.json')
-  const displays = (list: FakeDisplay[], primaryId = laptop.id) => writeFileSync(file, JSON.stringify({ displays: list, primaryId }))
+  const displays = (list: FakeDisplay[], operatorId = laptop.id) => writeFileSync(file, JSON.stringify({ displays: list, operatorId }))
   displays(initial)
   const app = await electron.launch({
     args: [resolve(import.meta.dirname, '..')],

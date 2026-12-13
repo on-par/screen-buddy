@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Action, DisplayInfo, Section, Service, Snapshot } from '../shared/model'
+import type { Action, DisplayInfo, Rect, Section, Service, Snapshot } from '../shared/model'
 import { FakeDisplays } from './fake-displays'
 import { runShow, type OutputWindows, type Placement } from './outputs'
 import { sampleService } from './sample-service'
@@ -34,20 +34,32 @@ function recorder(): OutputWindows & { opened: Output[] } {
   }
 }
 
+/** Control window bounds that sit on display `d`. */
+const over = (d: DisplayInfo): Rect => ({ x: d.bounds.x + 36, y: d.bounds.y + 41, width: 1440, height: 900 })
+
 const showing = (output: Output | undefined): string[] =>
   (output?.shown.at(-1)?.layers ?? []).map((l) => (l.kind === 'slide' ? l.lines.join(' / ') : `${l.kind}:${l.media.id}`))
 
-function setUp(displays = new FakeDisplays([laptop, projector, tv], laptop.id), service: Service = sampleService()) {
+function setUp(displays = new FakeDisplays([laptop, projector, tv]), service: Service = sampleService()) {
   const windows = recorder()
   let time = 1_000
-  const show = runShow(displays, windows, service, () => time)
+  // The control window opens on the laptop. `place` is the OS moving it; `drag` is the operator moving it.
+  let controlAt = over(laptop)
+  const control = { getBounds: () => controlAt, setBounds: (bounds: Rect) => (controlAt = bounds) }
+  const show = runShow(displays, windows, control, service, () => time)
+  const place = (bounds: Rect) => (controlAt = bounds)
   const act = (action: unknown) => show.act(action)
   const ok = (...actions: Action[]) => {
     for (const action of actions) expect(act(action)).toEqual({ ok: true })
   }
   const screen = (name: string) => show.view().screens.find((s) => s.name === name)
   const outputOf = (displayId: string | null) => windows.opened.find((o) => o.placement.displayId === displayId)
-  return { displays, windows, show, act, ok, screen, outputOf, tick: (ms: number) => (time += ms) }
+  const drag = (bounds: Rect) => {
+    place(bounds)
+    show.controlMoved()
+  }
+  const controlBounds = () => controlAt
+  return { displays, windows, show, act, ok, screen, outputOf, place, drag, controlBounds, tick: (ms: number) => (time += ms) }
 }
 
 const addMain: Action = { type: 'add_screen', name: 'Main', target: { type: 'display', displayId: projector.id } }
@@ -150,7 +162,7 @@ const lines = (view: ReturnType<typeof setUp>['show']) =>
   view.view().screens[0]?.label
 
 function liveWithThree() {
-  const t = setUp(new FakeDisplays([laptop, projector, tv, side], laptop.id))
+  const t = setUp(new FakeDisplays([laptop, projector, tv, side]))
   t.ok(addMain, addLobby, addBooth, cue(1), { type: 'go_live' })
   return t
 }
@@ -251,14 +263,14 @@ describe('Go Live and End show', () => {
   })
 
   it('centres a window screen on the operator display, wherever it is listed', () => {
-    const { ok, windows } = setUp(new FakeDisplays([projector, laptop], laptop.id))
+    const { ok, windows } = setUp(new FakeDisplays([projector, laptop]))
     ok(addBooth, { type: 'go_live' })
 
     expect(windows.opened.map((o) => o.placement.bounds)).toEqual([{ x: 276, y: 221, width: 960, height: 540 }])
   })
 
   it('places a window screen at the origin when no operator display is reported', () => {
-    const { ok, windows } = setUp(new FakeDisplays([], '1'))
+    const { ok, windows } = setUp(new FakeDisplays([]))
     ok(addBooth, { type: 'go_live' })
 
     expect(windows.opened.map((o) => o.placement.bounds)).toEqual([{ x: 0, y: 0, width: 960, height: 540 }])
@@ -614,24 +626,13 @@ describe('a display that goes away mid-show', () => {
 
   it('moves a live output to the picked display at once, even a mirrored one with the same bounds (43)', () => {
     const mirror: DisplayInfo = { id: '9', label: 'Mirror', bounds: tv.bounds }
-    const { ok, outputOf } = setUp(new FakeDisplays([laptop, projector, tv, mirror], laptop.id))
+    const { ok, outputOf } = setUp(new FakeDisplays([laptop, projector, tv, mirror]))
     ok(addLobby, { type: 'go_live' })
 
     ok({ type: 'assign_display', screenId: 'screen-1', displayId: mirror.id })
 
     expect(outputOf('3')).toBeUndefined()
     expect(outputOf('9')?.placement).toEqual({ screenId: 'screen-1', displayId: '9', bounds: tv.bounds, covers: true })
-  })
-
-  it('goes lost when its display becomes the operator display, and never opens there (44)', () => {
-    const { displays, windows, screen, outputOf } = liveWithThree()
-    const lobby = outputOf('3')
-
-    displays.setPrimary(projector.id)
-
-    expect(screen('Main')?.status).toBe('lost')
-    expect(windows.opened.map((o) => o.placement.displayId)).toEqual(['3', null])
-    expect(outputOf('3')).toBe(lobby)
   })
 
   it('counts several lost screens in the banner (46)', () => {
@@ -648,17 +649,6 @@ describe('a display that goes away mid-show', () => {
       title: '3 screens lost.',
       detail: 'Booth is still live. Nothing else changed.',
     })
-  })
-
-  it('a window screen keeps its window when the operator display changes', () => {
-    const { displays, outputOf } = liveWithThree()
-    const booth = outputOf(null)
-
-    displays.setPrimary(side.id)
-    displays.resize(side.id, { x: 0, y: 0, width: 800, height: 600 })
-
-    expect(outputOf(null)).toBe(booth)
-    expect(booth?.shown).toHaveLength(1)
   })
 
   it('a window screen is never lost, whatever happens to the displays (47)', () => {
@@ -716,5 +706,72 @@ describe('a display that goes away mid-show', () => {
     displays.plug(tv)
 
     expect(changes).toBe(1)
+  })
+})
+
+describe('the operator display is the one the control window is on', () => {
+  it('a drag onto a live output\'s display snaps the window back; the output keeps running, with a toast each time', () => {
+    const { drag, controlBounds, show, screen, outputOf } = liveWithThree()
+    const main = outputOf('2')
+    let changes = 0
+    show.onChange(() => changes++)
+
+    drag(over(projector))
+    expect(controlBounds()).toEqual(over(laptop))
+    expect(show.view().notice).toEqual({ id: 1, text: 'Main is live on that display.' })
+    expect(changes).toBe(1)
+
+    drag(over(projector))
+    expect(controlBounds()).toEqual(over(laptop))
+    expect(show.view().notice).toEqual({ id: 2, text: 'Main is live on that display.' })
+    expect(screen('Main')?.status).toBe('live')
+    expect(outputOf('2')).toBe(main)
+    expect(main?.shown).toHaveLength(1)
+  })
+
+  it('a drag onto a free display makes it the operator display and the place to snap back to', () => {
+    const { drag, controlBounds, show, outputOf } = liveWithThree()
+    const booth = outputOf(null)
+
+    drag(over(side))
+    expect(controlBounds()).toEqual(over(side))
+    expect(show.view().displays.map((d) => d.id)).toEqual(['1', '2', '3'])
+    expect(show.view().notice).toBeNull()
+    expect(outputOf(null)).toBe(booth)
+
+    drag(over(tv))
+    expect(controlBounds()).toEqual(over(side))
+  })
+
+  it('off air, a drag onto a screen\'s display is allowed and that screen goes lost (44)', () => {
+    const { ok, drag, controlBounds, screen } = setUp()
+    ok(addMain)
+
+    drag(over(projector))
+
+    expect(controlBounds()).toEqual(over(projector))
+    expect(screen('Main')?.status).toBe('lost')
+  })
+
+  it('when the operator display goes away, the OS moves the window onto a live display and that output goes lost (44)', () => {
+    const { displays, place, show, controlBounds, screen, outputOf, windows } = liveWithThree()
+
+    displays.unplug(laptop.id)
+    place(over(projector))
+    show.controlMoved()
+
+    expect(controlBounds()).toEqual(over(projector))
+    expect(screen('Main')?.status).toBe('lost')
+    expect(outputOf('2')).toBeUndefined()
+    expect(windows.opened.map((o) => o.placement.displayId)).toEqual(['3', null])
+  })
+
+  it('a display change finds the window wherever the OS put it, with no move event', () => {
+    const { displays, place, screen } = liveWithThree()
+
+    place(over(projector))
+    displays.unplug(laptop.id)
+
+    expect(screen('Main')?.status).toBe('lost')
   })
 })

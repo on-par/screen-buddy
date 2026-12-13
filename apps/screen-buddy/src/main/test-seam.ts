@@ -1,6 +1,6 @@
 /** The test seam of spec 1.1 (Q-F), switched on only by SCREEN_BUDDY_E2E=1 in an unpackaged build (acceptance 124). */
 export interface TestSeam {
-  /** JSON file `{ displays, primaryId }` that stands in for the real displays. */
+  /** JSON file `{ displays, operatorId }` that stands in for the real displays. */
   fakeDisplaysPath: string | null
   /** Expose what each output drew to `electronApp.evaluate`. */
   outputHook: boolean

@@ -4,7 +4,7 @@ import { warn } from '../shared/warn'
 
 interface DisplaysFile {
   displays: DisplayInfo[]
-  primaryId: string
+  operatorId: string
 }
 
 /** Anything but null or undefined can be read by key (a number or string just reads as undefined). */
@@ -20,15 +20,15 @@ function isDisplay(d: unknown): d is DisplayInfo {
 export function readDisplaysFile(path: string): DisplaysFile {
   try {
     const data: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    if (isObject(data) && typeof data['primaryId'] === 'string' && Array.isArray(data['displays'])) {
+    if (isObject(data) && typeof data['operatorId'] === 'string' && Array.isArray(data['displays'])) {
       const displays: unknown[] = data['displays']
-      if (displays.every(isDisplay)) return { displays, primaryId: data['primaryId'] }
+      if (displays.every(isDisplay)) return { displays, operatorId: data['operatorId'] }
     }
     warn('fake-displays read', Object.assign(new Error(), { code: 'BAD_SHAPE' }))
   } catch (error) {
     warn('fake-displays read', error)
   }
-  return { displays: [], primaryId: '' }
+  return { displays: [], operatorId: '' }
 }
 
 /**
@@ -45,7 +45,8 @@ export function fileDisplays(path: string, pollMs = 50): DisplayProvider & { sto
   watchFile(path, { interval: pollMs }, changed)
   return {
     list: () => [...current.displays],
-    primaryId: () => current.primaryId,
+    // The file names the display the control window is on, whatever the window's real bounds.
+    displayAt: () => current.operatorId,
     onChange(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)

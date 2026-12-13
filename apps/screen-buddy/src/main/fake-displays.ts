@@ -5,10 +5,7 @@ export class FakeDisplays implements DisplayProvider {
   private displays: DisplayInfo[]
   private readonly listeners = new Set<() => void>()
 
-  constructor(
-    displays: DisplayInfo[],
-    private primary: string,
-  ) {
+  constructor(displays: DisplayInfo[]) {
     this.displays = [...displays]
   }
 
@@ -16,8 +13,12 @@ export class FakeDisplays implements DisplayProvider {
     return [...this.displays]
   }
 
-  primaryId(): string {
-    return this.primary
+  /** The display that holds the centre of `bounds`, or '' when none does. */
+  displayAt({ x, y, width, height }: Rect): string {
+    const cx = x + width / 2
+    const cy = y + height / 2
+    const hit = this.displays.find(({ bounds: b }) => cx >= b.x && cx < b.x + b.width && cy >= b.y && cy < b.y + b.height)
+    return hit?.id ?? ''
   }
 
   onChange(listener: () => void): () => void {
@@ -38,12 +39,6 @@ export class FakeDisplays implements DisplayProvider {
 
   resize(id: string, bounds: Rect): void {
     this.displays = this.displays.map((d) => (d.id === id ? { ...d, bounds } : d))
-    this.emit()
-  }
-
-  /** The operator makes another display the primary one, as in macOS Displays settings. */
-  setPrimary(id: string): void {
-    this.primary = id
     this.emit()
   }
 
