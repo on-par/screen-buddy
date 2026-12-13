@@ -1,3 +1,4 @@
+import '@vitejs/plugin-react/preamble' // dev fast refresh without an inline script the CSP would block
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
