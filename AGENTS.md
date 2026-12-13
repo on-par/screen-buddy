@@ -10,7 +10,7 @@ How to work in this repo, for coding agents and people.
 
 ## Verify
 
-`scripts/verify` (or `npm run verify`) is the one gate, and CI runs exactly it. Stages, in order: typecheck, lint, test (Vitest), e2e (build + Playwright `_electron` smoke), mutation (Stryker, break at 80%). It stops at the first failure and names the stage. Run it before every push.
+`scripts/verify` (or `npm run verify`) is the one gate, and CI runs exactly it. Stages, in order: typecheck, lint (oxlint, type-aware), test (Vitest with coverage, fails under 80% lines), e2e (build + Playwright `_electron` smoke), mutation (Stryker, break at 80%). It stops at the first failure and names the stage. Run it before every push.
 
 ## Rules
 
@@ -22,3 +22,8 @@ How to work in this repo, for coding agents and people.
 - Never commit with `--no-verify` or otherwise skip hooks. Never force-push or push to `main`.
 - Docs are only this file, `docs/adr/` and `README.md`.
 - Keep it simple: subtract before you add, no speculative abstractions.
+
+## Deferred
+
+- Pre-commit hook (`oxlint --fix`) and the `schema` verify stage: wait for the milestone that adds `.screenbuddy` files.
+- `packages/tokens`: waits for Pixel's palette.
