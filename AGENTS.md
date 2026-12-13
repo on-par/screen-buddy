@@ -15,6 +15,7 @@ How to work in this repo, for coding agents and people.
 ## Rules
 
 - Display logic goes through the `DisplayProvider` port (`src/main/displays.ts`), never Electron's `screen` directly. Tests use `FakeDisplays`.
+- The files excluded from coverage (`index.ts`, `electron-displays.ts`, `output-window.ts`, `pages.ts`, `src/renderer/**`) stay thin adapters with no business logic.
 - Tests describe behaviour a user could observe (which window opens on which display). No tests of private functions, internal state or call counts.
 - No silent error swallowing: every catch or fallback logs one warn line with the identifier and the error code, never a body or a token.
 - Renderers keep `contextIsolation`, `sandbox` and no Node integration.
@@ -27,3 +28,5 @@ How to work in this repo, for coding agents and people.
 
 - Pre-commit hook (`oxlint --fix`) and the `schema` verify stage: wait for the milestone that adds `.screenbuddy` files.
 - `packages/tokens`: waits for Pixel's palette.
+- A separate `build` stage in verify (today the e2e stage builds).
+- Matching a display by label plus pixel size when its id changes (spec 14.2).
