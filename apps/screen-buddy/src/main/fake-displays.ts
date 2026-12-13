@@ -1,0 +1,47 @@
+import type { DisplayInfo, DisplayProvider, Rect } from './displays'
+
+/** In-memory display provider for behaviour tests. Each change notifies listeners like a real plug or unplug. */
+export class FakeDisplays implements DisplayProvider {
+  private displays: DisplayInfo[]
+  private readonly listeners = new Set<() => void>()
+
+  constructor(
+    displays: DisplayInfo[],
+    private primary: string,
+  ) {
+    this.displays = [...displays]
+  }
+
+  list(): DisplayInfo[] {
+    return [...this.displays]
+  }
+
+  primaryId(): string {
+    return this.primary
+  }
+
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  /** Like macOS, a newly plugged display may be listed before the ones already there. */
+  plug(display: DisplayInfo): void {
+    this.displays.unshift(display)
+    this.emit()
+  }
+
+  unplug(id: string): void {
+    this.displays = this.displays.filter((d) => d.id !== id)
+    this.emit()
+  }
+
+  resize(id: string, bounds: Rect): void {
+    this.displays = this.displays.map((d) => (d.id === id ? { ...d, bounds } : d))
+    this.emit()
+  }
+
+  private emit(): void {
+    for (const listener of this.listeners) listener()
+  }
+}
