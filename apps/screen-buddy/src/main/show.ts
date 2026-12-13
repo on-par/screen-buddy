@@ -7,7 +7,7 @@ export interface World {
   operatorId: string
 }
 
-/** The whole show. Only `apply` and `syncWorld` make a new one. */
+/** The whole show. Only `apply`, `syncWorld` and `withNotice` make a new one. */
 export interface ShowState {
   service: Service
   screens: Screen[]
