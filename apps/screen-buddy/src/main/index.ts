@@ -29,7 +29,12 @@ function start(): void {
   control.once('ready-to-show', () => control.show())
   // The operator display is the one the control window is on: it opens on the primary display, then follows the window.
   const show = runShow(displays, outputs, control, sampleService(), clock(seam.nowStart))
-  control.on('moved', () => show.controlMoved())
+  // On macOS 'moved' fires all through a drag, so wait for the window to settle before judging where it landed.
+  let settle: ReturnType<typeof setTimeout> | undefined
+  control.on('moved', () => {
+    clearTimeout(settle)
+    settle = setTimeout(() => show.controlMoved(), 250)
+  })
 
   // The control window's door to the action layer. A later API door calls the same `show.act`.
   ipcMain.handle('show:view', () => show.view())
@@ -43,6 +48,7 @@ function start(): void {
   loadPage(control, 'control')
 
   control.on('closed', () => {
+    clearTimeout(settle)
     unsubscribe()
     show.stop()
     app.quit()
