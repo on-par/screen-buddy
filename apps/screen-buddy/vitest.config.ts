@@ -10,6 +10,7 @@ export default defineConfig({
       // Electron-bound code cannot load under Vitest; the Playwright smoke test (e2e stage) covers it.
       exclude: [
         'src/**/*.spec.ts',
+        'src/main/fake-displays.ts',
         'src/main/index.ts',
         'src/main/electron-displays.ts',
         'src/main/output-window.ts',
