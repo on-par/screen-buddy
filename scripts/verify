@@ -13,9 +13,9 @@ run() {
   fi
 }
 
-run lint npm run lint
 run typecheck npm run typecheck
+run lint npm run lint
 run test npm run test
 run e2e npm run e2e
 run mutation npm run mutation
-echo "verify passed: lint, typecheck, test, e2e, mutation"
+echo "verify passed: typecheck, lint, test, e2e, mutation"

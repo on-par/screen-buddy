@@ -18,7 +18,7 @@ npm run dev --workspace screen-buddy
 scripts/verify   # or: npm run verify
 ```
 
-Runs lint, typecheck, unit tests, the Electron smoke test and mutation testing, and stops at the first failing stage.
+Runs typecheck, lint, unit tests, the Electron smoke test and mutation testing, and stops at the first failing stage.
 
 ## Licence
 

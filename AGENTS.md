@@ -10,7 +10,7 @@ How to work in this repo, for coding agents and people.
 
 ## Verify
 
-`scripts/verify` (or `npm run verify`) is the one gate, and CI runs exactly it. Stages, in order: lint, typecheck, test (Vitest), e2e (build + Playwright `_electron` smoke), mutation (Stryker, break at 80%). It stops at the first failure and names the stage. Run it before every push.
+`scripts/verify` (or `npm run verify`) is the one gate, and CI runs exactly it. Stages, in order: typecheck, lint, test (Vitest), e2e (build + Playwright `_electron` smoke), mutation (Stryker, break at 80%). It stops at the first failure and names the stage. Run it before every push.
 
 ## Rules
 
