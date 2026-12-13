@@ -169,7 +169,7 @@ describe('the action door', () => {
     'go_live',
     { type: 'add_screen', target: { type: 'window' } },
     { type: 'add_screen', name: 'Main' },
-    { type: 'add_screen', name: 'Main', target: { type: 'stage' } },
+    { type: 'add_screen', name: 'Main', target: { type: 'stage', displayId: '2' } },
     { type: 'add_screen', name: 'Main', target: { type: 'display' } },
     { type: 'assign_display', screenId: 'screen-1' },
     { type: 'assign_display', displayId: '2' },

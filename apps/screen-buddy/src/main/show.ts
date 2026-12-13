@@ -138,11 +138,7 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
 }
 const SHAPE_OF = new Map<unknown, (action: Record<string, unknown>) => boolean>(Object.entries(SHAPES))
 
-function isAction(value: unknown): value is Action {
-  if (!isRecord(value)) return false
-  const shape = SHAPE_OF.get(value['type'])
-  return shape !== undefined && shape(value)
-}
+const isAction = (value: unknown): value is Action => isRecord(value) && SHAPE_OF.get(value['type'])?.(value) === true
 
 /** The one action layer: every change to the show goes through here, whichever door it came in by. */
 export function apply(state: ShowState, input: unknown, now: number): Applied {
