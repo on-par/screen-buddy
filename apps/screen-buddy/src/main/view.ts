@@ -1,0 +1,137 @@
+import type { Item, Layer, LayerKind, Snapshot, SnapshotLayer } from '../shared/model'
+import type { ControlView, LayerView, ScreenView } from '../shared/view'
+import { cuesOf, findCue, stepCue, type Cue } from './cues'
+import { joinNames, statusOf, type ShowState } from './show'
+import { snapshotOf, visibleLayers } from './snapshot'
+
+const LAYER_TEXT: Record<LayerKind, { name: string; key: string; hint: string }> = {
+  overlay: { name: 'Overlay', key: 'F4', hint: 'Clock, bug, countdown' },
+  lowerThird: { name: 'Lower third', key: 'F3', hint: 'Names, credits' },
+  slide: { name: 'Slide', key: 'F2', hint: 'Lyrics and text' },
+  background: { name: 'Background', key: 'F1', hint: 'Stills and loops' },
+}
+const DOCK_ORDER: LayerKind[] = ['overlay', 'lowerThird', 'slide', 'background']
+
+const still = (layers: SnapshotLayer[]): Snapshot => ({ layers, transition: { kind: 'cut' }, at: 0 })
+
+/** A cue as it would look on screen: the item's background (or the current one) under the slide. */
+function cueThumb(state: ShowState, item: Item, cue: Cue): Snapshot {
+  const background = item.background ?? state.service.layers.find((l) => l.kind === 'background')?.content
+  return still([
+    ...(background ? [{ kind: 'background' as const, media: background, opacity: 1 }] : []),
+    { kind: 'slide', lines: cue.slide.content.lines, opacity: 1 },
+  ])
+}
+
+function layerView(state: ShowState, layer: Layer): LayerView {
+  const { kind } = layer
+  const text = LAYER_TEXT[kind]
+  const shown = visibleLayers({ ...state.service, layers: [{ ...layer, cleared: false }] })
+  const base = { kind, key: text.key, cleared: layer.cleared }
+  if (!shown.length) return { ...base, name: text.name, detail: text.hint, empty: true, thumb: null }
+  const { itemId, cueIndex } = state.service.live
+  const item = state.service.items.find((i) => i.id === itemId)
+  const name = kind === 'slide' && item ? item.title : 'Aurora'
+  const detail = base.cleared
+    ? 'Cleared'
+    : kind === 'slide' && item && cueIndex !== null
+      ? `${findCue(state.service, { itemId: item.id, cueIndex })?.sectionName} · slide ${cueIndex + 1} of ${cuesOf(item).length}`
+      : 'Built-in · procedural'
+  return { ...base, name, detail, empty: false, thumb: still(shown) }
+}
+
+function screenView(state: ShowState, snapshot: Snapshot, screen: ShowState['screens'][number]): ScreenView {
+  const status = statusOf(screen, state)
+  const { target } = screen
+  const port =
+    target.type === 'window'
+      ? 'Window'
+      : status === 'lost'
+        ? 'Lost'
+        : `${target.displayKey.label} · ${target.displayKey.width}×${target.displayKey.height}`
+  const slide = snapshot.layers.find((l) => l.kind === 'slide')
+  return {
+    id: screen.id,
+    name: screen.name,
+    kind: target.type,
+    status,
+    subtitle: { ready: 'Ready', live: 'Live', lost: 'Display unplugged' }[status],
+    port,
+    lastSeenAt: state.lostSince[screen.id] ?? null,
+    snapshot,
+    label: slide ? slide.lines.join('\n') : snapshot.layers.length ? 'Background only' : 'Nothing live',
+  }
+}
+
+/** Spec 14.2: one lost screen is named, with who is still live; several are counted. */
+function banner(screens: ScreenView[]): ControlView['banner'] {
+  const lost = screens.filter((s) => s.status === 'lost')
+  const first = lost[0]
+  if (!first) return null
+  const live = screens.filter((s) => s.status === 'live').map((s) => s.name)
+  const stillLive = live.length ? `${joinNames(live)} ${live.length === 1 ? 'is' : 'are'} still live. ` : ''
+  return {
+    screenId: first.id,
+    title: lost.length === 1 ? `${first.name} lost its display.` : `${lost.length} screens lost.`,
+    detail: `${stillLive}Nothing else changed.`,
+  }
+}
+
+function freeName(state: ShowState): string {
+  const taken = new Set(state.screens.map((s) => s.name.toLowerCase()))
+  let n = state.screens.length + 1
+  while (taken.has(`screen ${n}`)) n++
+  return `Screen ${n}`
+}
+
+/** Everything the control window shows, worked out from the show state. */
+export function buildView(state: ShowState): ControlView {
+  const { service } = state
+  const snapshot = snapshotOf(service, state.changedAt)
+  const screens = state.screens.map((s) => screenView(state, snapshot, s))
+  const lostCount = screens.filter((s) => s.status === 'lost').length
+  const { itemId, cueIndex } = service.live
+  const next = stepCue(service, state.selectedItemId, 1)
+  const nextItem = service.items.find((i) => i.id === next?.itemId)
+  return {
+    items: service.items.map((item) => ({
+      id: item.id,
+      title: item.title,
+      cues: cuesOf(item).map((cue) => ({
+        cueIndex: cue.cueIndex,
+        number: String(cue.cueIndex + 1).padStart(2, '0'),
+        section: cue.sectionName,
+        lines: cue.slide.content.lines,
+        thumb: cueThumb(state, item, cue),
+      })),
+    })),
+    selectedItemId: state.selectedItemId,
+    live: itemId !== null && cueIndex !== null ? { itemId, cueIndex } : null,
+    next:
+      next && nextItem
+        ? {
+            itemId: next.itemId,
+            cueIndex: next.cueIndex,
+            lines: next.slide.content.lines,
+            section: next.sectionName,
+            thumb: cueThumb(state, nextItem, next),
+          }
+        : null,
+    onAir: state.onAir,
+    layers: DOCK_ORDER.flatMap((kind) => service.layers.filter((l) => l.kind === kind)).map((l) => layerView(state, l)),
+    screens,
+    displays: state.world.displays
+      .filter((d) => d.id !== state.world.operatorId)
+      .map((d) => ({
+        id: d.id,
+        label: d.label,
+        size: `${d.bounds.width}×${d.bounds.height}`,
+        usedBy:
+          state.screens.find((s) => s.target.type === 'display' && s.target.displayKey.id === d.id)?.name ?? null,
+      })),
+    suggestedName: freeName(state),
+    lostChip: lostCount ? `${lostCount} screen${lostCount === 1 ? '' : 's'} lost` : null,
+    banner: banner(screens),
+    notice: state.notice,
+  }
+}

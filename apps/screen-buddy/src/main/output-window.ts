@@ -1,34 +1,71 @@
-import { BrowserWindow } from 'electron'
-import type { Placement } from './output'
+import { BrowserWindow, ipcMain } from 'electron'
+import type { FrameReport, Snapshot } from '../shared/model'
+import type { OutputWindows, Placement } from './outputs'
 import { loadPage, securePreferences } from './pages'
 
-/** Opens the output window. A covering window follows the borderless recipe in the spec, not native fullscreen. */
-export function openOutputWindow({ bounds, covers }: Placement): { close(): void } {
-  const win = new BrowserWindow({
-    ...bounds,
-    show: false,
-    backgroundColor: '#000000',
-    ...(covers && {
-      frame: false,
-      focusable: false,
-      fullscreenable: false,
-      hasShadow: false,
-      roundedCorners: false,
-      enableLargerThanScreen: true,
-    }),
-    webPreferences: { ...securePreferences, backgroundThrottling: false },
+export interface OutputReport {
+  screenId: string
+  displayId: string | null
+  bounds: { x: number; y: number; width: number; height: number }
+  frame: FrameReport | null
+}
+
+/**
+ * Opens output windows. A display output follows the borderless recipe of spec 1.1 (Q-E), not native fullscreen;
+ * a window screen is a normal framed window. No output ever takes focus or keys.
+ * `small` (test seam only): every output is a small framed window tagged with its fake display id.
+ */
+export function outputWindows(small: boolean): OutputWindows & { reports(): OutputReport[] } {
+  const reports = new Map<number, OutputReport>()
+  ipcMain.on('output:frame', (event, frame: FrameReport) => {
+    const report = reports.get(event.sender.id)
+    if (report) report.frame = frame
   })
-  if (covers) {
-    win.setSimpleFullScreen(true)
-    win.setAlwaysOnTop(true, 'screen-saver')
-  }
-  win.once('ready-to-show', () => {
-    win.showInactive()
-  })
-  loadPage(win, 'output')
+
   return {
-    close: () => {
-      if (!win.isDestroyed()) win.close()
+    reports: () => [...reports.values()],
+    open(placement: Placement) {
+      const covers = placement.covers && !small
+      const win = new BrowserWindow({
+        ...(small ? { width: 480, height: 270 } : placement.bounds),
+        title: 'Screen Buddy Output',
+        show: false,
+        focusable: false,
+        backgroundColor: '#000000',
+        ...(covers && {
+          frame: false,
+          fullscreenable: false,
+          hasShadow: false,
+          roundedCorners: false,
+          enableLargerThanScreen: true,
+        }),
+        webPreferences: { ...securePreferences('output'), backgroundThrottling: false },
+      })
+      if (covers) {
+        win.setSimpleFullScreen(true)
+        win.setAlwaysOnTop(true, 'screen-saver')
+      }
+      const id = win.webContents.id
+      reports.set(id, { screenId: placement.screenId, displayId: placement.displayId, bounds: placement.bounds, frame: null })
+      let latest: Snapshot | null = null
+      let loaded = false
+      win.webContents.once('did-finish-load', () => {
+        loaded = true
+        if (latest) win.webContents.send('output:snapshot', latest)
+      })
+      win.once('ready-to-show', () => win.showInactive())
+      win.once('closed', () => reports.delete(id))
+      loadPage(win, 'output', `screen=${placement.screenId}&display=${placement.displayId ?? 'window'}`)
+      return {
+        show(snapshot) {
+          latest = snapshot
+          if (loaded && !win.isDestroyed()) win.webContents.send('output:snapshot', snapshot)
+        },
+        close() {
+          reports.delete(id)
+          if (!win.isDestroyed()) win.close()
+        },
+      }
     },
   }
 }

@@ -10,7 +10,7 @@ const toInfo = (display: Display): DisplayInfo => ({
 /** The real display provider. Use only after the app is ready. */
 export const electronDisplays: DisplayProvider = {
   list: () => screen.getAllDisplays().map(toInfo),
-  primaryId: () => String(screen.getPrimaryDisplay().id),
+  displayAt: (bounds) => String(screen.getDisplayMatching(bounds).id),
   onChange(listener) {
     screen.on('display-added', listener)
     screen.on('display-removed', listener)

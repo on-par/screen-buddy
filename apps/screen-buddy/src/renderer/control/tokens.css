@@ -1,0 +1,108 @@
+/* Spec 6 design tokens (Atlas), handwritten until packages/tokens lands with the palette. */
+:root {
+  /* 6.1 Color */
+  --color-canvas-inner: #1d1e27;
+  --color-canvas-outer: #0d0e12;
+  --color-canvas-dot: rgba(255, 255, 255, 0.075);
+  --canvas-dot-pitch: 26px;
+  --color-glass: rgba(30, 31, 40, 0.72);
+  --glass-blur: blur(22px) saturate(1.3);
+  --color-glass-edge: rgba(255, 255, 255, 0.09);
+  --color-text: #f1f0f5;
+  --color-mute: #9a99a8;
+  --color-faint: #62616f;
+  --color-live: #ff4d6a;
+  --color-warn: #ff9f5a;
+  --color-ok: #4ade80;
+  --color-accent: linear-gradient(90deg, #ff9a76, #b48cff);
+  --color-selected: rgba(255, 255, 255, 0.1);
+  --layer-background: #5eead4;
+  --layer-slide: #a5b4fc;
+  --layer-lower-third: #fcd34d;
+  --layer-overlay: #f9a8d4;
+
+  /* 6.2 Type */
+  --font-display: 'Bricolage Grotesque Variable', sans-serif;
+  --font-ui: 'Inter Variable', sans-serif;
+  --font-mono: 'Geist Mono Variable', monospace;
+  --type-display: 800 34px/1.1 var(--font-display);
+  --type-display-tracking: -0.02em;
+  --type-heading: 700 18px/1.2 var(--font-display);
+  --type-subheading: 700 15px/1.2 var(--font-display);
+  --type-body: 500 13px/1.45 var(--font-ui);
+  --type-small: 500 12px/1.4 var(--font-ui);
+  --type-mono: 600 10.5px/1 var(--font-mono);
+  --type-mono-tracking: 0.1em;
+
+  /* 6.3 Spacing, radius, motion, depth */
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-22: 22px;
+  --space-26: 26px;
+  --space-40: 40px;
+  --radius-input: 8px;
+  --radius-thumb: 10px;
+  --radius-preview: 14px;
+  --radius-puck: 18px;
+  --radius-panel: 22px;
+  --radius-card: 24px;
+  --radius-rail: 26px;
+  --radius-pill: 999px;
+  --motion-spring: 150ms;
+  --motion-hover: 200ms;
+  --shadow-glass: 0 30px 60px -20px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --ring-live: 0 0 0 2px #ffffff, 0 0 0 5px #ff4d6a, 0 10px 30px -6px rgba(255, 77, 106, 0.6);
+  --ring-next: 0 0 0 2px #a5b4fc;
+  --ring-selected: 0 0 0 2px #ffffff;
+  --focus-ring: 2px solid #ffffff;
+  --focus-offset: 2px;
+
+  /* Spec 5 sizes */
+  --toolbar-top: 20px;
+  --toolbar-height: 56px;
+  --dock-left: 24px;
+  --dock-top: 96px;
+  --dock-width: 300px;
+  --puck-height: 74px;
+  --puck-thumb-width: 96px;
+  --puck-thumb-height: 54px;
+  --card-width: 380px;
+  --add-card-width: 220px;
+  --add-card-height: 124px;
+  --next-width: 340px;
+  --next-thumb-width: 150px;
+  --next-thumb-height: 84px;
+  --rail-inset: 24px;
+  --rail-bottom: 20px;
+  --cues-across: 8;
+  --cue-min-width: 200px;
+  --popover-min-width: 250px;
+  --banner-top: 84px;
+  --banner-width: 960px;
+  --banner-height: 52px;
+  --toast-bottom: 120px;
+  --toast-width: 520px;
+}
+
+/* Narrow windows, 1280 to 1599 wide (spec 5). */
+@media (max-width: 1599px) {
+  :root {
+    --dock-width: 240px;
+    --puck-thumb-width: 72px;
+    --puck-thumb-height: 40px;
+    --card-width: 320px;
+    --cues-across: 5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-spring: 0ms;
+    --motion-hover: 0ms;
+  }
+}

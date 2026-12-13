@@ -1,0 +1,28 @@
+/** The test seam of spec 1.1 (Q-F), switched on only by SCREEN_BUDDY_E2E=1 in an unpackaged build (acceptance 124). */
+export interface TestSeam {
+  /** JSON file `{ displays, operatorId }` that stands in for the real displays. */
+  fakeDisplaysPath: string | null
+  /** Expose what each output drew to `electronApp.evaluate`. */
+  outputHook: boolean
+  /** Start of the app clock (ms since epoch), from SCREEN_BUDDY_NOW. */
+  nowStart: number | null
+}
+
+const OFF: TestSeam = { fakeDisplaysPath: null, outputHook: false, nowStart: null }
+
+export function testSeam(env: Record<string, string | undefined>, isPackaged: boolean): TestSeam {
+  if (isPackaged || env['SCREEN_BUDDY_E2E'] !== '1') return OFF
+  const now = Date.parse(String(env['SCREEN_BUDDY_NOW']))
+  return {
+    fakeDisplaysPath: env['SCREEN_BUDDY_FAKE_DISPLAYS'] || null,
+    outputHook: true,
+    nowStart: Number.isNaN(now) ? null : now,
+  }
+}
+
+/** The app clock: real time, or real time shifted to start at `nowStart`. */
+export function clock(nowStart: number | null, realNow: () => number = Date.now): () => number {
+  if (nowStart === null) return realNow
+  const offset = nowStart - realNow()
+  return () => realNow() + offset
+}

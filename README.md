@@ -2,7 +2,7 @@
 
 Lyrics and slides for worship, church and events. An Electron app for macOS that puts content on any number of screens.
 
-Status: M0 scaffold. The app opens a control window and one output window that clears to a solid colour.
+Status: first Show view. Add screens on detected displays or as windows, click cues from a sample song, Go Live to open one output per screen. A screen whose display is unplugged goes lost and comes back when the same display returns.
 
 ## Run
 
