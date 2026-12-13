@@ -10,7 +10,7 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "lint": "eslint .",
+    "lint": "oxlint --type-aware --deny-warnings",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "e2e": "npm run e2e --workspaces --if-present",
@@ -18,10 +18,8 @@
     "verify": "scripts/verify"
   },
   "devDependencies": {
-    "@eslint/js": "10.0.1",
-    "eslint": "10.17.0",
-    "globals": "17.15.0",
-    "typescript": "6.0.3",
-    "typescript-eslint": "8.75.0"
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "typescript": "6.0.3"
   }
 }

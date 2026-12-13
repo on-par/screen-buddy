@@ -10,7 +10,7 @@ const windowShowing = (app: ElectronApplication, page: string): Page => {
 test('launches with a control window and an output window', async () => {
   const app = await electron.launch({ args: [resolve(import.meta.dirname, '..')] })
   try {
-    await expect.poll(async () => (await Promise.all(app.windows().map((w) => w.title()))).sort()).toEqual([
+    await expect.poll(async () => (await Promise.all(app.windows().map((w) => w.title()))).toSorted()).toEqual([
       'Screen Buddy',
       'Screen Buddy Output',
     ])

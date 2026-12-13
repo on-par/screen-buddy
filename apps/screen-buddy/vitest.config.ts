@@ -4,5 +4,19 @@ export default defineConfig({
   test: {
     include: ['src/**/*.spec.ts'],
     environment: 'node',
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      // Electron-bound code cannot load under Vitest; the Playwright smoke test (e2e stage) covers it.
+      exclude: [
+        'src/**/*.spec.ts',
+        'src/main/index.ts',
+        'src/main/electron-displays.ts',
+        'src/main/output-window.ts',
+        'src/main/pages.ts',
+        'src/renderer/**',
+      ],
+      thresholds: { lines: 80 },
+    },
   },
 })

@@ -10,7 +10,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
-    "test": "vitest run",
+    "test": "vitest run --coverage",
     "e2e": "electron-vite build && playwright test",
     "mutation": "stryker run"
   },
@@ -27,6 +27,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "@vitest/coverage-v8": "5.1.2",
     "electron": "45.7.0",
     "electron-vite": "6.0.0",
     "typescript": "6.0.3",
