@@ -25,6 +25,22 @@ function start(): void {
   })
 }
 
+// The app only shows its own pages: no navigation, new windows or permission grants.
+app.on('web-contents-created', (_event, contents) => {
+  contents.on('will-navigate', (event) => {
+    event.preventDefault()
+    console.warn('[screen-buddy] navigate blocked code=NAVIGATION_DENIED')
+  })
+  contents.setWindowOpenHandler(() => {
+    console.warn('[screen-buddy] window-open blocked code=WINDOW_OPEN_DENIED')
+    return { action: 'deny' }
+  })
+  contents.session.setPermissionRequestHandler((_contents, permission, callback) => {
+    console.warn(`[screen-buddy] permission ${permission} blocked code=PERMISSION_DENIED`)
+    callback(false)
+  })
+})
+
 app
   .whenReady()
   .then(start)
