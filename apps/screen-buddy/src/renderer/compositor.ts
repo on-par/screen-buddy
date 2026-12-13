@@ -1,0 +1,179 @@
+// The compositor: raw WebGL2, at most one quad per layer, bottom to top (spec 1.1, Q-C).
+// Outputs draw with it full size; the control window draws its previews with the same code.
+import type { FrameReport, Snapshot, SnapshotLayer } from '../shared/model'
+import { fitText, slideTextBox } from '../shared/text-fit'
+
+export const SLIDE_FONT = "'Inter Variable', sans-serif"
+
+const VERTEX = `#version 300 es
+out vec2 vUv;
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  vUv = p;
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`
+
+// Aurora: soft teal, blue and violet glows drifting over deep navy. Premultiplied output.
+const AURORA = `#version 300 es
+precision highp float;
+uniform vec2 uRes;
+uniform float uTime;
+uniform float uOpacity;
+in vec2 vUv;
+out vec4 o;
+vec3 glow(vec2 p, vec2 c, float r, vec3 col) {
+  vec2 d = p - c;
+  return col * exp(-dot(d, d) / (r * r));
+}
+void main() {
+  float a = uRes.x / uRes.y;
+  vec2 p = vec2(vUv.x * a, vUv.y);
+  float t = uTime * 0.12;
+  vec3 c = vec3(0.035, 0.04, 0.10);
+  c += glow(p, vec2(a * (0.24 + 0.05 * sin(t * 1.3)), 0.78 + 0.06 * cos(t)), 0.42, vec3(0.10, 0.52, 0.48));
+  c += glow(p, vec2(a * (0.52 + 0.06 * cos(t * 0.9)), 0.86 + 0.04 * sin(t * 1.7)), 0.32, vec3(0.08, 0.30, 0.78));
+  c += glow(p, vec2(a * (0.72 + 0.05 * sin(t * 1.1)), 0.22 + 0.06 * cos(t * 1.4)), 0.46, vec3(0.42, 0.20, 0.82));
+  c += glow(p, vec2(a * (0.30 + 0.05 * cos(t * 1.6)), 0.16), 0.34, vec3(0.20, 0.14, 0.52));
+  o = vec4(c * uOpacity, uOpacity);
+}`
+
+const TEXTURE = `#version 300 es
+precision mediump float;
+uniform sampler2D uTex;
+uniform float uOpacity;
+in vec2 vUv;
+out vec4 o;
+void main() { o = texture(uTex, vUv) * uOpacity; }`
+
+function program(gl: WebGL2RenderingContext, fragment: string): WebGLProgram {
+  const prog = gl.createProgram()
+  for (const [type, source] of [
+    [gl.VERTEX_SHADER, VERTEX],
+    [gl.FRAGMENT_SHADER, fragment],
+  ] as const) {
+    const shader = gl.createShader(type)
+    if (!shader) continue
+    gl.shaderSource(shader, source)
+    gl.compileShader(shader)
+    gl.attachShader(prog, shader)
+  }
+  gl.linkProgram(prog)
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) console.warn('[screen-buddy] compositor-shader failed code=LINK_FAILED')
+  return prog
+}
+
+/** Slide text drawn into a 2D canvas at the output's pixel size, fitted to the safe area. */
+function textCanvas(lines: string[], width: number, height: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) {
+    console.warn('[screen-buddy] compositor-text failed code=NO_2D_CONTEXT')
+    return canvas
+  }
+  const box = slideTextBox(width, height)
+  const measure = (text: string, size: number): number => {
+    ctx.font = `600 ${size}px ${SLIDE_FONT}`
+    return ctx.measureText(text).width
+  }
+  const fitted = fitText(lines, box, box.size, measure)
+  ctx.font = `600 ${fitted.size}px ${SLIDE_FONT}`
+  ctx.fillStyle = '#ffffff'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.35)'
+  ctx.shadowBlur = fitted.size * 0.25
+  const step = fitted.size * fitted.lineHeight
+  const top = box.y + (box.height - step * fitted.lines.length) / 2 + step / 2
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(box.x, box.y, box.width, box.height)
+  ctx.clip()
+  fitted.lines.forEach((line, i) => ctx.fillText(line, width / 2, top + i * step))
+  ctx.restore()
+  return canvas
+}
+
+export interface Compositor {
+  /** Draws `snapshot` at `width`×`height` device pixels at time `seconds`, and says what it drew. */
+  draw(snapshot: Snapshot, width: number, height: number, seconds: number): FrameReport
+  readonly canvas: HTMLCanvasElement
+}
+
+const report = (layer: SnapshotLayer): FrameReport['layers'][number] =>
+  layer.kind === 'slide'
+    ? { kind: 'slide', text: layer.lines.join('\n'), opacity: layer.opacity }
+    : { kind: 'background', media: layer.media.id, opacity: layer.opacity }
+
+export function createCompositor(canvas: HTMLCanvasElement, preserveDrawingBuffer = false): Compositor | null {
+  const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, alpha: false, preserveDrawingBuffer })
+  if (!gl) {
+    console.warn('[screen-buddy] compositor-webgl2 failed code=NO_WEBGL2')
+    return null
+  }
+  const aurora = program(gl, AURORA)
+  const textured = program(gl, TEXTURE)
+  const textures = new Map<string, WebGLTexture>()
+  gl.enable(gl.BLEND)
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+
+  // Slide text uses Inter; until it has loaded, text would be drawn in a fallback font, so redraw once it is in.
+  document.fonts.load(`600 48px ${SLIDE_FONT}`).then(
+    () => {
+      for (const texture of textures.values()) gl.deleteTexture(texture)
+      textures.clear()
+    },
+    (error: unknown) => console.warn(`[screen-buddy] compositor-font failed code=${error instanceof Error ? error.name : 'unknown'}`),
+  )
+
+  const textTexture = (lines: string[], width: number, height: number): WebGLTexture => {
+    const key = `${width}x${height}|${lines.join('\n')}`
+    const cached = textures.get(key)
+    if (cached) return cached
+    const texture = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, texture)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, textCanvas(lines, width, height))
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    textures.set(key, texture)
+    const oldest = textures.size > 32 ? textures.keys().next().value : undefined
+    if (oldest !== undefined) {
+      gl.deleteTexture(textures.get(oldest) ?? null)
+      textures.delete(oldest)
+    }
+    return texture
+  }
+
+  return {
+    canvas,
+    draw(snapshot, width, height, seconds) {
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width
+        canvas.height = height
+      }
+      gl.viewport(0, 0, width, height)
+      gl.clearColor(0, 0, 0, 1)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      for (const layer of snapshot.layers) {
+        if (layer.kind === 'background') {
+          gl.useProgram(aurora)
+          gl.uniform2f(gl.getUniformLocation(aurora, 'uRes'), width, height)
+          gl.uniform1f(gl.getUniformLocation(aurora, 'uTime'), seconds)
+          gl.uniform1f(gl.getUniformLocation(aurora, 'uOpacity'), layer.opacity)
+        } else {
+          gl.useProgram(textured)
+          gl.activeTexture(gl.TEXTURE0)
+          gl.bindTexture(gl.TEXTURE_2D, textTexture(layer.lines, width, height))
+          gl.uniform1i(gl.getUniformLocation(textured, 'uTex'), 0)
+          gl.uniform1f(gl.getUniformLocation(textured, 'uOpacity'), layer.opacity)
+        }
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+      }
+      return { layers: snapshot.layers.map(report) }
+    },
+  }
+}
