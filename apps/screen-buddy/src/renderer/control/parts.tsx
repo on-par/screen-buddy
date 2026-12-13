@@ -2,9 +2,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Action, ActionResult } from '../../shared/model'
 import type { DisplayView } from '../../shared/view'
+import { warn } from '../../shared/warn'
 
-/** Sends an action to the show. Every change goes through here and the main process's action layer. */
-export const act = (action: Action): Promise<ActionResult> => window.buddy.act(action)
+/**
+ * Sends an action to the show. Every change goes through here and the main process's action layer.
+ * If the send itself fails, logs one warn line (the action type and the error code) and answers null.
+ */
+export const act = (action: Action): Promise<ActionResult | null> =>
+  window.buddy.act(action).catch((error: unknown) => {
+    warn(`act ${action.type}`, error)
+    return null
+  })
 
 /** A small popover that closes on Esc or a click outside it. */
 export function Popover({ onClose, className = '', label, children }: { onClose: () => void; className?: string; label: string; children: ReactNode }) {

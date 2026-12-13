@@ -77,7 +77,7 @@ function Banner({ view, banner }: { view: ControlView; banner: NonNullable<Contr
   if (closed === key) return null
   const reconnect = async () => {
     const result = await act({ type: 'reconnect', screenId: banner.screenId })
-    if (!result.ok) {
+    if (result && !result.ok) {
       setMissing({ key, text: result.error })
       shake()
     }
@@ -166,7 +166,7 @@ export function App() {
       if (!action) return
       event.preventDefault()
       void act(action).then((result) => {
-        if (result.ok) return
+        if (!result || result.ok) return
         setToast({ id: Date.now(), text: result.error })
         if (action.type === 'next' || action.type === 'prev') shakeNext()
       })

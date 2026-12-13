@@ -7,7 +7,7 @@ import { runShow } from './outputs'
 import { loadPage, securePreferences } from './pages'
 import { sampleService } from './sample-service'
 import { clock, testSeam } from './test-seam'
-import { warn } from './warn'
+import { warn } from '../shared/warn'
 
 const seam = testSeam(process.env, app.isPackaged)
 

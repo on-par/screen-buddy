@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { app, type BrowserWindow } from 'electron'
-import { warn } from './warn'
+import { warn } from '../shared/warn'
 
 export type Page = 'control' | 'output'
 

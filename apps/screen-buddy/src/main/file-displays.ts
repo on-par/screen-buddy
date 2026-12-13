@@ -1,6 +1,6 @@
 import { readFileSync, unwatchFile, watchFile } from 'node:fs'
 import type { DisplayInfo, DisplayProvider } from './displays'
-import { warn } from './warn'
+import { warn } from '../shared/warn'
 
 interface DisplaysFile {
   displays: DisplayInfo[]

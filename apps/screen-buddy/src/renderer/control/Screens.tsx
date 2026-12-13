@@ -48,6 +48,7 @@ export function AddScreen({ view, onClose, className }: { view: ControlView; onC
   const [error, setError] = useState<string | null>(null)
   const add = async (target: { type: 'display'; displayId: string } | { type: 'window' }) => {
     const result = await act({ type: 'add_screen', name, target })
+    if (!result) return
     if (result.ok) onClose()
     else setError(result.error)
   }
