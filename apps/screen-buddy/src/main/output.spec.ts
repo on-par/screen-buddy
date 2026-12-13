@@ -51,24 +51,28 @@ describe('output window', () => {
     ])
   })
 
-  it('falls back to a window on the operator display when its display is unplugged', () => {
+  it('is lost, with no window on the operator display, when its display is unplugged', () => {
     const displays = new FakeDisplays([laptop, projector], laptop.id)
     const windows = screens()
-    runOutput(displays, windows)
+    const output = runOutput(displays, windows)
 
     displays.unplug(projector.id)
 
-    expect(windows.shown).toEqual([windowedOnLaptop])
+    expect(output.status()).toBe('lost')
+    expect(windows.shown).toEqual([])
   })
 
-  it('moves to another secondary display when its display is unplugged', () => {
+  it('stays lost instead of moving to another display, and returns when its display comes back', () => {
     const displays = new FakeDisplays([laptop, projector, tv], laptop.id)
     const windows = screens()
-    runOutput(displays, windows)
+    const output = runOutput(displays, windows)
 
     displays.unplug(projector.id)
+    expect(windows.shown).toEqual([])
 
-    expect(windows.shown).toEqual([covering(tv)])
+    displays.plug(projector)
+    expect(output.status()).toBe('live')
+    expect(windows.shown).toEqual([covering(projector)])
   })
 
   it('moves onto a display that is plugged in while it sits on the operator display', () => {
@@ -116,18 +120,19 @@ describe('output window', () => {
 
   it('opens no window when no display is reported', () => {
     const windows = screens()
-    runOutput(new FakeDisplays([], laptop.id), windows)
+    const output = runOutput(new FakeDisplays([], laptop.id), windows)
 
+    expect(output.status()).toBe('none')
     expect(windows.shown).toEqual([])
   })
 
   it('closes its window and ignores display changes after it stops', () => {
     const displays = new FakeDisplays([laptop, projector], laptop.id)
     const windows = screens()
-    const stop = runOutput(displays, windows)
+    const output = runOutput(displays, windows)
 
-    stop()
-    displays.unplug(projector.id)
+    output.stop()
+    displays.plug(tv)
 
     expect(windows.shown).toEqual([])
   })

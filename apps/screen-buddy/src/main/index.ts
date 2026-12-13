@@ -18,9 +18,9 @@ function start(): void {
   })
   loadPage(control, 'control')
 
-  const stopOutput = runOutput(electronDisplays, { open: openOutputWindow })
+  const output = runOutput(electronDisplays, { open: openOutputWindow })
   control.on('closed', () => {
-    stopOutput()
+    output.stop()
     app.quit()
   })
 }

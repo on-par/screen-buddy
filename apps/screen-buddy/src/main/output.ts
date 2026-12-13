@@ -14,7 +14,7 @@ export interface OutputWindows {
 const WINDOWED = { width: 960, height: 540 }
 
 /**
- * Picks the output's display: the one it is on if that is still a secondary display, else the first secondary.
+ * Picks the output's display when it is not lost: the one it covers, else the first secondary display.
  * With only the operator's (primary) display, the output is a window on it, never covering it.
  */
 function placeOutput(displays: DisplayInfo[], primaryId: string, currentId?: string): Placement | null {
@@ -36,12 +36,33 @@ function placeOutput(displays: DisplayInfo[], primaryId: string, currentId?: str
   }
 }
 
-/** Keeps one output window on the right display as displays come and go. Returns a stop function. */
-export function runOutput(displays: DisplayProvider, windows: OutputWindows): () => void {
+/** `lost`: the display it covered is gone, so its window is closed and it waits for that display (spec 14.2). */
+export type OutputStatus = 'live' | 'lost' | 'none'
+
+/**
+ * Keeps one output window on the right display as displays come and go.
+ * An output whose display is unplugged is lost: it is never moved to another display on its own,
+ * and comes back only when the same display does.
+ */
+export function runOutput(
+  displays: DisplayProvider,
+  windows: OutputWindows,
+): { status(): OutputStatus; stop(): void } {
   let current: { placement: Placement; window: { close(): void } } | undefined
+  let lostId: string | undefined
 
   const reconcile = (): void => {
-    const next = placeOutput(displays.list(), displays.primaryId(), current?.placement.displayId)
+    const list = displays.list()
+    const primaryId = displays.primaryId()
+    const coveredId = current?.placement.covers ? current.placement.displayId : lostId
+    if (coveredId !== undefined && !list.some((d) => d.id === coveredId && d.id !== primaryId)) {
+      current?.window.close()
+      current = undefined
+      lostId = coveredId
+      return
+    }
+    lostId = undefined
+    const next = placeOutput(list, primaryId, coveredId)
     if (current && next && JSON.stringify(current.placement) === JSON.stringify(next)) return
     current?.window.close()
     current = next ? { placement: next, window: windows.open(next) } : undefined
@@ -49,9 +70,12 @@ export function runOutput(displays: DisplayProvider, windows: OutputWindows): ()
 
   reconcile()
   const unsubscribe = displays.onChange(reconcile)
-  return () => {
-    unsubscribe()
-    current?.window.close()
-    current = undefined
+  return {
+    status: () => (current ? 'live' : lostId === undefined ? 'none' : 'lost'),
+    stop() {
+      unsubscribe()
+      current?.window.close()
+      current = undefined
+    },
   }
 }
