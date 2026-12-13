@@ -1,15 +1,6 @@
-export interface Rect {
-  x: number
-  y: number
-  width: number
-  height: number
-}
+import type { DisplayInfo } from '../shared/model'
 
-export interface DisplayInfo {
-  id: string
-  label: string
-  bounds: Rect
-}
+export type { DisplayInfo, Rect } from '../shared/model'
 
 /** Port for everything the app needs to know about connected displays. */
 export interface DisplayProvider {

@@ -25,9 +25,9 @@ export class FakeDisplays implements DisplayProvider {
     return () => this.listeners.delete(listener)
   }
 
-  /** Like macOS, a newly plugged display may be listed before the ones already there. */
-  plug(display: DisplayInfo): void {
-    this.displays.unshift(display)
+  /** Plugs one or more displays at once. Like macOS, a newly plugged display may be listed before the ones already there. */
+  plug(...displays: DisplayInfo[]): void {
+    this.displays.unshift(...displays)
     this.emit()
   }
 

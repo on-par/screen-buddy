@@ -15,6 +15,7 @@ export default defineConfig({
         'src/main/electron-displays.ts',
         'src/main/output-window.ts',
         'src/main/pages.ts',
+        'src/preload/**',
         'src/renderer/**',
       ],
       thresholds: { lines: 80 },
