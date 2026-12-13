@@ -1,0 +1,10 @@
+{
+  "$schema": "../../node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "checkers": ["typescript"],
+  "tsconfigFile": "tsconfig.node.json",
+  "mutate": ["src/main/output.ts"],
+  "reporters": ["clear-text", "dots"],
+  "thresholds": { "high": 90, "low": 80, "break": 80 },
+  "concurrency": 2
+}

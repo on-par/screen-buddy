@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# The one verify script. CI runs exactly this. Stops at the first failing stage and names it.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+run() {
+  local stage=$1
+  shift
+  echo "==> verify: $stage"
+  if ! "$@"; then
+    echo "verify FAILED at stage: $stage" >&2
+    exit 1
+  fi
+}
+
+run lint npm run lint
+run typecheck npm run typecheck
+run test npm run test
+run e2e npm run e2e
+run mutation npm run mutation
+echo "verify passed: lint, typecheck, test, e2e, mutation"
