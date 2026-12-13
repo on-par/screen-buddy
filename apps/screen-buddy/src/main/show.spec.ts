@@ -41,7 +41,7 @@ function setUp(displays = new FakeDisplays([laptop, projector, tv], laptop.id), 
   const windows = recorder()
   let time = 1_000
   const show = runShow(displays, windows, service, () => time)
-  const act = (action: Action) => show.act(action)
+  const act = (action: unknown) => show.act(action)
   const ok = (...actions: Action[]) => {
     for (const action of actions) expect(act(action)).toEqual({ ok: true })
   }
@@ -160,9 +160,34 @@ describe('the action door', () => {
     const { act, show } = setUp()
     const before = show.view()
 
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a malformed message, as it could arrive over IPC
-    expect(act(JSON.parse('{"type":"format_disk"}') as Action)).toEqual({ ok: false, error: 'Unknown action.' })
+    expect(act(JSON.parse('{"type":"format_disk"}'))).toEqual({ ok: false, error: 'Unknown action.' })
     expect(show.view()).toEqual(before)
+  })
+
+  it.each([
+    null,
+    'go_live',
+    { type: 'add_screen', target: { type: 'window' } },
+    { type: 'add_screen', name: 'Main' },
+    { type: 'add_screen', name: 'Main', target: { type: 'stage' } },
+    { type: 'add_screen', name: 'Main', target: { type: 'display' } },
+    { type: 'assign_display', screenId: 'screen-1' },
+    { type: 'assign_display', displayId: '2' },
+    { type: 'reconnect' },
+    { type: 'select_item', itemId: 7 },
+    { type: 'go_to_cue', itemId: 'amazing-grace', cueIndex: '1' },
+    { type: 'go_to_cue', cueIndex: 1 },
+    { type: 'clear_layer', layer: 'everything' },
+    { type: 'restore_layer' },
+  ])('answers a malformed action instead of changing anything: %j', (malformed) => {
+    const { act, ok, show, windows } = setUp()
+    ok(addMain, cue(0), { type: 'go_live' })
+    const before = show.view()
+
+    expect(act(malformed)).toEqual({ ok: false, error: 'Unknown action.' })
+    expect(show.view()).toEqual(before)
+    expect(act({ type: 'next' })).toEqual({ ok: true })
+    expect(windows.opened).toHaveLength(1)
   })
 })
 

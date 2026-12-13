@@ -1,4 +1,4 @@
-import type { Action, ActionResult, Rect, Service, Snapshot } from '../shared/model'
+import type { ActionResult, Rect, Service, Snapshot } from '../shared/model'
 import type { ControlView } from '../shared/view'
 import type { DisplayProvider } from './displays'
 import { apply, initialState, statusOf, syncWorld, type ShowState, type World } from './show'
@@ -24,7 +24,8 @@ export interface OutputWindows {
 }
 
 export interface Show {
-  act(action: Action): ActionResult
+  /** Takes anything: a malformed action is answered, not trusted. */
+  act(action: unknown): ActionResult
   view(): ControlView
   /** Calls `listener` after every change. Returns an unsubscribe. */
   onChange(listener: () => void): () => void

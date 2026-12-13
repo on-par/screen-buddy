@@ -1,5 +1,4 @@
 import { app, BrowserWindow, ipcMain, screen } from 'electron'
-import type { Action } from '../shared/model'
 import type { DisplayProvider } from './displays'
 import { electronDisplays } from './electron-displays'
 import { fileDisplays } from './file-displays'
@@ -19,7 +18,7 @@ function start(): void {
 
   // The control window's door to the action layer. A later API door calls the same `show.act`.
   ipcMain.handle('show:view', () => show.view())
-  ipcMain.handle('show:act', (_event, action: Action) => show.act(action))
+  ipcMain.handle('show:act', (_event, action: unknown) => show.act(action))
   if (seam.outputHook) {
     Object.assign(globalThis, { screenBuddyE2E: { outputs: () => outputs.reports() } })
   }

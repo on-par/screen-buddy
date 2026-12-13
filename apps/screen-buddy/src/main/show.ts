@@ -113,16 +113,48 @@ const setCleared = (state: ShowState, kinds: LayerKind[], cleared: boolean, now:
   changedAt: now,
 })
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+const isText = (value: unknown): value is string => typeof value === 'string'
+const LAYER_KINDS: unknown[] = ['background', 'slide', 'lowerThird', 'overlay'] satisfies LayerKind[]
+
+function isTarget(target: unknown): boolean {
+  return isRecord(target) && (target['type'] === 'window' || (target['type'] === 'display' && isText(target['displayId'])))
+}
+
+/** The fields each action needs. Actions arrive over IPC (and later the API), so none is trusted before it is checked. */
+const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolean> = {
+  add_screen: (a) => isText(a['name']) && isTarget(a['target']),
+  assign_display: (a) => isText(a['screenId']) && isText(a['displayId']),
+  reconnect: (a) => isText(a['screenId']),
+  go_live: () => true,
+  end_show: () => true,
+  select_item: (a) => isText(a['itemId']),
+  go_to_cue: (a) => isText(a['itemId']) && Number.isInteger(a['cueIndex']),
+  next: () => true,
+  prev: () => true,
+  clear_layer: (a) => LAYER_KINDS.includes(a['layer']),
+  restore_layer: (a) => LAYER_KINDS.includes(a['layer']),
+  clear_all: () => true,
+}
+const SHAPE_OF = new Map<unknown, (action: Record<string, unknown>) => boolean>(Object.entries(SHAPES))
+
+function isAction(value: unknown): value is Action {
+  if (!isRecord(value)) return false
+  const shape = SHAPE_OF.get(value['type'])
+  return shape !== undefined && shape(value)
+}
+
 /** The one action layer: every change to the show goes through here, whichever door it came in by. */
-export function apply(state: ShowState, action: Action, now: number): Applied {
-  switch (action.type) {
+export function apply(state: ShowState, input: unknown, now: number): Applied {
+  const action = isAction(input) ? input : null
+  switch (action?.type) {
     case 'add_screen': {
       const name = action.name.trim()
       if (!name) return fail('Name the screen.')
       if (state.screens.some((s) => s.name.toLowerCase() === name.toLowerCase())) return fail('That name is taken.')
-      const target = action.target.type === 'display' ? displayTarget(state, action.target.displayId) : action.target
+      const target = action.target.type === 'display' ? displayTarget(state, action.target.displayId) : { type: 'window' as const }
       if (typeof target === 'string') return fail(target)
-      const screen: Screen = { id: `screen-${state.nextScreen}`, name, layout: 'full', target: { ...target } }
+      const screen: Screen = { id: `screen-${state.nextScreen}`, name, layout: 'full', target }
       return { ok: true, state: { ...state, screens: [...state.screens, screen], nextScreen: state.nextScreen + 1 } }
     }
     case 'assign_display': {
@@ -163,7 +195,6 @@ export function apply(state: ShowState, action: Action, now: number): Applied {
     case 'clear_all':
       return { ok: true, state: setCleared(state, ['background', 'slide', 'lowerThird', 'overlay'], true, now) }
     default:
-      // Actions arrive over IPC (and later the API), so a malformed one is answered, not trusted.
       return fail('Unknown action.')
   }
 }
