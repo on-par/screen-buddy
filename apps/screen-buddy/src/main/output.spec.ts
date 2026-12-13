@@ -118,6 +118,21 @@ describe('output window', () => {
     expect(windows.shown[0]).toBe(before)
   })
 
+  it('goes lost when its display becomes the operator display, leaving another output untouched', () => {
+    const displays = new FakeDisplays([laptop, projector, tv], laptop.id)
+    const windows = screens()
+    const onProjector = runOutput(displays, windows, projector.id)
+    const onTv = runOutput(displays, windows, tv.id)
+    const tvWindow = windows.shown[1]
+
+    displays.setPrimary(projector.id)
+
+    expect(onProjector.status()).toBe('lost')
+    expect(onTv.status()).toBe('live')
+    expect(windows.shown).toEqual([covering(tv)])
+    expect(windows.shown[0]).toBe(tvWindow)
+  })
+
   it('opens no window when no display is reported', () => {
     const windows = screens()
     const output = runOutput(new FakeDisplays([], laptop.id), windows)

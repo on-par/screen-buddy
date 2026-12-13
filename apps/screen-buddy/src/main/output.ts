@@ -43,13 +43,15 @@ export type OutputStatus = 'live' | 'lost' | 'none'
  * Keeps one output window on the right display as displays come and go.
  * An output whose display is unplugged is lost: it is never moved to another display on its own,
  * and comes back only when the same display does.
+ * `displayId` pins it to one display, so it starts lost if that display is missing or is the operator's.
  */
 export function runOutput(
   displays: DisplayProvider,
   windows: OutputWindows,
+  displayId?: string,
 ): { status(): OutputStatus; stop(): void } {
   let current: { placement: Placement; window: { close(): void } } | undefined
-  let lostId: string | undefined
+  let lostId = displayId
 
   const reconcile = (): void => {
     const list = displays.list()

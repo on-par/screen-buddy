@@ -41,6 +41,12 @@ export class FakeDisplays implements DisplayProvider {
     this.emit()
   }
 
+  /** The operator makes another display the primary one, as in macOS Displays settings. */
+  setPrimary(id: string): void {
+    this.primary = id
+    this.emit()
+  }
+
   private emit(): void {
     for (const listener of this.listeners) listener()
   }
