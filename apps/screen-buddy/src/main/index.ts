@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, screen } from 'electron'
+import { app, BrowserWindow, ipcMain } from 'electron'
 import type { DisplayProvider } from './displays'
 import { electronDisplays } from './electron-displays'
 import { fileDisplays } from './file-displays'
@@ -23,10 +23,10 @@ function start(): void {
     Object.assign(globalThis, { screenBuddyE2E: { outputs: () => outputs.reports() } })
   }
 
-  const workArea = screen.getPrimaryDisplay().workAreaSize
+  // macOS keeps a window within its screen (enableLargerThanScreen is off), so no display lookup is needed here.
   const control = new BrowserWindow({
-    width: Math.min(1440, workArea.width),
-    height: Math.min(900, workArea.height),
+    width: 1440,
+    height: 900,
     minWidth: 1280,
     minHeight: 800,
     title: 'Screen Buddy',
