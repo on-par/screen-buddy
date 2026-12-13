@@ -36,22 +36,20 @@ function placeOutput(displays: DisplayInfo[], primaryId: string, currentId?: str
   }
 }
 
-/** `lost`: the display it covered is gone, so its window is closed and it waits for that display (spec 14.2). */
+/** `lost`: the display it covered is gone or became the operator's, so its window is closed and it waits for that display (spec 14.2). */
 export type OutputStatus = 'live' | 'lost' | 'none'
 
 /**
  * Keeps one output window on the right display as displays come and go.
  * An output whose display is unplugged is lost: it is never moved to another display on its own,
  * and comes back only when the same display does.
- * `displayId` pins it to one display, so it starts lost if that display is missing or is the operator's.
  */
 export function runOutput(
   displays: DisplayProvider,
   windows: OutputWindows,
-  displayId?: string,
 ): { status(): OutputStatus; stop(): void } {
   let current: { placement: Placement; window: { close(): void } } | undefined
-  let lostId = displayId
+  let lostId: string | undefined
 
   const reconcile = (): void => {
     const list = displays.list()

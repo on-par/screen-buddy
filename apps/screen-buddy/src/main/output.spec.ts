@@ -119,11 +119,12 @@ describe('output window', () => {
   })
 
   it('goes lost when its display becomes the operator display, leaving another output untouched', () => {
-    const displays = new FakeDisplays([laptop, projector, tv], laptop.id)
+    const displays = new FakeDisplays([laptop, tv], laptop.id)
     const windows = screens()
-    const onProjector = runOutput(displays, windows, projector.id)
-    const onTv = runOutput(displays, windows, tv.id)
-    const tvWindow = windows.shown[1]
+    const onTv = runOutput(displays, windows)
+    const tvWindow = windows.shown[0]
+    displays.plug(projector)
+    const onProjector = runOutput(displays, windows)
 
     displays.setPrimary(projector.id)
 
