@@ -1,0 +1,25 @@
+{
+  "name": "screen-buddy-repo",
+  "private": true,
+  "license": "MIT",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "lint": "oxlint --type-aware --deny-warnings",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "e2e": "npm run e2e --workspaces --if-present",
+    "mutation": "npm run mutation --workspaces --if-present",
+    "verify": "scripts/verify"
+  },
+  "devDependencies": {
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "typescript": "6.0.3"
+  }
+}
