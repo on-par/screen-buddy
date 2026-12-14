@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # The one verify script. CI runs exactly this. Stops at the first failing stage and names it.
+# No arguments runs the full gate. Name stages to run only those, in the order given:
+#   scripts/verify typecheck lint test
+# `package` (the unsigned macOS build) runs only when named.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -13,9 +16,19 @@ run() {
   fi
 }
 
-run typecheck npm run typecheck
-run lint npm run lint
-run test npm run test
-run e2e npm run e2e
-run mutation npm run mutation
-echo "verify passed: typecheck, lint, test, e2e, mutation"
+stages=("$@")
+if [ ${#stages[@]} -eq 0 ]; then
+  stages=(typecheck lint test e2e mutation)
+fi
+
+for stage in "${stages[@]}"; do
+  case $stage in
+    typecheck | lint | test | e2e | mutation) run "$stage" npm run "$stage" ;;
+    package) run package npm run package -w screen-buddy ;;
+    *)
+      echo "verify: unknown stage '$stage' (typecheck, lint, test, e2e, mutation, package)" >&2
+      exit 2
+      ;;
+  esac
+done
+echo "verify passed: ${stages[*]}"
