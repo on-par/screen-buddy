@@ -1,5 +1,5 @@
 import type { VideoClock } from './media'
-import type { CueRef, LayerKind, ScreenStatus, Snapshot } from './model'
+import type { Item, CueRef, LayerKind, ScreenStatus, Snapshot } from './model'
 import type { LyricStyle } from './style'
 
 // What the main process sends the control window: everything it renders, already worked out.
@@ -53,6 +53,8 @@ export interface SectionView {
 }
 
 export interface ItemView {
+  kind: Item['kind']
+  countdown?: string
   id: string
   title: string
   cues: CueView[]
@@ -65,6 +67,9 @@ export interface ItemView {
 }
 
 export interface ControlView {
+  onScreenItem: string | null
+  canUndo: boolean
+  canRedo: boolean
   items: ItemView[]
   selectedItemId: string | null
   live: CueRef | null

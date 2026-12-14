@@ -8,7 +8,7 @@ import type { MediaItem } from '../shared/media'
 import { parseStyle, type LyricStyle } from '../shared/style'
 import { isFile, isSpec } from './media/media-show'
 import type { ShowState } from './show'
-import { emptyService } from './songs'
+import { countdownTime, emptyService } from './songs'
 import { warn } from '../shared/warn'
 
 const VERSION = 1
@@ -46,7 +46,7 @@ const isSection = (value: unknown): value is { id: string } =>
 
 function isSong(value: Record<string, unknown>): boolean {
   const { title, linesPerSlide, sections, arrangement, themeId, background, style } = value
-  if (!isText(title) || !isText(themeId) || !LINES.includes(linesPerSlide)) return false
+  if (!isText(title) || !isText(themeId) || (value['kind'] === 'song' && !LINES.includes(linesPerSlide))) return false
   if (!listOf(sections, isSection) || !isTextList(arrangement)) return false
   const ids = new Set(sections.map((s) => s.id))
   return arrangement.every((id) => ids.has(id)) && (background === undefined || isMediaRef(background) || isSpec(background)) && isStyle(style)
@@ -66,8 +66,19 @@ const isMediaSlide = (value: unknown): boolean => {
 const isMedia = (value: Record<string, unknown>): value is Record<string, unknown> & MediaItem =>
   isText(value['title']) && typeof value['loop'] === 'boolean' && Array.isArray(value['slides']) && value['slides'].length > 0 && value['slides'].every(isMediaSlide)
 
-const isItem = (value: unknown): value is Item =>
-  isRecord(value) && isText(value['id']) && (value['kind'] === 'song' ? isSong(value) : value['kind'] === 'media' && isMedia(value))
+function isItem(value: unknown): value is Item {
+  if (!isRecord(value) || !isText(value['id'])) return false
+  switch (value['kind']) {
+    case 'countdown': {
+      const time = countdownTime(value['seconds'], value['until'])
+      return isText(value['title']) && time !== null && value['mode'] === time.mode
+    }
+    case 'text':
+    case 'song': return isSong(value)
+    case 'media': return isMedia(value)
+    default: return false
+  }
+}
 
 /** The saved service, or why the file can't be used (a short code for the warn line). */
 export function parseSaved(text: string): Saved | string {

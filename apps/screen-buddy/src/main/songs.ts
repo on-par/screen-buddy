@@ -1,4 +1,4 @@
-import type { Item, Service, SongItem } from '../shared/model'
+import type { Item, Service, SongItem, TextItem } from '../shared/model'
 import { splitLyrics, type LinesPerSlide } from '../shared/lyrics'
 
 /** A new service has no items (spec 14.4) and four empty layers. */
@@ -52,7 +52,7 @@ export function insertAfter(items: Item[], item: Item, after: string | null): It
 }
 
 /** Replaces one slide's lines; the section is shared, so the edit shows wherever it repeats (AC 12). */
-export function withSlideLines(item: SongItem, slideId: string, lines: string[]): SongItem | null {
+export function withSlideLines(item: SongItem | TextItem, slideId: string, lines: string[]): SongItem | TextItem | null {
   if (!item.sections.some((s) => s.slides.some((slide) => slide.id === slideId))) return null
   return {
     ...item,
@@ -61,4 +61,14 @@ export function withSlideLines(item: SongItem, slideId: string, lines: string[])
       slides: s.slides.map((slide) => (slide.id === slideId ? { ...slide, content: { type: 'text' as const, lines }, edited: true } : slide)),
     })),
   }
+}
+
+export function countdownTime(seconds: unknown, until: unknown) {
+  if (until === undefined && typeof seconds === 'number' && Number.isSafeInteger(seconds) && seconds > 0) {
+    return { mode: 'duration' as const, seconds }
+  }
+  if (seconds === undefined && typeof until === 'string' && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(until)) {
+    return { mode: 'until' as const, until }
+  }
+  return null
 }

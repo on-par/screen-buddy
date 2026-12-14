@@ -1,0 +1,108 @@
+import { useState } from 'react'
+import type { Action } from '../../shared/model'
+import type { ControlView } from '../../shared/view'
+import { OwnStyle } from './Build'
+import { act, Popover } from './parts'
+import { warn } from '../../shared/warn'
+
+const reveal = (node: HTMLButtonElement | null) => node?.scrollIntoView({ block: 'nearest' })
+
+type Editor = 'add' | 'rename' | 'text' | 'countdown'
+
+export function ServiceOrder({ view, build }: { view: ControlView; build: (mode: 'new' | 'item') => void }) {
+  const [editor, setEditor] = useState<Editor | null>(null)
+  const [error, setError] = useState('')
+  const [until, setUntil] = useState(false)
+  const item = view.items.find(i => i.id === view.selectedItemId)
+  const open = (mode: Editor | null) => {
+    setError('')
+    setEditor(mode)
+  }
+  const send = async (action: Action) => {
+    const result = await act(action)
+    if (result?.ok) open(null)
+    else setError(result?.error ?? 'Couldn’t change the service.')
+  }
+  const submit = (form: HTMLFormElement) => {
+    const values = new FormData(form)
+    const field = (name: string) => {
+      const value = values.get(name)
+      return typeof value === 'string' ? value : ''
+    }
+    const title = field('title')
+    if (editor === 'rename' && item) void send({ type: 'rename_item', itemId: item.id, title })
+    if (editor === 'text') void send({ type: 'add_text_item', title, text: field('text') })
+    if (editor === 'countdown') {
+      const time = until ? { until: field('time') } : { seconds: Number(values.get('minutes')) * 60 }
+      void send({ type: 'add_countdown', title, ...time })
+    }
+  }
+  return (
+    <aside className="order glass" aria-label="Service order">
+      <header>
+        <h2>Service</h2>
+        <button type="button" className="btn primary" onClick={() => open('add')}>Add item</button>
+      </header>
+      <div className="order-list" role="tablist" aria-label="Service items" aria-orientation="vertical">
+        {view.items.map(i => (
+          <button key={i.id} ref={i.id === item?.id ? reveal : null} type="button" role="tab" className="service-tab" draggable
+            aria-selected={i.id === item?.id} data-live={view.onAir && view.live?.itemId === i.id}
+            onClick={() => void send({ type: 'select_item', itemId: i.id })}
+            onDragStart={event => event.dataTransfer.setData('application/x-screen-buddy-item', i.id)}
+            onDragOver={event => event.preventDefault()}
+            onDrop={event => {
+              event.preventDefault()
+              const id = event.dataTransfer.getData('application/x-screen-buddy-item')
+              const from = view.items.findIndex(entry => entry.id === id)
+              const to = view.items.indexOf(i)
+              if (from < 0 || from === to) return
+              void send({ type: 'move_item', itemId: id, before: from < to ? view.items[to + 1]?.id ?? null : i.id })
+            }}>
+            <span>{i.title}</span>
+            {i.style && <OwnStyle />}
+            <small data-kind={i.kind} />
+          </button>
+        ))}
+        {!view.items.length && <span className="mute">Add a song, text, media or countdown.</span>}
+      </div>
+      {item && <div className="order-buttons">
+        <button className="btn" type="button" onClick={() => open('rename')}>Rename</button>
+        <button className="btn destructive" type="button" onClick={() => void send({ type: 'delete_item', itemId: item.id })}>Delete</button>
+      </div>}
+      <div className="order-buttons">
+        <button className="btn" type="button" disabled={!view.canUndo} title="Undo (⌘Z)" onClick={() => void send({ type: 'undo' })}>Undo</button>
+        <button className="btn" type="button" disabled={!view.canRedo} title="Redo (⇧⌘Z)" onClick={() => void send({ type: 'redo' })}>Redo</button>
+      </div>
+      {error && !editor && <span role="alert" className="warn-text">{error}</span>}
+      {editor && <Popover label={editor === 'rename' ? 'Rename item' : 'Add item'} onClose={() => open(null)}>
+        {editor === 'add' ? <>
+          <h3>Add item</h3>
+          <button type="button" className="row" onClick={() => build('new')}>Song</button>
+          <button type="button" className="row" onClick={() => open('text')}>Text</button>
+          <button type="button" className="row" onClick={() => {
+            open(null)
+            void window.media.add().then(result => { if (!result.ok) setError(result.error) }, (reason: unknown) => warn('media-add', reason))
+          }}>Media</button>
+          <button type="button" className="row" onClick={() => open('countdown')}>Countdown</button>
+        </> : <form onSubmit={event => { event.preventDefault(); submit(event.currentTarget) }}>
+          <label>Item title<input name="title" autoFocus defaultValue={editor === 'rename' ? item?.title : ''} /></label>
+          {editor === 'text' && <label>Slide blocks
+            <textarea name="text" required rows={7} placeholder="Leave a blank line between slides." />
+          </label>}
+          {editor === 'countdown' && <>
+            <label>Count down by
+              <select value={until ? 'time' : 'duration'} onChange={e => setUntil(e.target.value === 'time')}>
+                <option value="duration">Duration</option><option value="time">Until a time</option>
+              </select>
+            </label>
+            {until ? <label>Until<input required type="time" name="time" /></label>
+              : <label>Minutes<input required type="number" min="1" defaultValue="5" name="minutes" /></label>}
+          </>}
+          {error && <span role="alert" className="warn-text">{error}</span>}
+          <button type="submit" className="btn primary">{editor === 'rename' ? 'Save' : 'Add to service'}</button>
+        </form>}
+        <button type="button" className="btn" onClick={() => open(null)}>Cancel</button>
+      </Popover>}
+    </aside>
+  )
+}

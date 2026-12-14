@@ -7,6 +7,7 @@ import { StylePanel } from './StylePanel'
 import type { ControlView } from '../../shared/view'
 import { CueRail } from './CueRail'
 import { MonitorIcon } from './icons'
+import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
 import { MediaControls, useAudioView } from './MediaControls'
 import { act, DisplayRows, Popover, useShake } from './parts'
@@ -207,11 +208,18 @@ export function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!view || event.repeat) return
+      if (!view || event.repeat || document.querySelector('[role="dialog"]')) return
       // Typing never moves a cue (spec 15).
       const target = event.target
       if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return
       if (target instanceof HTMLInputElement && (target.type !== 'range' || (!event.shiftKey && event.key.startsWith('Arrow')))) return
+      if (event.metaKey && event.key.toLowerCase() === 'z') {
+        event.preventDefault()
+        void act({ type: event.shiftKey ? 'redo' : 'undo' }).then(result => {
+          if (result && !result.ok) setToast({ id: Date.now(), text: result.error })
+        })
+        return
+      }
       // A1 11: T opens or closes the Lyric style panel; Esc closes it before it clears any screen.
       if ((event.key === 't' || event.key === 'T') && !event.metaKey && !event.altKey && !event.ctrlKey) {
         setStyling((open) => !open)
@@ -264,10 +272,13 @@ export function App() {
         />
       ) : (
         <>
-          <Layers view={view} />
+          <div className="service-column">
+            <ServiceOrder view={view} build={openBuild} />
+            <Layers view={view} />
+          </div>
           <MediaControls picking={picking} setPicking={setPicking} audio={audio} view={view} />
           <Canvas view={view} nextShaking={nextShaking} />
-          <CueRail view={view} railRef={observeRail} onPaste={() => openBuild('new')} />
+          <CueRail onEdit={() => openBuild('item')} view={view} railRef={observeRail} onPaste={() => openBuild('new')} />
         </>
       )}
       {styling && (

@@ -18,12 +18,26 @@ interface Cluster {
 }
 
 /** One section: its chip and its slide cards. Item slides can be edited in place (AC 12). */
-function SectionCluster({ cluster, color, itemId }: { cluster: Cluster; color: string; itemId: string | null }) {
+function SectionCluster({ cluster, color, itemId, onScreen }: { onScreen: boolean; cluster: Cluster; color: string; itemId: string | null }) {
   const [editing, setEditing] = useState<string | null>(null)
   const [text, setText] = useState('')
-  const save = (slideId: string) => {
+  const [pending, setPending] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const save = (slideId: string, confirmed = false) => {
     setEditing(null)
-    if (itemId) void act({ type: 'update_slide', itemId, slideId, lines: text.split('\n') })
+    if (!itemId) return
+    if (!text.trim()) {
+      setError('A slide needs at least one line.')
+      return
+    }
+    if (onScreen && !confirmed) {
+      setPending(slideId)
+      return
+    }
+    setPending(null)
+    void act({ type: 'update_slide', itemId, slideId, lines: text.split('\n') }).then(result => {
+      if (result && !result.ok) setError(result.error)
+    })
   }
   return (
     <section className="cluster" aria-label={`${cluster.name} section`}>
@@ -34,6 +48,12 @@ function SectionCluster({ cluster, color, itemId }: { cluster: Cluster; color: s
           {cluster.slides.length} {cluster.slides.length === 1 ? 'slide' : 'slides'}
         </span>
       </div>
+      {error && <span role="alert" className="warn-text">{error}</span>}
+      {pending && <div role="dialog" aria-label="Update live slide" className="buttons">
+        This item is live.
+        <button type="button" className="btn" onClick={() => setPending(null)}>Cancel</button>
+        <button type="button" className="btn destructive" onClick={() => save(pending, true)}>Apply live</button>
+      </div>}
       <div className="slide-cards">
         {cluster.slides.map((slide) =>
           editing === slide.id ? (
@@ -56,8 +76,9 @@ function SectionCluster({ cluster, color, itemId }: { cluster: Cluster; color: s
               type="button"
               className="slide-card"
               aria-label={`Slide ${slide.lines.join(' / ')}`}
-              disabled={!itemId}
+              disabled={!itemId || Boolean(pending)}
               onClick={() => {
+                setError('')
                 setText(slide.lines.join('\n'))
                 setEditing(slide.id)
               }}
@@ -234,11 +255,11 @@ export function Build({
 
       <div className="clusters" aria-label="Sections">
         {clusters.length ? (
-          clusters.map((cluster) => <SectionCluster key={`${item?.id ?? 'draft'}-${cluster.key}`} cluster={cluster} color={colorOf(cluster.key) ?? ''} itemId={item?.id ?? null} />)
+          clusters.map((cluster) => <SectionCluster onScreen={view.onAir && view.onScreenItem === item?.id} key={`${item?.id ?? 'draft'}-${cluster.key}`} cluster={cluster} color={colorOf(cluster.key) ?? ''} itemId={item?.id ?? null} />)
         ) : (
           <div className="ghost-cluster">Slides appear here</div>
         )}
-        {clusters.length > 0 && <Arrangement names={names} item={item} />}
+        {item?.kind !== 'text' && clusters.length > 0 && <Arrangement names={names} item={item} />}
       </div>
 
       {mode === 'new' && (

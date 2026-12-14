@@ -77,7 +77,7 @@ export function referencedPaths(service: Service): Set<string> {
   for (const layer of service.layers) if (layer.kind === 'background') refs.push(fromSpec(layer.content))
   for (const item of service.items) {
     if (item.kind === 'media') refs.push(...item.slides.map((s) => s.content.media))
-    else if (item.background) refs.push(fromSpec(backgroundFor(service, item)))
+    else if (item.kind !== 'countdown' && item.background) refs.push(fromSpec(backgroundFor(service, item)))
   }
   return new Set(refs.flatMap((r) => (r ? [r.path] : [])))
 }
