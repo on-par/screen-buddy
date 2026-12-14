@@ -1,6 +1,6 @@
 // Sound (A4, Beckett G10, G11, Q-Y): the saved output device, its state as devices come and go, and what the one
 // hidden audio window plays. Devices come through a port (like the display port) so this is tested with a fake.
-import { audioRoute, resolveDevice, type AudioChoice, type AudioCue, type AudioDevice, type AudioView } from '../../shared/audio'
+import { validVolume, audioRoute, resolveDevice, type AudioChoice, type AudioCue, type AudioDevice, type AudioView } from '../../shared/audio'
 import { mediaUrl } from '../../shared/media'
 import type { ActionResult } from '../../shared/model'
 import type { ShowState } from '../show'
@@ -20,7 +20,7 @@ export interface ChoiceStore {
 }
 
 /** The live video's sound, only while on air with the Slide layer showing and the cue's sound on. */
-export function audioCue(state: ShowState): AudioCue | null {
+export function audioCue(state: ShowState, masterVolume = 1): AudioCue | null {
   const { video, service } = state
   if (!state.onAir || !video) return null
   const layer = service.layers.find((l) => l.kind === 'slide')
@@ -28,10 +28,11 @@ export function audioCue(state: ShowState): AudioCue | null {
   const item = service.items.find((i) => i.id === video.itemId)
   const slide = item?.kind === 'media' ? item.slides.find((s) => s.id === video.slideId) : undefined
   if (!slide?.video?.sound) return null
-  return { url: mediaUrl(slide.content.media.path), clock: clockOf(video), duration: video.duration, volume: slide.video.volume }
+  return { url: mediaUrl(slide.content.media.path), clock: clockOf(video), duration: video.duration, volume: slide.video.volume * masterVolume }
 }
 
 export interface Audio {
+  setMasterVolume(level: unknown): ActionResult
   view(): AudioView
   /** The operator picks a device by id; anything else is refused. */
   choose(deviceId: unknown): ActionResult
@@ -56,7 +57,7 @@ export function runAudio(port: AudioOutputPort, store: ChoiceStore): Audio {
   const unsubscribe = port.onChange(() => {
     const next = audioRoute(choice, port.list()).status
     if (status === 'ok' && next === 'missing') say('Sound output not found. Sound is off.')
-    if (status === 'missing' && next === 'ok') say('Sound output found. Sound is on again.')
+    if (status === 'missing' && next === 'ok') say(`Sound output found. ${choice?.label ?? ''}. Sound is on again.`)
     status = next
     changed()
   })
@@ -66,16 +67,25 @@ export function runAudio(port: AudioOutputPort, store: ChoiceStore): Audio {
       const devices = port.list()
       const current = resolveDevice(choice, devices)
       return {
+        masterVolume: choice?.masterVolume ?? 1,
         status,
         label: choice?.label ?? null,
         devices: devices.map((d) => ({ ...d, selected: d.deviceId === current?.deviceId })),
         notice,
       }
     },
+    setMasterVolume(level) {
+      if (!choice) return { ok: false, error: 'Choose a sound output.' }
+      if (!validVolume(level)) return { ok: false, error: 'Choose a volume from 0 to 100%.' }
+      choice = { ...choice, masterVolume: level }
+      store.save(choice)
+      changed()
+      return { ok: true }
+    },
     choose(deviceId) {
       const device = port.list().find((d) => d.deviceId === deviceId)
       if (!device) return { ok: false, error: 'That sound output is not connected.' }
-      choice = { deviceId: device.deviceId, label: device.label }
+      choice = { ...choice, deviceId: device.deviceId, label: device.label }
       store.save(choice)
       status = 'ok'
       changed()

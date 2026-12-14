@@ -24,6 +24,7 @@ describe('the sound output (A4, G10, Q-Y)', () => {
   it('on a fresh install chooses nothing and stays silent', () => {
     const audio = runAudio(new FakeAudioOutputs([speakers, dante]), store())
     expect(audio.view()).toEqual({
+      masterVolume: 1,
       status: 'none',
       label: null,
       devices: [
@@ -65,7 +66,7 @@ describe('the sound output (A4, G10, Q-Y)', () => {
     // It returns with a new id (replugged): found by name.
     devices.set([speakers, { deviceId: 'dvs-2', label: 'Dante Virtual Soundcard' }])
     expect(audio.route()).toEqual({ sinkId: 'dvs-2', muted: false })
-    expect(audio.view()).toMatchObject({ status: 'ok', notice: { id: 2, text: 'Sound output found. Sound is on again.' } })
+    expect(audio.view()).toMatchObject({ status: 'ok', notice: { id: 2, text: 'Sound output found. Dante Virtual Soundcard. Sound is on again.' } })
     expect(audio.view().devices.find((d) => d.selected)?.deviceId).toBe('dvs-2')
   })
 
@@ -125,6 +126,19 @@ describe("the live video's sound", () => {
     onAir: true,
     video: { itemId: 'm', slideId: 'm-1', duration: 30, playing: true, startAt: 500 },
     ...change,
+  })
+
+  it('A4 scales cue sound by the master level and remembers it across device changes and relaunch', () => {
+    const prefs = store(dante)
+    const devices = new FakeAudioOutputs([dante, speakers])
+    const audio = runAudio(devices, prefs)
+    expect(audio.setMasterVolume(0.5)).toEqual({ ok: true })
+    expect(audioCue(live(), audio.view().masterVolume)?.volume).toBe(0.4)
+    expect(audio.setMasterVolume(1.1).ok).toBe(false)
+    devices.set([speakers])
+    expect(audio.route()).toEqual({ sinkId: null, muted: true })
+    audio.choose('spk')
+    expect(runAudio(devices, prefs).view().masterVolume).toBe(0.5)
   })
 
   it('plays the cue file on the same clock as the screens, at the cue volume', () => {

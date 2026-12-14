@@ -34,6 +34,7 @@ test('a background for all songs, an image cue, a refused file and the media doo
   await pickNext(join(dir, 'backdrop.png'))
   await control.getByRole('button', { name: 'Background…' }).click()
   await control.getByRole('button', { name: /Video or image/ }).click()
+  await control.getByRole('button', { name: 'Apply live' }).click()
   await expect.poll(layersOf).toEqual(['background:backdrop.png'])
   await expect(control.getByRole('complementary', { name: 'Layers' })).toContainText('Default · still')
 
@@ -50,6 +51,19 @@ test('a background for all songs, an image cue, a refused file and the media doo
   await control.getByRole('button', { name: /^Cue 01 Image/ }).click()
   await expect.poll(layersOf).toEqual(['background:backdrop.png', 'media:welcome.png'])
 
+  const edge = () => app.evaluate(async ({ BrowserWindow }) => {
+    const output = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().includes('/output/'))
+    const image = await output?.webContents.capturePage({ x: 8, y: 100, width: 1, height: 1 })
+    return image?.toBitmap().subarray(0, 3).join(',')
+  })
+  await expect.poll(edge).toBe('0,0,0')
+  await control.getByRole('button', { name: 'Fill', exact: true }).click()
+  await control.getByRole('button', { name: 'Apply live' }).click()
+  await expect(control.getByRole('button', { name: 'Fill', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(edge).not.toBe('0,0,0')
+  await control.getByRole('button', { name: 'Choose a sound output' }).click()
+  await expect(control.getByRole('slider', { name: 'Master volume' })).toHaveValue('100')
+
   // Q-G: the door serves files the service uses and nothing else.
   const status = (path: string) =>
     app.evaluate(async ({ session }, url) => (await session.defaultSession.fetch(url)).status, `sb-media://file/${encodeURIComponent(path)}`)
@@ -62,4 +76,52 @@ test('a background for all songs, an image cue, a refused file and the media doo
     BrowserWindow.getAllWindows().map((w) => ({ url: w.webContents.getURL(), visible: w.isVisible() })),
   )
   expect(windows.filter((w) => w.url.includes('/audio/')).map((w) => w.visible)).toEqual([false])
+})
+
+test('A4 a device list failure silences the saved output until it returns', async () => {
+  launched = await launch()
+  const { app, control } = launched
+  const audio = app.windows().find(page => page.url().includes('/audio/'))
+  if (!audio) throw new Error('Audio window missing')
+  const change = (id: string) => audio.evaluate(`{
+    navigator.mediaDevices.enumerateDevices = async () => {
+      if (!"${id}") throw new Error("Unavailable")
+      return [{ kind: "audiooutput", deviceId: "${id}", label: "Sanctuary" }]
+    }
+    navigator.mediaDevices.dispatchEvent(new Event("devicechange"))
+  }`)
+  await change('desk')
+  await control.getByRole('button', { name: 'Choose a sound output' }).click()
+  await control.getByRole('button', { name: 'Sanctuary' }).click()
+  const connected = control.getByRole('button', { name: 'Sound: Sanctuary' })
+  await expect(connected).toBeVisible()
+  await change('')
+  await expect(control.getByRole('button', { name: 'Sound output not found' })).toBeVisible()
+  await change('desk-2')
+  await expect(connected).toBeVisible()
+  await expect(control.getByText('Sound output found. Sanctuary. Sound is on again.')).toBeVisible()
+})
+
+test('A2 a pending background selection cannot change the picture after Go Live', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'screen-buddy-late-')), 'song.png')
+  writeFileSync(file, PNG)
+  launched = await launch()
+  const { app, control } = launched
+  await addScreen(control, 'Main', 'Window on this Mac')
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = () => new Promise(resolve => {
+      process.once('finishPicker', () => resolve({ canceled: false, filePaths: [path] }))
+    })
+  }, file)
+  await control.getByRole('button', { name: 'Background…' }).click()
+  await control.getByRole('button', { name: /Video or image/ }).click()
+  await expect.poll(() => app.evaluate(() => process.listenerCount('finishPicker') > 0)).toBe(true)
+  await control.getByRole('button', { name: 'Go Live' }).click()
+  await control.getByRole('button', { name: 'LIVE', exact: true }).waitFor()
+  await app.evaluate(() => {
+    const events: NodeJS.EventEmitter = process
+    events.emit('finishPicker')
+  })
+  await expect(control.getByRole('alert')).toContainText('The show went live')
+  await expect.poll(layersOf).toEqual([])
 })

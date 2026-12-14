@@ -26,4 +26,16 @@
 .remaining { font: 700 30px/1 var(--font-mono); }
 .transport progress { width: 100%; height: 4px; accent-color: #fff; }
 .transport-row { display: flex; gap: 6px; align-items: center; }
-.transport-row .btn { flex: 1; padding: 0 8px; height: 32px; }
+.transport-row .btn { flex: 1; white-space: nowrap; padding: 0 4px; height: 32px; }
+.media-controls .popover {
+  position: static; margin-top: 8px; width: 100%;
+  min-width: 0; max-height: calc(100vh - var(--dock-top) - 24px); overflow: auto;
+}
+.media-row:has(.popover) { flex-direction: column; }
+.media-controls .btn[aria-pressed='true'] { background: var(--color-selected); border-color: #a5b4fc; }
+.media-controls .volume {
+  display: flex; flex-direction: row; align-items: center; gap: 8px;
+  font: var(--type-small); color: var(--color-text);
+}
+.media-controls .volume input { flex: 1; min-width: 0; padding: 0; accent-color: #b48cff; }
+.volume span { font: var(--type-mono); min-width: 36px; text-align: right; }

@@ -12,26 +12,33 @@ sound.preload = 'auto'
 sound.muted = true
 let plan: AudioPlan = { cue: null, sinkId: null, muted: true }
 let sink: string | null = null
-let lost = false
+let available = new Set<string>()
+let scan = 0
+let switching = false
 /** The device last asked for: asked once per plan or device change, so a failure warns once, not every tick. */
 let asked: string | null = null
 
 function follow(): void {
   const { cue } = plan
-  if (plan.sinkId && (plan.sinkId !== sink || lost) && plan.sinkId !== asked) {
+  const connected = plan.sinkId && available.has(plan.sinkId)
+  sound.muted = plan.muted || !connected || plan.sinkId !== sink || switching
+  if (plan.sinkId && connected && plan.sinkId !== sink && plan.sinkId !== asked && !switching) {
+    switching = true
     const wanted = plan.sinkId
     asked = wanted
     sound.setSinkId(wanted).then(
       () => {
-        sink = wanted
-        lost = false
+        switching = false
+        sink = available.has(wanted) ? wanted : null
         follow()
       },
-      (error: unknown) => warnCode('audio-sink', error),
+      (error: unknown) => {
+        switching = false
+        sink = null
+        warnCode('audio-sink', error)
+      },
     )
   }
-  // Missing or never chosen: silent, never the system default (Q-Y 3).
-  sound.muted = plan.muted || !plan.sinkId || plan.sinkId !== sink || lost
   if (!cue) {
     if (sound.getAttribute('src')) {
       sound.pause()
@@ -60,17 +67,22 @@ window.audio.onPlan((next) => {
 setInterval(follow, 50)
 
 async function reportDevices(): Promise<void> {
+  // Silence immediately, even if enumeration stalls or an older sink request finishes late.
+  const revision = ++scan
+  sound.muted = true
+  available.clear()
   try {
     const devices = outputDevices(await navigator.mediaDevices.enumerateDevices())
+    if (revision !== scan) return
+    available = new Set(devices.map(d => d.deviceId))
     asked = null
-    // The device we play to is gone: go silent at once, before main answers (Q-Y 3).
-    if (sink && !devices.some((d) => d.deviceId === sink)) {
-      lost = true
-      sound.muted = true
-    }
+    if (sink && !available.has(sink)) sink = null
     window.audio.devices(devices)
   } catch (error) {
     warnCode('audio-devices', error)
+    if (revision !== scan) return
+    sink = null
+    window.audio.devices([])
   }
 }
 navigator.mediaDevices.addEventListener('devicechange', () => void reportDevices())

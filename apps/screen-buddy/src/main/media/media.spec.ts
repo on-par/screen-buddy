@@ -309,3 +309,26 @@ describe('the media door (spec 1.1, Q-G)', () => {
     expect(pageMayAct({ type: 'set_default_background', spec: loopSpec }, state())).toBe(true)
   })
 })
+
+it('A2 uses a song override only for that song and returns to the default when removed', () => {
+  const { show, ok, last } = setUp()
+  const action = { type: 'set_item_background' as const, itemId: 'hymn', spec: loopSpec }
+  expect(pageMayAct(action, service())).toBe(false)
+  ok({ type: 'go_to_cue', itemId: 'hymn', cueIndex: 0 }, action)
+  expect(referencedPaths(show.state().service).has(LOOP.path)).toBe(true)
+  expect(drawn(last())).toEqual([`background:${JSON.stringify(loopSpec.media)}:0.2`, 'hymn one'])
+  ok({ type: 'set_default_background', spec: { media: { type: 'color', value: '#010203' }, dim: 0 } })
+  expect(drawn(last())[0]).toContain(LOOP.path)
+  ok({ ...action, spec: null })
+  expect(drawn(last())[0]).toContain('#010203')
+})
+
+it.each([PICTURE, CLIP])('A3 Fill crops $kind on the output and Fit restores the whole picture', file => {
+  const { ok, add, last } = setUp()
+  add(file)
+  ok({ type: 'go_to_cue', itemId: 'media-3', cueIndex: 0 })
+  for (const fit of ['fill', 'fit'] as const) {
+    ok({ type: 'set_cue_video', itemId: 'media-3', slideId: 'media-3-1', fit })
+    expect(last()?.layers).toContainEqual(expect.objectContaining({ kind: 'media', fit }))
+  }
+})

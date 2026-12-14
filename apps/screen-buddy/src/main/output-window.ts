@@ -31,6 +31,7 @@ export function outputWindows(small: boolean): OutputWindows & { reports(): Outp
         title: 'Screen Buddy Output',
         show: false,
         focusable: false,
+        useContentSize: !covers,
         backgroundColor: '#000000',
         ...(covers && {
           frame: false,
@@ -41,6 +42,7 @@ export function outputWindows(small: boolean): OutputWindows & { reports(): Outp
         }),
         webPreferences: { ...securePreferences('output'), backgroundThrottling: false },
       })
+      if (!covers) win.setAspectRatio(16 / 9)
       if (covers) {
         win.setSimpleFullScreen(true)
         win.setAlwaysOnTop(true, 'screen-saver')

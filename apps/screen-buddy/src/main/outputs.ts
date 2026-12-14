@@ -87,9 +87,11 @@ export function runShow(
   service: Service,
   now: () => number = Date.now,
   appStyle: LyricStyle = {},
+  screens: ShowState['screens'] = [],
 ): Show {
   const world = (): World => ({ displays: displays.list(), operatorId: displays.displayAt(control.getBounds()) })
-  let state = initialState(service, world(), now(), appStyle)
+  const current = world()
+  let state = syncWorld(initialState(service, current, now(), appStyle, screens), current, now())
   // Where the control window last was on a display it may be on, and that display.
   let lastGood = { bounds: control.getBounds(), displayId: state.world.operatorId }
   const open = new Map<string, { placement: Placement; window: OutputWindow; sent: string }>()

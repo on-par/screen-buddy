@@ -22,7 +22,7 @@ function start(path: string) {
   const shown: Snapshot[] = []
   const windows = { open: () => ({ show: (s: Snapshot) => shown.push(s), close: () => undefined }) }
   const control = { getBounds: () => ({ x: 10, y: 10, width: 1440, height: 900 }), setBounds: () => undefined }
-  const show: Show = runShow(new FakeDisplays([laptop, projector]), windows, control, saved?.service ?? emptyService(), () => 1_000, saved?.appStyle)
+  const show: Show = runShow(new FakeDisplays([laptop, projector]), windows, control, saved?.service ?? emptyService(), () => 1_000, saved?.appStyle, file.screens)
   show.onChange(() => file.save(show.state()))
   const ok = (...actions: Action[]) => {
     for (const action of actions) expect(show.act(action)).toEqual({ ok: true })
@@ -84,7 +84,9 @@ describe('saving the service (13.11)', () => {
     expect(first.show.view().live).not.toBeNull()
 
     const again = start(path)
-    expect(again.show.view()).toMatchObject({ live: null, onAir: false, screens: [] })
+    expect(again.show.view()).toMatchObject({ live: null, onAir: false, screens: [{ name: 'Main', status: 'ready' }] })
+    again.ok({ type: 'add_screen', name: 'Booth', target: { type: 'window' } }, { type: 'go_live' })
+    expect(again.show.view().screens.map(s => s.name)).toEqual(['Main', 'Booth'])
     expect(again.show.view().layers.every((l) => l.empty)).toBe(true)
   })
 
@@ -181,6 +183,9 @@ describe('what a saved file must hold', () => {
       [[...VIDEO, 'video', 'volume'], 0],
       [[...VIDEO, 'video', 'volume'], 1],
       [[...VIDEO, 'duration'], 0],
+      [[...VIDEO, 'fit'], 'fit'],
+      [[...VIDEO, 'fit'], 'fill'],
+      [[...SONG, 'background'], { media: { type: 'media', ref: LOOP }, dim: 0.2 }],
     ]
     for (const [path, value] of fine) expect(parseSaved(edited(path, value)), path.join('.')).not.toBeTypeOf('string')
     const plain = { media: { type: 'color', value: '#000000' }, dim: 0 }
@@ -234,6 +239,7 @@ describe('what a saved file must hold', () => {
       [[...VIDEO, 'video', 'volume'], '1', 'BAD_SERVICE'],
       [[...VIDEO, 'video', 'volume'], -0.1, 'BAD_SERVICE'],
       [[...VIDEO, 'video', 'volume'], 1.1, 'BAD_SERVICE'],
+      [[...VIDEO, 'fit'], 'zoom', 'BAD_SERVICE'],
       [[...VIDEO, 'duration'], '42', 'BAD_SERVICE'],
       [[...VIDEO, 'duration'], -1, 'BAD_SERVICE'],
       [['service', 'style'], { align: 'justify' }, 'BAD_STYLE'],
@@ -241,5 +247,37 @@ describe('what a saved file must hold', () => {
       [['service', 'defaultBackground'], { media: 'loop' }, 'BAD_STYLE'],
     ]
     for (const [path, value, code] of broken) expect(parseSaved(edited(path, value)), `${path.join('.')} = ${String(value)}`).toBe(code)
+  })
+})
+
+describe('screen workspace (24, 25, 27)', () => {
+  it('restores a window without starting the show, then adds a second screen independently', () => {
+    const path = join(folder(), 'service.json')
+    const first = start(path)
+    first.ok({ type: 'add_screen', name: 'Booth', target: { type: 'window' } })
+    first.show.stop()
+    const again = start(path)
+    expect(again.show.view().screens).toMatchObject([{ name: 'Booth', status: 'ready' }])
+    again.ok({ type: 'add_screen', name: 'Main', target: { type: 'display', displayId: projector.id } })
+    expect(new Set(again.show.view().screens.map(s => s.id)).size).toBe(2)
+  })
+
+  it('keeps the service and opens no outputs when screen assignments are invalid', () => {
+    const dir = folder()
+    const path = join(dir, 'service.json')
+    const first = start(path)
+    first.ok({ type: 'add_song_from_lyrics', title: 'Grace', lyrics: 'Grace', linesPerSlide: 2 })
+    first.show.stop()
+    const main = { id: 'screen-1', layout: 'full', name: 'Main', target: { type: 'display', displayKey: { id: '2', label: 'Main', width: 1920, height: 1080 } } }
+    const warn = quiet()
+    for (const screens of [[main, { ...main, name: 'Second', id: 'screen-2' }], [{ ...main, target: null }],
+      [{ ...main, layout: 'unknown' }], [{ ...main, name: ' ' }], [{ ...main, id: 'other' }],
+      [main, { ...main, name: 'MAIN', target: { type: 'window' }, id: 'screen-2' }]]) {
+      writeFileSync(join(dir, 'workspace.json'), JSON.stringify({ screens }))
+      const again = start(path)
+      expect(again.show.view()).toMatchObject({ screens: [], onAir: false, items: [{ title: 'Grace' }] })
+      again.show.stop()
+    }
+    warn.mockRestore()
   })
 })

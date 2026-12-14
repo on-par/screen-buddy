@@ -8,23 +8,27 @@ export interface AudioDevice {
 
 /** The saved choice, per Mac in app preferences (never in the service file). */
 export interface AudioChoice {
+  masterVolume?: number
   deviceId: string
   label: string
 }
 
 export type AudioStatus = 'none' | 'ok' | 'missing'
 
+export const isOutputId = (id: unknown): id is string =>
+  typeof id === 'string' && id.length > 0 && id !== 'default' && id !== 'communications'
+
 /** The devices the operator may pick: audio outputs without the system's 'default' and 'communications' aliases (Q-Y 1). */
 export function outputDevices(raw: { kind: string; deviceId: string; label: string }[]): AudioDevice[] {
   return raw
-    .filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications')
+    .filter((d) => d.kind === 'audiooutput' && isOutputId(d.deviceId))
     .map(({ deviceId, label }) => ({ deviceId, label }))
 }
 
 /** The saved device among those present: by id first, then by label (G10). */
 export function resolveDevice(choice: AudioChoice | null, devices: AudioDevice[]): AudioDevice | null {
   if (!choice) return null
-  return devices.find((d) => d.deviceId === choice.deviceId) ?? devices.find((d) => d.label === choice.label) ?? null
+  return devices.find((d) => d.deviceId === choice.deviceId) ?? (choice.label ? devices.find((d) => d.label === choice.label) : null) ?? null
 }
 
 /**
@@ -45,8 +49,9 @@ export function parseChoice(value: unknown): AudioChoice | null {
   if (!isRecord(value)) return null
   const audio = value['audio']
   if (!isRecord(audio)) return null
-  const { deviceId, label } = audio
-  return typeof deviceId === 'string' && deviceId && typeof label === 'string' ? { deviceId, label } : null
+  const { deviceId, label, masterVolume } = audio
+  const volume = validVolume(masterVolume) ? { masterVolume } : {}
+  return isOutputId(deviceId) && typeof label === 'string' ? { deviceId, label, ...volume } : null
 }
 
 /** The cue sound the audio window plays: the live video's own file, on the same clock as the screens. */
@@ -64,7 +69,10 @@ export interface AudioPlan {
   muted: boolean
 }
 
+export const validVolume = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1
+
 export interface AudioView {
+  masterVolume: number
   status: AudioStatus
   /** The saved device's name, present or not. */
   label: string | null

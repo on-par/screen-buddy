@@ -22,6 +22,7 @@ export interface VideoSettings {
 }
 
 export interface MediaSlide {
+  fit?: 'fit' | 'fill'
   id: string
   content: { type: 'media'; media: FileRef }
   edited: boolean
@@ -57,14 +58,16 @@ export type VideoClock = { playing: true; startAt: number } | { playing: false; 
 export type MediaAction =
   | { type: 'add_media'; file: FileRef; duration: number | null }
   | { type: 'set_default_background'; spec: BackgroundSpec | null }
+  | { type: 'set_item_background'; itemId: string; spec: BackgroundSpec | null }
   | { type: 'play_video' }
   | { type: 'pause_video' }
   | { type: 'seek_video'; seconds: number }
   | { type: 'restart_video' }
-  | { type: 'set_cue_video'; itemId: string; slideId: string; sound?: boolean; volume?: number }
+  | { type: 'set_cue_video'; itemId: string; slideId: string; sound?: boolean; volume?: number; fit?: 'fit' | 'fill' }
 
 /** The live media cue on the Slide layer, as an output draws it. */
 export interface MediaSnapshotLayer {
+  fit?: 'fit' | 'fill'
   kind: 'media'
   media: FileRef
   opacity: number

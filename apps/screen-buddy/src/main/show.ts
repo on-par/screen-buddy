@@ -40,17 +40,17 @@ export type Applied = { ok: true; state: ShowState } | { ok: false; error: strin
 const nextSongNumber = (service: Service): number =>
   1 + Math.max(0, ...service.items.map((i) => Number(/^song-(\d+)$/.exec(i.id)?.[1] ?? 0)))
 
-export function initialState(service: Service, world: World, now: number, appStyle: LyricStyle = {}): ShowState {
+export function initialState(service: Service, world: World, now: number, appStyle: LyricStyle = {}, screens: Screen[] = []): ShowState {
   return {
     service,
-    screens: [],
+    screens,
     lostSince: {},
     onAir: false,
     selectedItemId: service.items[0]?.id ?? null,
     world,
     notice: null,
     changedAt: now,
-    nextScreen: 1,
+    nextScreen: screens.length + 1,
     nextItem: nextSongNumber(service),
     appStyle,
     video: null,
@@ -246,6 +246,7 @@ export function apply(state: ShowState, input: unknown, now: number): Applied {
       return { ok: true, state: { ...state, service: levels.service, appStyle: levels.appStyle, changedAt: now } }
     }
     case 'add_media':
+    case 'set_item_background':
     case 'set_default_background':
     case 'play_video':
     case 'pause_video':

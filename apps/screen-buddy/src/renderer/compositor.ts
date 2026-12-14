@@ -49,7 +49,7 @@ in vec2 vUv;
 out vec4 o;
 void main() {
   vec2 uv = (vUv - 0.5) / uScale + 0.5;
-  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { o = vec4(0.0); return; }
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { o = vec4(0.0, 0.0, 0.0, uOpacity); return; }
   vec4 c = texture(uTex, uv);
   o = vec4(c.rgb * (1.0 - uDim), c.a) * uOpacity;
 }`
@@ -275,7 +275,7 @@ export function createCompositor(
         } else if (layer.kind === 'media') {
           const frame = media?.frame(layer.media)
           if (!frame) continue
-          drawTexture(mediaTexture(frame), layer.opacity, 0, fitScale(frame, frameSize, 'fit'))
+          drawTexture(mediaTexture(frame), layer.opacity, 0, fitScale(frame, frameSize, layer.fit ?? 'fit'))
         } else {
           if (!fontReady(layer.style.font)) continue
           drawTexture(textTexture(layer.lines, layer.style, width, height), layer.opacity, 0, { x: 1, y: 1 })

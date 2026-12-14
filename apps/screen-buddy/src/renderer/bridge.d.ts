@@ -15,9 +15,10 @@ declare global {
       /** Opens the native picker, checks the file, and adds it as a cue. */
       add(): Promise<ActionResult>
       /** Opens the native picker and makes the file the background for all songs. */
-      background(): Promise<ActionResult>
+      background(itemId: string | undefined, confirmed: boolean): Promise<ActionResult>
       audioView(): Promise<AudioView>
       onAudioView(listener: (view: AudioView) => void): void
+      masterVolume(level: number): Promise<ActionResult>
       chooseAudio(deviceId: string): Promise<ActionResult>
     }
     audio: {
