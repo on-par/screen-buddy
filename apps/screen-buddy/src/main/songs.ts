@@ -52,7 +52,7 @@ export function insertAfter(items: Item[], item: Item, after: string | null): It
 }
 
 /** Replaces one slide's lines; the section is shared, so the edit shows wherever it repeats (AC 12). */
-export function withSlideLines(item: SongItem | TextItem, slideId: string, lines: string[]): SongItem | TextItem | null {
+export function withSlideLines<T extends SongItem | TextItem>(item: T, slideId: string, lines: string[]): T | null {
   if (!item.sections.some((s) => s.slides.some((slide) => slide.id === slideId))) return null
   return {
     ...item,
@@ -71,4 +71,31 @@ export function countdownTime(seconds: unknown, until: unknown) {
     return { mode: 'until' as const, until }
   }
   return null
+}
+
+// Copy only the song itself. The service owns styling, file references and its own item IDs.
+export function copySong(song: SongItem, id: string): SongItem {
+  const sectionIds = new Map(song.sections.map((section, i) => [section.id, id + '-s' + (i + 1)]))
+  const sections = song.sections.map(section => {
+    const sectionId = sectionIds.get(section.id) ?? section.id
+    return {
+      id: sectionId, name: section.name,
+      slides: section.slides.map((slide, i) => ({ ...slide, id: sectionId + '-' + (i + 1) })),
+    }
+  })
+  const arrangement = song.arrangement.flatMap(key => sectionIds.get(key) ?? [])
+  return { kind: 'song', id, title: song.title, linesPerSlide: song.linesPerSlide, themeId: song.themeId, sections, arrangement }
+}
+
+export const songIdentity = (item: SongItem) => JSON.stringify([item.title.trim().toLowerCase(),
+    item.sections.map(section => section.slides.flatMap(slide => slide.content.lines))])
+
+export function catalogSong(library: SongItem[], song: SongItem) {
+  const key = songIdentity(song)
+  const match = library.find(entry => songIdentity(entry) === key)
+  const libraryId = match?.id ?? 'library-' + (library.length + 1)
+  return {
+    library: match ? library : [...library, copySong(song, libraryId)],
+    song: { ...song, libraryId },
+  }
 }

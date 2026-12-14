@@ -3,7 +3,7 @@
 // set aside as `<file>.bad` and the app starts empty.
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type { Item, MediaRef, Screen, Service } from '../shared/model'
+import type { Item, MediaRef, Screen, Service, SongItem } from '../shared/model'
 import type { MediaItem } from '../shared/media'
 import { parseStyle, type LyricStyle } from '../shared/style'
 import { isFile, isSpec } from './media/media-show'
@@ -46,6 +46,7 @@ const isSection = (value: unknown): value is { id: string } =>
 
 function isSong(value: Record<string, unknown>): boolean {
   const { title, linesPerSlide, sections, arrangement, themeId, background, style } = value
+  if (value['libraryId'] !== undefined && !isText(value['libraryId'])) return false
   if (!isText(title) || !isText(themeId) || (value['kind'] === 'song' && !LINES.includes(linesPerSlide))) return false
   if (!listOf(sections, isSection) || !isTextList(arrangement)) return false
   const ids = new Set(sections.map((s) => s.id))
@@ -139,7 +140,29 @@ export function writeAtomic(path: string, text: string): void {
   renameSync(`${path}.tmp`, path)
 }
 
+function readLibrary(path: string): SongItem[] | null {
+  if (!existsSync(path)) return []
+  try {
+    const data: unknown = JSON.parse(readFileSync(path, 'utf8'))
+    if (listOf(data, (v): v is SongItem => isItem(v) && v.kind === 'song') &&
+        data.every((song, index) => song.id === 'library-' + (index + 1))) return data
+    console.warn('[screen-buddy] library-read failed code=BAD_LIBRARY')
+  } catch (error) {
+    warn('library-read', error)
+    if (!(error instanceof SyntaxError)) return null
+  }
+  try {
+    const backup = path + '.bad'
+    renameSync(path, existsSync(backup) ? backup + '-' + Date.now() : backup)
+    return []
+  } catch (error) {
+    warn('library-set-aside', error)
+    return null
+  }
+}
+
 export interface ServiceFile {
+  library: SongItem[]
   screens: Screen[]
   /** The saved service, or null for none (first start) or one that could not be used. */
   load(): Saved | null
@@ -148,12 +171,16 @@ export interface ServiceFile {
 }
 
 export function serviceFile(path: string): ServiceFile {
+  const songs = join(dirname(path), 'songs.json')
+  const library = readLibrary(songs)
+  let previousLibrary = library
   const workspace = join(dirname(path), 'workspace.json')
   const screens = readScreens(workspace)
   let previous = screens
   let written: string | null = null
   return {
     screens,
+    library: library ?? [],
     load() {
       if (!existsSync(path)) return null
       let saved: Saved | string
@@ -176,6 +203,14 @@ export function serviceFile(path: string): ServiceFile {
       return null
     },
     save(state) {
+      if (library && state.library !== previousLibrary) {
+        try {
+          writeAtomic(songs, JSON.stringify(state.library))
+          previousLibrary = state.library
+        } catch (error) {
+          warn('library-write', error)
+        }
+      }
       if (state.screens !== previous) {
         try {
           writeAtomic(workspace, JSON.stringify({ screens: state.screens }, null, 2))

@@ -70,6 +70,7 @@ export interface ControlView {
   onScreenItem: string | null
   canUndo: boolean
   canRedo: boolean
+  library: { id: string; title: string; firstLine: string }[]
   items: ItemView[]
   selectedItemId: string | null
   live: CueRef | null

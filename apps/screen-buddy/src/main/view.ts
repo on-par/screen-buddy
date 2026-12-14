@@ -122,6 +122,10 @@ export function buildView(state: ShowState): ControlView {
     onScreenItem: service.layers.find(l => l.kind === 'slide')?.content?.itemId ?? null,
     canUndo: state.undo.length > 0,
     canRedo: state.redo.length > 0,
+    library: state.library.map(song => ({
+      id: song.id, title: song.title,
+      firstLine: song.sections[0]?.slides[0]?.content.lines[0] ?? '',
+    })),
     items: service.items.map((item) => ({
       id: item.id,
       title: item.title,

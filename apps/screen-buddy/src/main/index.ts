@@ -44,7 +44,8 @@ function start(): void {
   // The service is saved after every change and comes back at the next start (13.11).
   const file = serviceFile(join(app.getPath('userData'), 'service.json'))
   const saved = file.load()
-  const show = runShow(displays, outputs, control, saved?.service ?? emptyService(), clock(seam.nowStart), saved?.appStyle, file.screens)
+  const show = runShow(displays, outputs, control, saved?.service ?? emptyService(), clock(seam.nowStart), saved?.appStyle, file.screens, file.library)
+  if (saved && show.state().library !== file.library) file.save(show.state())
   const offSave = show.onChange(() => file.save(show.state()))
   // On macOS 'moved' fires all through a drag, so wait for the window to settle before judging where it landed.
   let settle: ReturnType<typeof setTimeout> | undefined
