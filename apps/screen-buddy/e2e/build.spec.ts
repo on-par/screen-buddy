@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { AMAZING_GRACE } from '../src/main/amazing-grace.fixture'
 import { addScreen, addSong, launch, slides, type Launched } from './app'
@@ -63,4 +65,27 @@ test('paste lyrics, see them split, add two songs, edit a slide and run them wit
   await control.keyboard.press('Space')
   await expect(control.getByRole('status').filter({ hasText: 'End of service' })).toBeVisible()
   await expect.poll(() => slides(launched)).toEqual({ '2': 'Praise Him above, ye heavenly host;\nPraise Father, Son, and Holy Ghost.' })
+})
+
+test('the service is saved: songs and an edited slide come back after quitting and relaunching, and run with Space (13.11)', async () => {
+  launched = await launch()
+  const { control, userData } = launched
+  await addSong(control, 'Amazing Grace', AMAZING_GRACE)
+  await control.getByRole('button', { name: 'Build', exact: true }).click()
+  await control.getByRole('button', { name: /^Slide Amazing grace!/ }).click()
+  await control.getByLabel('Slide text').fill('Amazing grace!\nHow sweet the sound')
+  await control.getByLabel('Slide text').blur()
+  await expect(control.getByRole('button', { name: 'Slide Amazing grace! / How sweet the sound' })).toBeVisible()
+  await addSong(control, 'Doxology', DOXOLOGY)
+  await launched.app.close()
+  expect(existsSync(join(userData, 'service.json'))).toBe(true)
+
+  launched = await launch(undefined, undefined, userData)
+  const strip = launched.control.getByRole('tablist', { name: 'Service items' })
+  await expect(strip.getByRole('tab')).toHaveText(['Amazing Grace', 'Doxology'])
+  await addScreen(launched.control, 'Main', 'Projector')
+  await strip.getByRole('tab', { name: 'Amazing Grace' }).click()
+  await launched.control.getByRole('button', { name: 'Go Live' }).click()
+  await launched.control.keyboard.press('Space')
+  await expect.poll(() => slides(launched)).toEqual({ '2': 'Amazing grace!\nHow sweet the sound' })
 })

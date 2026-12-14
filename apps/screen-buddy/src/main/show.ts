@@ -36,7 +36,11 @@ export interface ShowState {
 
 export type Applied = { ok: true; state: ShowState } | { ok: false; error: string }
 
-export function initialState(service: Service, world: World, now: number): ShowState {
+/** The next free number for a song id: one past the highest "song-N" in the service (a saved service keeps its ids). */
+const nextSongNumber = (service: Service): number =>
+  1 + Math.max(0, ...service.items.map((i) => Number(/^song-(\d+)$/.exec(i.id)?.[1] ?? 0)))
+
+export function initialState(service: Service, world: World, now: number, appStyle: LyricStyle = {}): ShowState {
   return {
     service,
     screens: [],
@@ -47,8 +51,8 @@ export function initialState(service: Service, world: World, now: number): ShowS
     notice: null,
     changedAt: now,
     nextScreen: 1,
-    nextItem: 1,
-    appStyle: {},
+    nextItem: nextSongNumber(service),
+    appStyle,
     video: null,
   }
 }

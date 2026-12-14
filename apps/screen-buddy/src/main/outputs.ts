@@ -1,4 +1,5 @@
 import type { ActionResult, Rect, Service, Snapshot } from '../shared/model'
+import type { LyricStyle } from '../shared/style'
 import type { ControlView } from '../shared/view'
 import type { DisplayProvider } from './displays'
 import { apply, initialState, statusOf, syncWorld, withNotice, type ShowState, type World } from './show'
@@ -85,9 +86,10 @@ export function runShow(
   control: ControlWindow,
   service: Service,
   now: () => number = Date.now,
+  appStyle: LyricStyle = {},
 ): Show {
   const world = (): World => ({ displays: displays.list(), operatorId: displays.displayAt(control.getBounds()) })
-  let state = initialState(service, world(), now())
+  let state = initialState(service, world(), now(), appStyle)
   // Where the control window last was on a display it may be on, and that display.
   let lastGood = { bounds: control.getBounds(), displayId: state.world.operatorId }
   const open = new Map<string, { placement: Placement; window: OutputWindow; sent: string }>()

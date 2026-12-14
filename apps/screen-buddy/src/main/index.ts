@@ -6,6 +6,7 @@ import { fileDisplays } from './file-displays'
 import { outputWindows } from './output-window'
 import { runShow } from './outputs'
 import { loadPage, securePreferences } from './pages'
+import { serviceFile } from './saved'
 import { emptyService } from './songs'
 import { clock, testSeam } from './test-seam'
 import { warn } from '../shared/warn'
@@ -40,7 +41,11 @@ function start(): void {
   controlContents = control.webContents
   control.once('ready-to-show', () => control.show())
   // The operator display is the one the control window is on: it opens on the primary display, then follows the window.
-  const show = runShow(displays, outputs, control, emptyService(), clock(seam.nowStart))
+  // The service is saved after every change and comes back at the next start (13.11).
+  const file = serviceFile(join(app.getPath('userData'), 'service.json'))
+  const saved = file.load()
+  const show = runShow(displays, outputs, control, saved?.service ?? emptyService(), clock(seam.nowStart), saved?.appStyle)
+  const offSave = show.onChange(() => file.save(show.state()))
   // On macOS 'moved' fires all through a drag, so wait for the window to settle before judging where it landed.
   let settle: ReturnType<typeof setTimeout> | undefined
   control.on('moved', () => {
@@ -66,6 +71,7 @@ function start(): void {
     clearTimeout(settle)
     unsubscribe()
     stopMedia()
+    offSave()
     show.stop()
     app.quit()
   })

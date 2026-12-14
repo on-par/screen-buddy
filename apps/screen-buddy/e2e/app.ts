@@ -23,6 +23,8 @@ export interface Output {
 
 export interface Launched {
   app: ElectronApplication
+  /** The app's data folder for this run (its saved service); pass it to the next launch to relaunch the same app. */
+  userData: string
   control: Page
   /** Rewrites the fake displays file: a plug or unplug, as the OS would report it. */
   displays(list: FakeDisplay[], operatorId?: string): void
@@ -40,18 +42,24 @@ async function controlWindow(app: ElectronApplication): Promise<Page> {
   throw new Error('The control window did not open.')
 }
 
-export async function launch(env: Record<string, string> = { SCREEN_BUDDY_E2E: '1' }, initial = [laptop, projector, tv]): Promise<Launched> {
+/** Starts the app with fake displays and its own data folder (a fresh one unless `userData` is given), never the real one. */
+export async function launch(
+  env: Record<string, string> = { SCREEN_BUDDY_E2E: '1' },
+  initial = [laptop, projector, tv],
+  userData = mkdtempSync(join(tmpdir(), 'screen-buddy-data-')),
+): Promise<Launched> {
   const file = join(mkdtempSync(join(tmpdir(), 'screen-buddy-e2e-')), 'displays.json')
   const displays = (list: FakeDisplay[], operatorId = laptop.id) => writeFileSync(file, JSON.stringify({ displays: list, operatorId }))
   displays(initial)
   const app = await electron.launch({
-    args: [resolve(import.meta.dirname, '..')],
+    args: [`--user-data-dir=${userData}`, resolve(import.meta.dirname, '..')],
     env: { ...process.env, SCREEN_BUDDY_FAKE_DISPLAYS: file, ...env },
   })
   const control = await controlWindow(app)
   await control.getByRole('heading', { name: 'Layers' }).waitFor()
   return {
     app,
+    userData,
     control,
     displays,
     outputs: () =>
