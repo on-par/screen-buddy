@@ -3,9 +3,29 @@
 import { useEffect, useRef } from 'react'
 import type { Snapshot } from '../../shared/model'
 import { createCompositor } from '../compositor'
+import { mediaPool } from '../media-pool'
 
-const compositor = createCompositor(document.createElement('canvas'), true)
+/** One pool of (muted) media elements for every preview in the control window. */
+export const media = mediaPool()
+const compositor = createCompositor(document.createElement('canvas'), true, media)
 const animated = new Set<{ canvas: HTMLCanvasElement; snapshot: Snapshot }>()
+/** Snapshots whose media must stay loaded: mounted previews, plus the live video for the transport. */
+export const mediaUsers = new Set<{ snapshot: Snapshot }>()
+const hasFile = (snapshot: Snapshot): boolean =>
+  snapshot.layers.some((l) => l.kind === 'media' || (l.kind === 'background' && l.media.type === 'media' && l.media.ref.type === 'file'))
+
+/** Feeds the pool every media layer in use; a timed (live) layer wins over an untimed thumbnail of the same file. */
+function updateMedia(): void {
+  const layers = new Map<string, Snapshot['layers'][number]>()
+  for (const { snapshot } of mediaUsers) {
+    for (const layer of snapshot.layers) {
+      const key = layer.kind === 'media' ? `m:${layer.media.path}` : layer.kind === 'background' ? `b:${JSON.stringify(layer.media)}` : ''
+      if (!key || (layers.has(key) && !(layer.kind === 'media' && layer.clock))) continue
+      layers.set(key, layer)
+    }
+  }
+  media.update({ layers: [...layers.values()], transition: { kind: 'cut' }, at: 0 }, Date.now())
+}
 const STILL_SECONDS = 6
 
 function paint(canvas: HTMLCanvasElement, snapshot: Snapshot, seconds: number): void {
@@ -19,6 +39,7 @@ function paint(canvas: HTMLCanvasElement, snapshot: Snapshot, seconds: number): 
 }
 
 setInterval(() => {
+  updateMedia()
   const seconds = performance.now() / 1000
   for (const entry of animated) paint(entry.canvas, entry.snapshot, seconds)
 }, 1000 / 15)
@@ -29,16 +50,18 @@ export function Preview({ snapshot, animate = false, label }: { snapshot: Snapsh
     const canvas = ref.current
     if (!canvas) return undefined
     const entry = { canvas, snapshot }
-    const moving = animate && snapshot.layers.some((l) => l.kind === 'background')
+    const moving = (animate && snapshot.layers.some((l) => l.kind === 'background')) || hasFile(snapshot)
     const draw = () => paint(canvas, snapshot, moving ? performance.now() / 1000 : STILL_SECONDS)
     draw()
     const resize = new ResizeObserver(draw)
     resize.observe(canvas)
     void document.fonts.ready.then(draw)
     if (moving) animated.add(entry)
+    mediaUsers.add(entry)
     return () => {
       resize.disconnect()
       animated.delete(entry)
+      mediaUsers.delete(entry)
     }
   }, [snapshot, animate])
   return <canvas ref={ref} role="img" aria-label={label} />

@@ -4,6 +4,7 @@ import type { ControlView } from '../../shared/view'
 import { CueRail } from './CueRail'
 import { MonitorIcon } from './icons'
 import { Layers } from './Layers'
+import { MediaControls } from './MediaControls'
 import { act, DisplayRows, Popover, useShake } from './parts'
 import { Canvas } from './Screens'
 
@@ -181,6 +182,7 @@ export function App() {
       <Toolbar view={view} />
       {view.banner && <Banner view={view} banner={view.banner} />}
       <Layers view={view} />
+      <MediaControls view={view} />
       <Canvas view={view} nextShaking={nextShaking} />
       <CueRail view={view} railRef={observeRail} />
       {toast && <Toast key={toast.id} text={toast.text} />}

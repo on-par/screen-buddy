@@ -1,3 +1,4 @@
+import type { VideoClock } from './media'
 import type { CueRef, LayerKind, ScreenStatus, Snapshot } from './model'
 
 // What the main process sends the control window: everything it renders, already worked out.
@@ -8,6 +9,8 @@ export interface CueView {
   section: string
   lines: string[]
   thumb: Snapshot
+  /** Set on a media cue. */
+  media?: 'image' | 'video'
 }
 
 export interface LayerView {
@@ -57,4 +60,17 @@ export interface ControlView {
   lostChip: string | null
   banner: { screenId: string; title: string; detail: string } | null
   notice: { id: number; text: string } | null
+  /** The live video cue's transport (A3). */
+  video: VideoView | null
+}
+
+export interface VideoView {
+  itemId: string
+  slideId: string
+  title: string
+  url: string
+  duration: number
+  clock: VideoClock
+  sound: boolean
+  volume: number
 }

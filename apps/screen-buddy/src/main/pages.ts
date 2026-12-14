@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { app, type BrowserWindow } from 'electron'
 import { warn } from '../shared/warn'
 
-export type Page = 'control' | 'output'
+export type Page = 'control' | 'output' | 'audio'
 
 /** Loads a renderer page from the dev server, never in a packaged app, or the built files. */
 export function loadPage(win: BrowserWindow, page: Page, hash = ''): void {

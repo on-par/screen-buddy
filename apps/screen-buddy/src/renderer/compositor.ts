@@ -2,6 +2,8 @@
 // Outputs draw with it full size; the control window draws its previews with the same code.
 import type { FrameReport, Snapshot, SnapshotLayer } from '../shared/model'
 import { fitText, slideTextBox } from '../shared/text-fit'
+import { backgroundName, fitScale } from '../shared/media'
+import type { MediaFrames } from './media-pool'
 
 export const SLIDE_FONT = "'Inter Variable', sans-serif"
 
@@ -19,6 +21,7 @@ precision highp float;
 uniform vec2 uRes;
 uniform float uTime;
 uniform float uOpacity;
+uniform float uDim;
 in vec2 vUv;
 out vec4 o;
 vec3 glow(vec2 p, vec2 c, float r, vec3 col) {
@@ -34,16 +37,37 @@ void main() {
   c += glow(p, vec2(a * (0.52 + 0.06 * cos(t * 0.9)), 0.86 + 0.04 * sin(t * 1.7)), 0.32, vec3(0.08, 0.30, 0.78));
   c += glow(p, vec2(a * (0.72 + 0.05 * sin(t * 1.1)), 0.22 + 0.06 * cos(t * 1.4)), 0.46, vec3(0.42, 0.20, 0.82));
   c += glow(p, vec2(a * (0.30 + 0.05 * cos(t * 1.6)), 0.16), 0.34, vec3(0.20, 0.14, 0.52));
-  o = vec4(c * uOpacity, uOpacity);
+  o = vec4(c * (1.0 - uDim) * uOpacity, uOpacity);
 }`
 
 const TEXTURE = `#version 300 es
 precision mediump float;
 uniform sampler2D uTex;
 uniform float uOpacity;
+uniform float uDim;
+uniform vec2 uScale;
 in vec2 vUv;
 out vec4 o;
-void main() { o = texture(uTex, vUv) * uOpacity; }`
+void main() {
+  vec2 uv = (vUv - 0.5) / uScale + 0.5;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { o = vec4(0.0); return; }
+  vec4 c = texture(uTex, uv);
+  o = vec4(c.rgb * (1.0 - uDim), c.a) * uOpacity;
+}`
+
+// A plain color (a color background, or plain dark for a missing file). Premultiplied output.
+const SOLID = `#version 300 es
+precision mediump float;
+uniform vec3 uColor;
+uniform float uOpacity;
+uniform float uDim;
+out vec4 o;
+void main() { o = vec4(uColor * (1.0 - uDim) * uOpacity, uOpacity); }`
+
+/** Plain dark (A2): what a background shows when its file is missing or not loaded yet. */
+const PLAIN_DARK = '#0b0c10'
+const channel = (hex: string, at: number): number => parseInt(hex.slice(at, at + 2), 16) / 255
+const rgb = (hex: string): [number, number, number] => [channel(hex, 1), channel(hex, 3), channel(hex, 5)]
 
 function program(gl: WebGL2RenderingContext, fragment: string): WebGLProgram {
   const prog = gl.createProgram()
@@ -104,9 +128,11 @@ export interface Compositor {
 const report = (layer: SnapshotLayer): FrameReport['layers'][number] =>
   layer.kind === 'slide'
     ? { kind: 'slide', text: layer.lines.join('\n'), opacity: layer.opacity }
-    : { kind: 'background', media: layer.media.id, opacity: layer.opacity }
+    : layer.kind === 'media'
+      ? { kind: 'media', media: layer.media.name, opacity: layer.opacity }
+      : { kind: 'background', media: backgroundName(layer.media), opacity: layer.opacity }
 
-export function createCompositor(canvas: HTMLCanvasElement, preserveDrawingBuffer = false): Compositor | null {
+export function createCompositor(canvas: HTMLCanvasElement, preserveDrawingBuffer = false, media?: MediaFrames): Compositor | null {
   const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, alpha: false, preserveDrawingBuffer })
   if (!gl) {
     console.warn('[screen-buddy] compositor-webgl2 failed code=NO_WEBGL2')
@@ -114,7 +140,46 @@ export function createCompositor(canvas: HTMLCanvasElement, preserveDrawingBuffe
   }
   const aurora = program(gl, AURORA)
   const textured = program(gl, TEXTURE)
+  const solid = program(gl, SOLID)
   const textures = new Map<string, WebGLTexture>()
+  // One texture per media element; a frame is uploaded only when the element has a new one (Q-X 3: none after 'ended').
+  const mediaTextures = new WeakMap<object, { texture: WebGLTexture; version: number }>()
+
+  const mediaTexture = (frame: NonNullable<ReturnType<MediaFrames['frame']>>): WebGLTexture => {
+    let entry = mediaTextures.get(frame.source)
+    if (!entry) {
+      const texture = gl.createTexture()
+      gl.bindTexture(gl.TEXTURE_2D, texture)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      entry = { texture, version: -1 }
+      mediaTextures.set(frame.source, entry)
+    }
+    gl.bindTexture(gl.TEXTURE_2D, entry.texture)
+    if (entry.version !== frame.version) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame.source)
+      entry.version = frame.version
+    }
+    return entry.texture
+  }
+
+  const drawSolid = (hex: string, opacity: number, dim: number): void => {
+    gl.useProgram(solid)
+    gl.uniform3f(gl.getUniformLocation(solid, 'uColor'), ...rgb(hex))
+    gl.uniform1f(gl.getUniformLocation(solid, 'uOpacity'), opacity)
+    gl.uniform1f(gl.getUniformLocation(solid, 'uDim'), dim)
+  }
+
+  const drawTexture = (texture: WebGLTexture, opacity: number, dim: number, scale: { x: number; y: number }): void => {
+    gl.useProgram(textured)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, texture)
+    gl.uniform1i(gl.getUniformLocation(textured, 'uTex'), 0)
+    gl.uniform1f(gl.getUniformLocation(textured, 'uOpacity'), opacity)
+    gl.uniform1f(gl.getUniformLocation(textured, 'uDim'), dim)
+    gl.uniform2f(gl.getUniformLocation(textured, 'uScale'), scale.x, scale.y)
+  }
   gl.enable(gl.BLEND)
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
@@ -158,18 +223,30 @@ export function createCompositor(canvas: HTMLCanvasElement, preserveDrawingBuffe
       gl.viewport(0, 0, width, height)
       gl.clearColor(0, 0, 0, 1)
       gl.clear(gl.COLOR_BUFFER_BIT)
+      const frameSize = { width, height }
       for (const layer of snapshot.layers) {
         if (layer.kind === 'background') {
-          gl.useProgram(aurora)
-          gl.uniform2f(gl.getUniformLocation(aurora, 'uRes'), width, height)
-          gl.uniform1f(gl.getUniformLocation(aurora, 'uTime'), seconds)
-          gl.uniform1f(gl.getUniformLocation(aurora, 'uOpacity'), layer.opacity)
+          const bg = layer.media
+          if (bg.type === 'color') {
+            drawSolid(bg.value, layer.opacity, layer.dim)
+          } else if (bg.ref.type === 'builtin') {
+            gl.useProgram(aurora)
+            gl.uniform2f(gl.getUniformLocation(aurora, 'uRes'), width, height)
+            gl.uniform1f(gl.getUniformLocation(aurora, 'uTime'), seconds)
+            gl.uniform1f(gl.getUniformLocation(aurora, 'uOpacity'), layer.opacity)
+            gl.uniform1f(gl.getUniformLocation(aurora, 'uDim'), layer.dim)
+          } else {
+            // A background file covers the screen; until it has a frame (or when it is missing) it is plain dark.
+            const frame = media?.frame(bg.ref)
+            if (frame) drawTexture(mediaTexture(frame), layer.opacity, layer.dim, fitScale(frame, frameSize, 'fill'))
+            else drawSolid(PLAIN_DARK, layer.opacity, layer.dim)
+          }
+        } else if (layer.kind === 'media') {
+          const frame = media?.frame(layer.media)
+          if (!frame) continue
+          drawTexture(mediaTexture(frame), layer.opacity, 0, fitScale(frame, frameSize, 'fit'))
         } else {
-          gl.useProgram(textured)
-          gl.activeTexture(gl.TEXTURE0)
-          gl.bindTexture(gl.TEXTURE_2D, textTexture(layer.lines, width, height))
-          gl.uniform1i(gl.getUniformLocation(textured, 'uTex'), 0)
-          gl.uniform1f(gl.getUniformLocation(textured, 'uOpacity'), layer.opacity)
+          drawTexture(textTexture(layer.lines, width, height), layer.opacity, 0, { x: 1, y: 1 })
         }
         gl.drawArrays(gl.TRIANGLES, 0, 3)
       }

@@ -14,7 +14,15 @@
     "src/main/test-seam.ts",
     "src/main/file-displays.ts",
     "src/shared/keys.ts",
-    "src/shared/text-fit.ts"
+    "src/shared/text-fit.ts",
+    "src/main/media/media-show.ts",
+    "src/main/media/media-view.ts",
+    "src/main/media/media-scheme.ts",
+    "src/main/media/media-import.ts",
+    "src/main/media/audio-output.ts",
+    "src/shared/media.ts",
+    "src/shared/playback.ts",
+    "src/shared/audio.ts"
   ],
   "reporters": [
     "clear-text",

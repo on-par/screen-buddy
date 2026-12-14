@@ -9,8 +9,11 @@ import { loadPage, securePreferences } from './pages'
 import { sampleService } from './sample-service'
 import { clock, testSeam } from './test-seam'
 import { warn } from '../shared/warn'
+import { mayUse, registerMediaScheme, startMedia } from './media/media-main'
+import { pageMayAct } from './media/media-show'
 
 const seam = testSeam(process.env, app.isPackaged)
+registerMediaScheme()
 
 function start(): void {
   // A packaged app takes its icon from build/icon.icns; in dev, show the same icon in the Dock.
@@ -41,7 +44,10 @@ function start(): void {
 
   // The control window's door to the action layer. A later API door calls the same `show.act`.
   ipcMain.handle('show:view', () => show.view())
-  ipcMain.handle('show:act', (_event, action: unknown) => show.act(action))
+  ipcMain.handle('show:act', (_event, action: unknown) =>
+    pageMayAct(action, show.state().service) ? show.act(action) : { ok: false, error: 'Add media with Add media.' },
+  )
+  const stopMedia = startMedia(control, show)
   if (seam.outputHook) {
     Object.assign(globalThis, { screenBuddyE2E: { outputs: () => outputs.reports() } })
   }
@@ -53,6 +59,7 @@ function start(): void {
   control.on('closed', () => {
     clearTimeout(settle)
     unsubscribe()
+    stopMedia()
     show.stop()
     app.quit()
   })
@@ -68,9 +75,10 @@ app.on('web-contents-created', (_event, contents) => {
     console.warn('[screen-buddy] window-open blocked code=WINDOW_OPEN_DENIED')
     return { action: 'deny' }
   })
-  contents.session.setPermissionRequestHandler((_contents, permission, callback) => {
-    console.warn(`[screen-buddy] permission ${permission} blocked code=PERMISSION_DENIED`)
-    callback(false)
+  contents.session.setPermissionRequestHandler((requester, permission, callback) => {
+    const granted = mayUse(requester, permission)
+    if (!granted) console.warn(`[screen-buddy] permission ${permission} blocked code=PERMISSION_DENIED`)
+    callback(granted)
   })
 })
 

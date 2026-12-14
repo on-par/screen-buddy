@@ -1,0 +1,74 @@
+// Sound output (A4, Beckett G10 and Q-Y): which device the one audio window plays to, and when it must be silent.
+import type { VideoClock } from './media'
+
+export interface AudioDevice {
+  deviceId: string
+  label: string
+}
+
+/** The saved choice, per Mac in app preferences (never in the service file). */
+export interface AudioChoice {
+  deviceId: string
+  label: string
+}
+
+export type AudioStatus = 'none' | 'ok' | 'missing'
+
+/** The devices the operator may pick: audio outputs without the system's 'default' and 'communications' aliases (Q-Y 1). */
+export function outputDevices(raw: { kind: string; deviceId: string; label: string }[]): AudioDevice[] {
+  return raw
+    .filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications')
+    .map(({ deviceId, label }) => ({ deviceId, label }))
+}
+
+/** The saved device among those present: by id first, then by label (G10). */
+export function resolveDevice(choice: AudioChoice | null, devices: AudioDevice[]): AudioDevice | null {
+  if (!choice) return null
+  return devices.find((d) => d.deviceId === choice.deviceId) ?? devices.find((d) => d.label === choice.label) ?? null
+}
+
+/**
+ * Where sound goes. With no choice, or the chosen device gone, it is muted: never the system default (G10, Q-Y 3).
+ * `sinkId` stays on the last good device while muted, so nothing plays anywhere until it returns.
+ */
+export function audioRoute(choice: AudioChoice | null, devices: AudioDevice[]): { status: AudioStatus; sinkId: string | null; muted: boolean } {
+  if (!choice) return { status: 'none', sinkId: null, muted: true }
+  const device = resolveDevice(choice, devices)
+  if (!device) return { status: 'missing', sinkId: null, muted: true }
+  return { status: 'ok', sinkId: device.deviceId, muted: false }
+}
+
+/** Reads saved preferences; anything malformed counts as no choice. */
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+
+export function parseChoice(value: unknown): AudioChoice | null {
+  if (!isRecord(value)) return null
+  const audio = value['audio']
+  if (!isRecord(audio)) return null
+  const { deviceId, label } = audio
+  return typeof deviceId === 'string' && deviceId && typeof label === 'string' ? { deviceId, label } : null
+}
+
+/** The cue sound the audio window plays: the live video's own file, on the same clock as the screens. */
+export interface AudioCue {
+  url: string
+  clock: VideoClock
+  duration: number
+  volume: number
+}
+
+/** Everything the audio window needs. */
+export interface AudioPlan {
+  cue: AudioCue | null
+  sinkId: string | null
+  muted: boolean
+}
+
+export interface AudioView {
+  status: AudioStatus
+  /** The saved device's name, present or not. */
+  label: string | null
+  devices: { deviceId: string; label: string; selected: boolean }[]
+  notice: { id: number; text: string } | null
+}
+

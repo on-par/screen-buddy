@@ -1,5 +1,7 @@
 import type { Action, DisplayInfo, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
 import { findCue, stepCue, type Cue } from './cues'
+import type { VideoPlayback } from '../shared/media'
+import { applyMedia, backgroundFor, MEDIA_SHAPES, videoForCue } from './media/media-show'
 
 /** The connected displays and which one is the operator's: the display the control window is on. */
 export interface World {
@@ -21,6 +23,8 @@ export interface ShowState {
   /** When the visible content last changed. */
   changedAt: number
   nextScreen: number
+  /** The live video cue's clock, if one is live (A3). */
+  video: VideoPlayback | null
 }
 
 export type Applied = { ok: true; state: ShowState } | { ok: false; error: string }
@@ -36,6 +40,7 @@ export function initialState(service: Service, world: World, now: number): ShowS
     notice: null,
     changedAt: now,
     nextScreen: 1,
+    video: null,
   }
 }
 
@@ -104,11 +109,13 @@ function goToCue(state: ShowState, cue: Cue, now: number): ShowState {
     cleared: false,
     opacity: l.opacity,
   }))
-  const background = service.items.find((i) => i.id === cue.itemId)?.background
+  const item = service.items.find((i) => i.id === cue.itemId)
+  const background = backgroundFor(service, item)
   if (background && state.service.live.itemId !== cue.itemId) {
     service = setLayer(service, 'background', (l) => ({ kind: 'background', content: background, cleared: false, opacity: l.opacity }))
   }
-  return { ...state, service, selectedItemId: cue.itemId, changedAt: now }
+  const video = videoForCue(item, cue.slide.id, now)
+  return { ...state, service, selectedItemId: cue.itemId, changedAt: now, video }
 }
 
 const setCleared = (state: ShowState, kinds: LayerKind[], cleared: boolean, now: number): ShowState => ({
@@ -139,6 +146,7 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   clear_layer: (a) => LAYER_KINDS.includes(a['layer']),
   restore_layer: (a) => LAYER_KINDS.includes(a['layer']),
   clear_all: () => true,
+  ...MEDIA_SHAPES,
 }
 const SHAPE_OF = new Map<unknown, (action: Record<string, unknown>) => boolean>(Object.entries(SHAPES))
 
@@ -194,6 +202,14 @@ export function apply(state: ShowState, input: unknown, now: number): Applied {
       return { ok: true, state: setCleared(state, [action.layer], action.type === 'clear_layer', now) }
     case 'clear_all':
       return { ok: true, state: setCleared(state, ['background', 'slide', 'lowerThird', 'overlay'], true, now) }
+    case 'add_media':
+    case 'set_default_background':
+    case 'play_video':
+    case 'pause_video':
+    case 'seek_video':
+    case 'restart_video':
+    case 'set_cue_video':
+      return applyMedia(state, action, now)
     default:
       return fail('Unknown action.')
   }

@@ -3,6 +3,8 @@ import type { ControlView, LayerView, ScreenView } from '../shared/view'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { joinNames, statusOf, type ShowState } from './show'
 import { snapshotOf, visibleLayers } from './snapshot'
+import { backgroundFor, mediaLayer, slideLines } from './media/media-show'
+import { mediaLayerText, videoView } from './media/media-view'
 
 const LAYER_TEXT: Record<LayerKind, { name: string; key: string; hint: string }> = {
   overlay: { name: 'Overlay', key: 'F4', hint: 'Clock, bug, countdown' },
@@ -16,10 +18,10 @@ const still = (layers: SnapshotLayer[]): Snapshot => ({ layers, transition: { ki
 
 /** A cue as it would look on screen: the item's background (or the current one) under the slide. */
 function cueThumb(state: ShowState, item: Item, cue: Cue): Snapshot {
-  const background = item.background ?? state.service.layers.find((l) => l.kind === 'background')?.content
+  const background = backgroundFor(state.service, item) ?? state.service.layers.find((l) => l.kind === 'background')?.content
   return still([
-    ...(background ? [{ kind: 'background' as const, media: background, opacity: 1 }] : []),
-    { kind: 'slide', lines: cue.slide.content.lines, opacity: 1 },
+    ...(background ? [{ kind: 'background' as const, media: background.media, dim: background.dim, opacity: 1 }] : []),
+    mediaLayer(item, cue.slide.id, 1) ?? { kind: 'slide', lines: slideLines(cue.slide), opacity: 1 },
   ])
 }
 
@@ -31,10 +33,13 @@ function layerView(state: ShowState, layer: Layer): LayerView {
   if (!shown.length) return { ...base, name: text.name, detail: text.hint, empty: true, thumb: null }
   const { itemId, cueIndex } = state.service.live
   const item = state.service.items.find((i) => i.id === itemId)
-  const name = kind === 'slide' && item ? item.title : 'Aurora'
+  const media = mediaLayerText(state, layer)
+  const name = media?.name ?? (kind === 'slide' && item ? item.title : 'Aurora')
   const detail = base.cleared
     ? 'Cleared'
-    : kind === 'slide' && item && cueIndex !== null
+    : media
+      ? media.detail
+      : kind === 'slide' && item && cueIndex !== null
       ? `${findCue(state.service, { itemId: item.id, cueIndex })?.sectionName} · slide ${cueIndex + 1} of ${cuesOf(item).length}`
       : 'Built-in · procedural'
   return { ...base, name, detail, empty: false, thumb: still(shown) }
@@ -87,7 +92,7 @@ function freeName(state: ShowState): string {
 /** Everything the control window shows, worked out from the show state. */
 export function buildView(state: ShowState): ControlView {
   const { service } = state
-  const snapshot = snapshotOf(service, state.changedAt)
+  const snapshot = snapshotOf(service, state.changedAt, state.video)
   const screens = state.screens.map((s) => screenView(state, snapshot, s))
   const lostCount = screens.filter((s) => s.status === 'lost').length
   const { itemId, cueIndex } = service.live
@@ -101,8 +106,9 @@ export function buildView(state: ShowState): ControlView {
         cueIndex: cue.cueIndex,
         number: String(cue.cueIndex + 1).padStart(2, '0'),
         section: cue.sectionName,
-        lines: cue.slide.content.lines,
+        lines: slideLines(cue.slide),
         thumb: cueThumb(state, item, cue),
+        ...(cue.slide.content.type === 'media' && { media: cue.slide.content.media.kind }),
       })),
     })),
     selectedItemId: state.selectedItemId,
@@ -112,7 +118,7 @@ export function buildView(state: ShowState): ControlView {
         ? {
             itemId: next.itemId,
             cueIndex: next.cueIndex,
-            lines: next.slide.content.lines,
+            lines: slideLines(next.slide),
             section: next.sectionName,
             thumb: cueThumb(state, nextItem, next),
           }
@@ -133,5 +139,6 @@ export function buildView(state: ShowState): ControlView {
     lostChip: lostCount ? `${lostCount} screen${lostCount === 1 ? '' : 's'} lost` : null,
     banner: banner(screens),
     notice: state.notice,
+    video: videoView(state),
   }
 }

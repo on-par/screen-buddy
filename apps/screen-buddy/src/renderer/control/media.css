@@ -1,0 +1,29 @@
+/* Media and sound controls in the Layers dock (A2, A3, A4). */
+.media-controls {
+  position: fixed; right: var(--rail-inset); top: var(--dock-top); width: var(--media-width); z-index: 6;
+  padding: 16px 14px; border-radius: var(--radius-panel); display: flex; flex-direction: column; gap: var(--space-8);
+  max-height: calc(100vh - var(--dock-top) - var(--rail-bottom) - var(--rail-height, 230px) - var(--space-26)); overflow: auto;
+}
+.media-controls h2 { margin: 0 4px 2px; font: var(--type-heading); }
+.media-controls .popover { right: 0; }
+/* The screen cards make room for the media panel. */
+:root { --media-width: 300px; }
+.canvas { right: calc(var(--rail-inset) + var(--media-width) + var(--space-26)); }
+.media-row { display: flex; gap: var(--space-8); }
+.media-row .btn, .media-row .anchor { flex: 1; }
+.media-row .anchor .btn { width: 100%; }
+.btn.sound { width: 100%; justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.warn-text { color: var(--color-warn); font: var(--type-small); }
+.small { font: var(--type-small); }
+.popover .row[aria-pressed='true'] { background: var(--color-selected); }
+.transport { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); }
+.transport-head { display: flex; align-items: center; gap: var(--space-8); }
+.transport-head strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag { font: 700 9.5px/1 var(--font-mono); letter-spacing: var(--type-mono-tracking); padding: 4px 7px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.1); }
+.tag.playing { color: #5eead4; }
+.tag.error, .tag.loading { color: var(--color-warn); }
+.transport-time { display: flex; align-items: baseline; gap: var(--space-8); }
+.remaining { font: 700 30px/1 var(--font-mono); }
+.transport progress { width: 100%; height: 4px; accent-color: #fff; }
+.transport-row { display: flex; gap: 6px; align-items: center; }
+.transport-row .btn { flex: 1; padding: 0 8px; height: 32px; }
