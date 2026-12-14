@@ -14,6 +14,8 @@ How to work in this repo, for coding agents and people.
 
 `scripts/verify` (or `npm run verify`) is the one gate, and CI runs exactly it. Stages, in order: typecheck, lint (oxlint, type-aware), test (Vitest with coverage, fails under 80% lines), e2e (build + Playwright `_electron` smoke), mutation (Stryker, break at 80%). It stops at the first failure and names the stage. Run it before every push.
 
+`npm run package -w screen-buddy` builds an unsigned arm64 `Screen Buddy.app` and `.dmg` into `apps/screen-buddy/dist` (electron-builder, using the repo's Electron, no signing).
+
 ## Rules
 
 - Display logic goes through the `DisplayProvider` port (`src/main/displays.ts`), never Electron's `screen` directly. Sound outputs go through the `AudioOutputPort` (`src/main/media/audio-output.ts`); unit tests use `FakeAudioOutputs`. Unit tests use `FakeDisplays`; e2e tests use the JSON-file provider (`SCREEN_BUDDY_E2E=1` plus `SCREEN_BUDDY_FAKE_DISPLAYS`, ignored when packaged).

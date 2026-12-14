@@ -5,6 +5,9 @@
     "typescript"
   ],
   "tsconfigFile": "tsconfig.node.json",
+  "ignorePatterns": [
+    "dist"
+  ],
   "mutate": [
     "src/main/cues.ts",
     "src/main/show.ts",
