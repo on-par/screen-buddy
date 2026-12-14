@@ -1,6 +1,6 @@
 import type { Action, DisplayInfo, Item, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
-import { insertAfter, songFromLyrics, withSlideLines } from './songs'
+import { countdownTime, insertAfter, songFromLyrics, withSlideLines } from './songs'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
 import type { VideoPlayback } from '../shared/media'
@@ -14,6 +14,8 @@ export interface World {
 
 /** The whole show. Only `apply`, `syncWorld` and `withNotice` make a new one. */
 export interface ShowState {
+  undo: ItemEditState[]
+  redo: ItemEditState[]
   service: Service
   screens: Screen[]
   /** When each lost screen lost its display (runtime only, spec 16). */
@@ -44,6 +46,8 @@ export function initialState(service: Service, world: World, now: number, appSty
   return {
     service,
     screens,
+    undo: [],
+    redo: [],
     lostSince: {},
     onAir: false,
     selectedItemId: service.items[0]?.id ?? null,
@@ -165,6 +169,8 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   clear_layer: (a) => LAYER_KINDS.includes(a['layer']),
   restore_layer: (a) => LAYER_KINDS.includes(a['layer']),
   clear_all: () => true,
+  add_countdown: (a) => isText(a['title']) && (a['after'] === undefined || isText(a['after'])),
+  add_text_item: (a) => isText(a['title']) && isText(a['text']) && (a['after'] === undefined || isText(a['after'])),
   add_song_from_lyrics: (a) =>
     isText(a['title']) &&
     isText(a['lyrics']) &&
@@ -172,6 +178,10 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
     (a['after'] === undefined || isText(a['after'])),
   update_slide: (a) => isText(a['itemId']) && isText(a['slideId']) && isTextList(a['lines']),
   set_arrangement: (a) => isText(a['itemId']) && isTextList(a['sectionIds']),
+  undo: () => true,
+  redo: () => true,
+  rename_item: (a) => isText(a['itemId']) && isText(a['title']),
+  move_item: (a) => isText(a['itemId']) && (a['before'] === null || isText(a['before'])),
   delete_item: (a) => isText(a['itemId']),
   set_lyric_style: isStyleAction,
   reset_lyric_style: isStyleAction,
@@ -185,6 +195,53 @@ const isAction = (value: unknown): value is Action => isRecord(value) && SHAPE_O
 /** The one action layer: every change to the show goes through here, whichever door it came in by. */
 export function apply(state: ShowState, input: unknown, now: number): Applied {
   const action = isAction(input) ? input : null
+  if (action?.type === 'undo' || action?.type === 'redo') return travel(state, action.type, now)
+  const result = perform(state, action, now)
+  if (!result.ok || result.state.service.items === state.service.items) return result
+  return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), checkpoint(state)], redo: [] } }
+}
+
+interface ItemEditState {
+  items: Item[]
+  selectedItemId: string | null
+}
+
+function checkpoint(state: ShowState): ItemEditState {
+  return { items: state.service.items, selectedItemId: state.selectedItemId }
+}
+
+function samePicture(current: Item, restored: Item | undefined): boolean {
+  if (current.kind === 'media') return restored?.kind === 'media' && restored.slides === current.slides
+  if (current.kind === 'countdown' || restored?.kind !== current.kind) return false
+  return current.sections === restored.sections && current.style === restored.style && current.background === restored.background
+}
+
+function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Applied {
+  const target = state[direction].at(-1)
+  if (!target) return fail('Nothing to ' + direction + '.')
+  const other = direction === 'undo' ? 'redo' : 'undo'
+  const { service } = state
+  const showing = service.layers.find(l => l.kind === 'slide')?.content
+  const current = service.items.find(i => i.id === showing?.itemId)
+  const restored = target.items.find(i => i.id === showing?.itemId)
+  if (state.onAir && current && !samePicture(current, restored)) return fail('That item is on screen. Take another cue first.')
+  const live = current && restored ? liveAfterReorder(service.live, current, restored) : service.live
+  const next = {
+    ...state,
+    [direction]: state[direction].slice(0, -1),
+    [other]: [...state[other], checkpoint(state)],
+    service: { ...service, items: target.items, live },
+    selectedItemId: target.selectedItemId,
+    changedAt: now,
+  }
+  if (current && !restored) {
+    next.video = null
+    next.service = setLayer({ ...next.service, live: { itemId: null, cueIndex: null } }, 'slide', l => ({ ...l, content: null }))
+  }
+  return { ok: true, state: next }
+}
+
+function perform(state: ShowState, action: Action | null, now: number): Applied {
   switch (action?.type) {
     case 'add_screen': {
       const name = action.name.trim()
@@ -232,10 +289,29 @@ export function apply(state: ShowState, input: unknown, now: number): Applied {
       return pauseOnClear(setCleared(state, [action.layer], action.type === 'clear_layer', now), action.type === 'clear_layer' && action.layer === 'slide', now)
     case 'clear_all':
       return pauseOnClear(setCleared(state, ['background', 'slide', 'lowerThird', 'overlay'], true, now), true, now)
+    case 'add_countdown': {
+      const time = countdownTime(action.seconds, action.until)
+      if (!time) return fail('Choose a duration or a time.')
+      return addItem(state, { kind: 'countdown', id: nextId(state, 'countdown'), title: action.title.trim() || 'Countdown', ...time }, action.after)
+    }
+    case 'add_text_item': {
+      const text = action.text.trim().replace(/\r\n?/g, '\n')
+      if (!text) return fail('Add some text first.')
+      const id = nextId(state, 'text')
+      const slides = text.split(/\n(?:[ \t]*\n)+/).map((block, i) => ({
+        id: id + '-' + (i + 1), content: { type: 'text' as const, lines: block.split('\n') }, edited: false,
+      }))
+      return addItem(state, {
+        kind: 'text', id, title: action.title.trim() || text.split('\n')[0] || 'Text',
+        sections: [{ id, name: 'Text', slides }], arrangement: [id], themeId: 'deep',
+      }, action.after)
+    }
     case 'add_song_from_lyrics':
       return addSong(state, action)
     case 'update_slide':
     case 'set_arrangement':
+    case 'move_item':
+    case 'rename_item':
     case 'delete_item':
       return editItem(state, action, now)
     case 'set_lyric_style':
@@ -264,8 +340,19 @@ function addSong(state: ShowState, action: Extract<Action, { type: 'add_song_fro
   const id = `song-${state.nextItem}`
   const song = songFromLyrics(id, action.title, action.lyrics, action.linesPerSlide ?? 2)
   if (typeof song === 'string') return fail(song)
-  const items = insertAfter(state.service.items, song, action.after ?? state.selectedItemId)
-  return { ok: true, state: { ...state, service: { ...state.service, items }, selectedItemId: id, nextItem: state.nextItem + 1 } }
+  return addItem(state, song, action.after)
+}
+
+function nextId(state: ShowState, kind: string): string {
+  let n = state.service.items.length + 1
+  while (state.service.items.some(i => i.id === kind + '-' + n)) n++
+  return kind + '-' + n
+}
+
+function addItem(state: ShowState, item: Item, after?: string): Applied {
+  const id = item.id
+  const items = insertAfter(state.service.items, item, after ?? state.selectedItemId)
+  return { ok: true, state: { ...state, service: { ...state.service, items }, selectedItemId: id, nextItem: item.kind === 'song' ? state.nextItem + 1 : state.nextItem } }
 }
 
 /**
@@ -281,7 +368,7 @@ function liveAfterReorder(live: Service['live'], before: Item, after: Item): Ser
   return nearest === undefined ? { itemId: null, cueIndex: null } : { itemId: before.id, cueIndex: nearest }
 }
 
-type ItemEdit = Extract<Action, { type: 'update_slide' | 'set_arrangement' | 'delete_item' }>
+type ItemEdit = Extract<Action, { type: 'update_slide' | 'set_arrangement' | 'delete_item' | 'rename_item' | 'move_item' }>
 
 /** Edits of one item. A changed slide that is live reaches the screens at once. */
 function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
@@ -294,8 +381,21 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
     changedAt: now,
   })
   switch (action.type) {
+    case 'rename_item': {
+      const title = action.title.trim()
+      if (title === item.title) return { ok: true, state }
+      return title ? { ok: true, state: withItem({ ...item, title }) } : fail('Name the item.')
+    }
+    case 'move_item': {
+      if (action.before === item.id) return { ok: true, state }
+      const reordered = items.filter(i => i !== item)
+      const index = action.before === null ? reordered.length : reordered.findIndex(i => i.id === action.before)
+      if (index < 0) return fail('No such item.')
+      reordered.splice(index, 0, item)
+      return { ok: true, state: { ...state, service: { ...state.service, items: reordered } } }
+    }
     case 'update_slide': {
-      if (item.kind !== 'song') return fail('Only songs have lyrics to edit.')
+      if (item.kind !== 'song' && item.kind !== 'text') return fail('Only songs have lyrics to edit.')
       const lines = action.lines.map((l) => l.trim()).filter(Boolean)
       if (!lines.length) return fail('A slide needs at least one line.')
       const next = withSlideLines(item, action.slideId, lines)
@@ -318,7 +418,7 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       const service = isLive
         ? setLayer(deleted.service, 'slide', (l) => ({ kind: 'slide', content: null, cleared: l.cleared, opacity: l.opacity }))
         : deleted.service
-      return { ok: true, state: { ...deleted, service, selectedItemId } }
+      return { ok: true, state: { ...deleted, service, selectedItemId, video: isLive ? null : deleted.video } }
     }
   }
 }

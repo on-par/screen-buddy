@@ -1,4 +1,5 @@
-import type { Item, Layer, LayerKind, Snapshot, SnapshotLayer, SongItem } from '../shared/model'
+import { clockText } from '../shared/media'
+import type { Item, Layer, LayerKind, Snapshot, SnapshotLayer, SongItem, TextItem } from '../shared/model'
 import type { ControlView, ItemView, LayerView, ScreenView } from '../shared/view'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { joinNames, statusOf, type ShowState } from './show'
@@ -91,8 +92,8 @@ function freeName(state: ShowState): string {
 }
 
 /** A song's Build parts: lines per slide, sections with their slides, arrangement and own style. */
-const songParts = (state: ShowState, item: SongItem): Pick<ItemView, 'linesPerSlide' | 'sections' | 'arrangement' | 'style'> => ({
-  linesPerSlide: item.linesPerSlide,
+const songParts = (state: ShowState, item: SongItem | TextItem): Pick<ItemView, 'linesPerSlide' | 'sections' | 'arrangement' | 'style'> => ({
+  linesPerSlide: item.kind === 'song' ? item.linesPerSlide : 1,
   sections: item.sections.map((section) => ({
     id: section.id,
     name: section.name,
@@ -118,9 +119,14 @@ export function buildView(state: ShowState): ControlView {
   const next = stepCue(service, state.selectedItemId, 1)
   const nextItem = service.items.find((i) => i.id === next?.itemId)
   return {
+    onScreenItem: service.layers.find(l => l.kind === 'slide')?.content?.itemId ?? null,
+    canUndo: state.undo.length > 0,
+    canRedo: state.redo.length > 0,
     items: service.items.map((item) => ({
       id: item.id,
       title: item.title,
+      kind: item.kind,
+      ...(item.kind === 'countdown' && { countdown: item.mode === 'until' ? 'Until ' + item.until : clockText(item.seconds) }),
       cues: cuesOf(item).map((cue) => ({
         cueIndex: cue.cueIndex,
         number: String(cue.cueIndex + 1).padStart(2, '0'),
@@ -129,7 +135,7 @@ export function buildView(state: ShowState): ControlView {
         thumb: cueThumb(state, item, cue),
         ...(cue.slide.content.type === 'media' && { media: cue.slide.content.media.kind }),
       })),
-      ...(item.kind === 'song' ? songParts(state, item) : { linesPerSlide: 1, sections: [], arrangement: [], style: null }),
+      ...(item.kind === 'song' || item.kind === 'text' ? songParts(state, item) : { linesPerSlide: 1, sections: [], arrangement: [], style: null }),
     })),
     selectedItemId: state.selectedItemId,
     live: itemId !== null && cueIndex !== null ? { itemId, cueIndex } : null,

@@ -264,3 +264,62 @@ describe('editing a song', () => {
     expect(show.view().selectedItemId).toBeNull()
   })
 })
+
+it('3.1 and 13.5 present each blank-line block of a text item without interpreting song labels', () => {
+  const { show, ok, onScreen } = setUp()
+  ok({ type: 'add_text_item', title: 'Reading', text: 'Verse 1\r\nA\r\nB\r\n  \r\n\r\nC' }, addScreen, { type: 'go_live' }, { type: 'next' })
+  expect(onScreen()).toMatchObject({ lines: ['Verse 1', 'A', 'B'] })
+  const slide = show.view().items[0]?.sections[0]?.slides[1]
+  ok({ type: 'update_slide', itemId: String(show.view().selectedItemId), slideId: String(slide?.id), lines: ['Edited'] }, { type: 'next' })
+  expect(onScreen()).toMatchObject({ lines: ['Edited'] })
+  expect(show.act({ type: 'add_text_item', title: '', text: '  ' }).ok).toBe(false)
+})
+
+it('13.5 skips countdowns, including a clock time, while stepping through the service', () => {
+  const { show, ok, onScreen } = setUp()
+  ok(paste('First'), { type: 'add_countdown', title: 'Welcome', seconds: 120 },
+    { type: 'add_countdown', title: 'Start', until: '09:30' }, paste('Last'), addScreen,
+    { type: 'go_to_cue', itemId: 'song-1', cueIndex: 0 }, { type: 'go_live' }, { type: 'next' })
+  expect(onScreen()).toMatchObject({ lines: ['Last'] })
+  expect(show.view().items.map(i => i.title)).toEqual(['First', 'Welcome', 'Start', 'Last'])
+  ok({ type: 'prev' })
+  expect(onScreen()).toMatchObject({ lines: ['First'] })
+  for (const time of [{ seconds: 0 }, { seconds: -1 }, { until: '24:00' }, { seconds: 4, until: '13:00' }]) {
+    expect(show.act({ type: 'add_countdown', title: 'Bad', ...time }).ok).toBe(false)
+  }
+})
+
+it('13.9 rename, reorder and delete undo without stepping back through live cues', () => {
+  const { show, ok, onScreen } = setUp()
+  const titles = () => show.view().items.map(i => i.title)
+  ok(paste('One'), paste('Two'), paste('Three'),
+    { type: 'rename_item', itemId: 'song-2', title: 'Welcome' },
+    { type: 'move_item', itemId: 'song-2', before: 'song-1' })
+  expect(titles()).toEqual(['Welcome', 'One', 'Three'])
+  ok({ type: 'delete_item', itemId: 'song-1' }, addScreen, { type: 'go_live' },
+    { type: 'go_to_cue', itemId: 'song-2', cueIndex: 0 }, { type: 'next' }, { type: 'undo' })
+  expect(titles()).toEqual(['Welcome', 'One', 'Three'])
+  expect(onScreen()).toMatchObject({ lines: ['Three'] })
+  ok({ type: 'undo' }, { type: 'undo' })
+  expect(titles()).toEqual(['One', 'Two', 'Three'])
+  ok({ type: 'redo' }, { type: 'redo' }, { type: 'redo' })
+  expect(titles()).toEqual(['Welcome', 'Three'])
+  expect(onScreen()).toMatchObject({ lines: ['Three'] })
+  expect(show.act({ type: 'redo' }).ok).toBe(false)
+})
+
+it('undoing a rename keeps the current picture, and undo never removes an on-screen slide (13.9)', () => {
+  const { show, ok, onScreen } = setUp()
+  ok(paste('Grace'), { type: 'next' }, { type: 'rename_item', itemId: 'song-1', title: 'Hymn' },
+    { type: 'undo' }, addScreen, { type: 'go_live' })
+  expect(onScreen()).toMatchObject({ lines: ['Grace'] })
+  ok({ type: 'redo' }, { type: 'set_arrangement', itemId: 'song-1', sectionIds: [] }, { type: 'undo' }, { type: 'undo' })
+  expect(show.act({ type: 'undo' }).ok).toBe(false)
+  expect(onScreen()).toMatchObject({ lines: ['Grace'] })
+})
+
+it('saving an unchanged title keeps Redo available', () => {
+  const { show, ok } = setUp()
+  ok(paste('A'), paste('B'), { type: 'undo' }, { type: 'rename_item', itemId: 'song-1', title: ' A ' }, { type: 'redo' })
+  expect(show.view().items.map(i => i.title)).toEqual(['A', 'B'])
+})

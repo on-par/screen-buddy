@@ -1,11 +1,9 @@
 import type { ControlView } from '../../shared/view'
-import { OwnStyle } from './Build'
-import { MusicIcon } from './icons'
 import { Preview } from './Preview'
 import { act } from './parts'
 
 /** Cue rail (spec 4.2, 13.5): the service's item tabs, and the selected item's cues. */
-export function CueRail({ view, railRef, onPaste }: { view: ControlView; railRef: (el: HTMLElement | null) => (() => void) | undefined; onPaste: () => void }) {
+export function CueRail({ view, railRef, onEdit, onPaste }: { view: ControlView; railRef: (el: HTMLElement | null) => (() => void) | undefined; onEdit: () => void; onPaste: () => void }) {
   const item = view.items.find((i) => i.id === view.selectedItemId)
   const liveHere = view.live?.itemId === item?.id ? view.live?.cueIndex : undefined
   const nextHere = view.next?.itemId === item?.id ? view.next?.cueIndex : undefined
@@ -16,22 +14,8 @@ export function CueRail({ view, railRef, onPaste }: { view: ControlView; railRef
         <span className="mute">
           {item ? `${liveHere === undefined ? '–' : liveHere + 1} / ${item.cues.length}` : `${view.items.length} items`}
         </span>
-        <div role="tablist" aria-label="Service items">
-          {view.items.map((i) => (
-            <button
-              key={i.id}
-              type="button"
-              role="tab"
-              className="service-tab"
-              aria-selected={i.id === view.selectedItemId}
-              onClick={() => void act({ type: 'select_item', itemId: i.id })}
-            >
-              <MusicIcon />
-              {i.title}
-              {i.style && <OwnStyle />}
-            </button>
-          ))}
-        </div>
+        {(item?.kind === 'song' || item?.kind === 'text') &&
+          <button type="button" className="btn" onClick={onEdit}>Edit slides</button>}
         <div className="rail-hints">
           <span className="kbd">←</span>
           <span className="kbd">→</span> move <span className="kbd">Space</span> go
@@ -47,6 +31,7 @@ export function CueRail({ view, railRef, onPaste }: { view: ControlView; railRef
           </button>
         </div>
       )}
+      {item?.countdown && <div className="rail-empty">Countdown · {item.countdown}</div>}
       <div className="cues">
         {item?.cues.map((cue) => {
           const state = cue.cueIndex === liveHere ? (view.onAir ? 'live' : 'selected') : cue.cueIndex === nextHere ? 'next' : ''

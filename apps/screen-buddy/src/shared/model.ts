@@ -47,7 +47,16 @@ export interface SongItem {
   style?: LyricStyle
 }
 
-export type Item = SongItem | MediaItem
+export interface TextItem extends Omit<SongItem, 'kind' | 'linesPerSlide' | 'credit'> {
+  kind: 'text'
+}
+
+export type CountdownItem = { kind: 'countdown'; id: string; title: string } & (
+  | { mode: 'duration'; seconds: number }
+  | { mode: 'until'; until: string }
+)
+
+export type Item = SongItem | TextItem | MediaItem | CountdownItem
 
 export type Layer =
   | { kind: 'background'; content: BackgroundSpec | null; cleared: boolean; opacity: number }
@@ -109,8 +118,14 @@ export type Action =
   | { type: 'restore_layer'; layer: LayerKind }
   | { type: 'clear_all' }
   | { type: 'add_song_from_lyrics'; title: string; lyrics: string; linesPerSlide?: 1 | 2 | 3 | 4; after?: string }
+  | { type: 'add_countdown'; title: string; seconds?: number; until?: string; after?: string }
+  | { type: 'add_text_item'; title: string; text: string; after?: string }
   | { type: 'update_slide'; itemId: string; slideId: string; lines: string[] }
   | { type: 'set_arrangement'; itemId: string; sectionIds: string[] }
+  | { type: 'rename_item'; itemId: string; title: string }
+  | { type: 'move_item'; itemId: string; before: string | null }
+  | { type: 'undo' }
+  | { type: 'redo' }
   | { type: 'delete_item'; itemId: string }
   | { type: 'set_lyric_style'; scope: StyleScope; itemId?: string; style: LyricStyle }
   | { type: 'reset_lyric_style'; scope: StyleScope; itemId?: string; fields?: (keyof LyricStyle)[] }

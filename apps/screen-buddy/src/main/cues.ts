@@ -9,6 +9,7 @@ export interface Cue extends CueRef {
 
 /** The cues of an item: its arrangement, section by section, each slide in order. */
 export function cuesOf(item: Item): Cue[] {
+  if (item.kind === 'countdown') return []
   if (item.kind === 'media') return mediaCues(item)
   return item.arrangement
     .flatMap((sectionId) => {

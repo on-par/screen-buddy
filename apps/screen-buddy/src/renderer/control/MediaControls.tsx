@@ -221,7 +221,7 @@ export function MediaControls({ view, audio, ...picker }: Picker & { view: Contr
     if (view.onAir) setPending({ context, description, apply })
     else apply()
   }
-  const song = view.items.find(item => item.id === view.selectedItemId && item.sections.length)?.id
+  const song = view.items.find(item => item.id === view.selectedItemId && item.kind === 'song')?.id
   const cue = view.mediaCue
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
