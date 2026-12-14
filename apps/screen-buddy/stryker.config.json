@@ -14,7 +14,11 @@
     "src/main/test-seam.ts",
     "src/main/file-displays.ts",
     "src/shared/keys.ts",
-    "src/shared/text-fit.ts"
+    "src/shared/text-fit.ts",
+    "src/main/songs.ts",
+    "src/main/styling.ts",
+    "src/shared/lyrics.ts",
+    "src/shared/style.ts"
   ],
   "reporters": [
     "clear-text",

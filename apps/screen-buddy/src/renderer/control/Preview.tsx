@@ -4,7 +4,10 @@ import { useEffect, useRef } from 'react'
 import type { Snapshot } from '../../shared/model'
 import { createCompositor } from '../compositor'
 
-const compositor = createCompositor(document.createElement('canvas'), true)
+const mounted = new Set<() => void>()
+const compositor = createCompositor(document.createElement('canvas'), true, () => {
+  for (const draw of mounted) draw()
+})
 const animated = new Set<{ canvas: HTMLCanvasElement; snapshot: Snapshot }>()
 const STILL_SECONDS = 6
 
@@ -32,12 +35,14 @@ export function Preview({ snapshot, animate = false, label }: { snapshot: Snapsh
     const moving = animate && snapshot.layers.some((l) => l.kind === 'background')
     const draw = () => paint(canvas, snapshot, moving ? performance.now() / 1000 : STILL_SECONDS)
     draw()
+    mounted.add(draw)
     const resize = new ResizeObserver(draw)
     resize.observe(canvas)
     void document.fonts.ready.then(draw)
     if (moving) animated.add(entry)
     return () => {
       resize.disconnect()
+      mounted.delete(draw)
       animated.delete(entry)
     }
   }, [snapshot, animate])

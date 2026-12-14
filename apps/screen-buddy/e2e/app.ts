@@ -18,7 +18,7 @@ export const side: FakeDisplay = { id: '4', label: 'Side TV', bounds: { x: 5352,
 export interface Output {
   screenId: string
   displayId: string | null
-  frame: { layers: { kind: string; text?: string; media?: string; opacity: number }[] } | null
+  frame: { layers: { kind: string; text?: string; media?: string; font?: string; color?: string; opacity: number }[] } | null
 }
 
 export interface Launched {
@@ -59,6 +59,18 @@ export async function addScreen(control: Page, name: string, row: string): Promi
   const dialog = control.getByRole('dialog', { name: 'Add screen' })
   await dialog.getByLabel('Name').fill(name)
   await dialog.getByRole('button', { name: new RegExp(row) }).click()
+}
+
+/** Pastes a song in Build, adds it to the service, and goes back to Show. */
+export async function addSong(control: Page, title: string, lyrics: string): Promise<void> {
+  await control.getByRole('button', { name: 'Build', exact: true }).click()
+  const strip = control.getByRole('tablist', { name: 'Service', exact: true })
+  await strip.getByRole('tab', { name: '+ New song' }).click()
+  await control.getByLabel('Song title').fill(title)
+  await control.getByLabel('Lyrics').fill(lyrics)
+  await control.getByRole('button', { name: 'Add to service' }).click()
+  await strip.getByRole('tab', { name: title, selected: true }).waitFor()
+  await control.getByRole('button', { name: 'Show', exact: true }).click()
 }
 
 /** Slide text each output drew, by display ("window" for a window screen); a cleared slide reads "-". */

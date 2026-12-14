@@ -1,5 +1,8 @@
-import type { Action, DisplayInfo, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
+import type { Action, DisplayInfo, Item, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
 import { findCue, stepCue, type Cue } from './cues'
+import { insertAfter, songFromLyrics, withSlideLines } from './songs'
+import { applyStyle, isStyleAction } from './styling'
+import type { LyricStyle } from '../shared/style'
 
 /** The connected displays and which one is the operator's: the display the control window is on. */
 export interface World {
@@ -21,6 +24,10 @@ export interface ShowState {
   /** When the visible content last changed. */
   changedAt: number
   nextScreen: number
+  /** Number for the next item id ("song-3"). */
+  nextItem: number
+  /** The all-songs lyric style on this Mac (A1 "All songs"; kept in memory until the workspace file lands). */
+  appStyle: LyricStyle
 }
 
 export type Applied = { ok: true; state: ShowState } | { ok: false; error: string }
@@ -36,6 +43,8 @@ export function initialState(service: Service, world: World, now: number): ShowS
     notice: null,
     changedAt: now,
     nextScreen: 1,
+    nextItem: 1,
+    appStyle: {},
   }
 }
 
@@ -119,6 +128,8 @@ const setCleared = (state: ShowState, kinds: LayerKind[], cleared: boolean, now:
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const isText = (value: unknown): value is string => typeof value === 'string'
+const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText)
+const LINES: unknown[] = [1, 2, 3, 4]
 const LAYER_KINDS: unknown[] = ['background', 'slide', 'lowerThird', 'overlay'] satisfies LayerKind[]
 
 function isTarget(target: unknown): boolean {
@@ -139,6 +150,17 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   clear_layer: (a) => LAYER_KINDS.includes(a['layer']),
   restore_layer: (a) => LAYER_KINDS.includes(a['layer']),
   clear_all: () => true,
+  add_song_from_lyrics: (a) =>
+    isText(a['title']) &&
+    isText(a['lyrics']) &&
+    (a['linesPerSlide'] === undefined || LINES.includes(a['linesPerSlide'])) &&
+    (a['after'] === undefined || isText(a['after'])),
+  update_slide: (a) => isText(a['itemId']) && isText(a['slideId']) && isTextList(a['lines']),
+  set_arrangement: (a) => isText(a['itemId']) && isTextList(a['sectionIds']),
+  delete_item: (a) => isText(a['itemId']),
+  set_lyric_style: isStyleAction,
+  reset_lyric_style: isStyleAction,
+  apply_style_to_all_songs: isStyleAction,
 }
 const SHAPE_OF = new Map<unknown, (action: Record<string, unknown>) => boolean>(Object.entries(SHAPES))
 
@@ -194,7 +216,67 @@ export function apply(state: ShowState, input: unknown, now: number): Applied {
       return { ok: true, state: setCleared(state, [action.layer], action.type === 'clear_layer', now) }
     case 'clear_all':
       return { ok: true, state: setCleared(state, ['background', 'slide', 'lowerThird', 'overlay'], true, now) }
+    case 'add_song_from_lyrics':
+      return addSong(state, action)
+    case 'update_slide':
+    case 'set_arrangement':
+    case 'delete_item':
+      return editItem(state, action, now)
+    case 'set_lyric_style':
+    case 'reset_lyric_style':
+    case 'apply_style_to_all_songs': {
+      const levels = applyStyle(state, action)
+      if (typeof levels === 'string') return fail(levels)
+      return { ok: true, state: { ...state, service: levels.service, appStyle: levels.appStyle, changedAt: now } }
+    }
     default:
       return fail('Unknown action.')
+  }
+}
+
+/** Spec 8 and AC 13: the song goes after the selected item (or `after`) and becomes the selected item. */
+function addSong(state: ShowState, action: Extract<Action, { type: 'add_song_from_lyrics' }>): Applied {
+  const id = `song-${state.nextItem}`
+  const song = songFromLyrics(id, action.title, action.lyrics, action.linesPerSlide ?? 2)
+  if (typeof song === 'string') return fail(song)
+  const items = insertAfter(state.service.items, song, action.after ?? state.selectedItemId)
+  return { ok: true, state: { ...state, service: { ...state.service, items }, selectedItemId: id, nextItem: state.nextItem + 1 } }
+}
+
+type ItemEdit = Extract<Action, { type: 'update_slide' | 'set_arrangement' | 'delete_item' }>
+
+/** Edits of one item. A changed slide that is live reaches the screens at once. */
+function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
+  const { items } = state.service
+  const item = items.find((i) => i.id === action.itemId)
+  if (!item) return fail('No such item.')
+  const withItem = (next: Item | null, live = state.service.live): ShowState => ({
+    ...state,
+    service: { ...state.service, items: next ? items.map((i) => (i.id === item.id ? next : i)) : items.filter((i) => i !== item), live },
+    changedAt: now,
+  })
+  switch (action.type) {
+    case 'update_slide': {
+      const next = withSlideLines(item, action.slideId, action.lines)
+      return next ? { ok: true, state: withItem(next) } : fail('No such slide.')
+    }
+    case 'set_arrangement': {
+      if (!action.sectionIds.every((id) => item.sections.some((s) => s.id === id))) return fail('No such section.')
+      const live = state.service.live.itemId === item.id ? { itemId: null, cueIndex: null } : state.service.live
+      return { ok: true, state: withItem({ ...item, arrangement: action.sectionIds }, live) }
+    }
+    default: {
+      // delete_item
+      const isLive = state.service.layers.some((l) => l.kind === 'slide' && l.content?.itemId === item.id)
+      if (isLive && state.onAir) return fail('That item is on screen. Take another cue first.')
+      const deleted = withItem(null, state.service.live.itemId === item.id ? { itemId: null, cueIndex: null } : state.service.live)
+      const at = items.indexOf(item)
+      const selectedItemId =
+        state.selectedItemId === item.id ? (items[at + 1] ?? items[at - 1] ?? null)?.id ?? null : state.selectedItemId
+      const service = isLive
+        ? setLayer(deleted.service, 'slide', (l) => ({ kind: 'slide', content: null, cleared: l.cleared, opacity: l.opacity }))
+        : deleted.service
+      return { ok: true, state: { ...deleted, service, selectedItemId } }
+    }
   }
 }

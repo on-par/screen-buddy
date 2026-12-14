@@ -1,4 +1,5 @@
 import type { CueRef, LayerKind, ScreenStatus, Snapshot } from './model'
+import type { LyricStyle } from './style'
 
 // What the main process sends the control window: everything it renders, already worked out.
 
@@ -41,8 +42,27 @@ export interface DisplayView {
   usedBy: string | null
 }
 
+/** A song's sections for the Build view: each slide once, with its thumbnail. */
+export interface SectionView {
+  id: string
+  name: string
+  slides: { id: string; lines: string[]; thumb: Snapshot }[]
+}
+
+export interface ItemView {
+  id: string
+  title: string
+  cues: CueView[]
+  linesPerSlide: number
+  sections: SectionView[]
+  /** Play order: section ids, repeats allowed. */
+  arrangement: string[]
+  /** The song's own style, if it has one (OWN STYLE badge). */
+  style: LyricStyle | null
+}
+
 export interface ControlView {
-  items: { id: string; title: string; cues: CueView[] }[]
+  items: ItemView[]
   selectedItemId: string | null
   live: CueRef | null
   next: (CueRef & { lines: string[]; section: string; thumb: Snapshot }) | null
@@ -57,4 +77,7 @@ export interface ControlView {
   lostChip: string | null
   banner: { screenId: string; title: string; detail: string } | null
   notice: { id: number; text: string } | null
+  /** Lyric style levels above the songs (A1 5): this service's, and all songs' on this Mac. */
+  serviceStyle: LyricStyle | null
+  appStyle: LyricStyle
 }

@@ -99,7 +99,7 @@ export function runShow(
       output.window.close()
       open.delete(screenId)
     }
-    const snapshot = snapshotOf(state.service, state.changedAt)
+    const snapshot = snapshotOf(state.service, state.changedAt, state.appStyle)
     const sent = JSON.stringify(snapshot)
     for (const [screenId, placement] of wanted) {
       const output = open.get(screenId)

@@ -5,7 +5,7 @@ How to work in this repo, for coding agents and people.
 ## Layout
 
 - `apps/screen-buddy`: the Electron app. `src/main` (main process: show state, action layer, outputs), `src/shared` (types and pure functions used by main and the pages), `src/preload` (one preload per window), `src/renderer/control` (React), `src/renderer/output` (plain TS + WebGL2, no framework), `src/renderer/compositor.ts` (shared by outputs and previews).
-- `src/main/sample-service.ts`: the hard-coded sample service, temporary until Build lands.
+- Lyrics and styling are pure modules: `src/shared/lyrics.ts` (spec 8 split), `src/shared/style.ts` (lyric style shape, validation, resolution, layout), `src/main/songs.ts` (songs from lyrics, the empty service) and `src/main/styling.ts` (style actions). `src/main/amazing-grace.fixture.ts` is the Amazing Grace test fixture. The app starts with an empty service.
 - `packages/`: shared packages (`@buddy/*`), pure data and functions only. Empty in M0.
 - `docs/adr/`: decisions.
 
@@ -20,7 +20,7 @@ How to work in this repo, for coding agents and people.
 - The files excluded from coverage (`index.ts`, `electron-displays.ts`, `output-window.ts`, `pages.ts`, `src/preload/**`, `src/renderer/**`) stay thin adapters with no business logic: they render state and send actions.
 - Tests describe behaviour a user could observe (which window opens on which display). No tests of private functions, internal state or call counts.
 - No silent error swallowing: every catch or fallback logs one warn line with the identifier and the error code, never a body or a token.
-- Renderers keep `contextIsolation`, `sandbox` and no Node integration.
+- Renderers keep `contextIsolation`, `sandbox` and no Node integration. The only permission granted is `local-fonts`, for the control window only (Beckett Q-U).
 - Pinned versions only, `package-lock.json` committed. Use the repo's binaries (`npm run`, `npx --no-install`); install nothing globally.
 - Never commit with `--no-verify` or otherwise skip hooks. Never force-push or push to `main`.
 - Docs are only this file, `docs/adr/` and `README.md`.
@@ -32,7 +32,8 @@ How to work in this repo, for coding agents and people.
 - `packages/tokens`: waits for Pixel's palette.
 - A separate `build` stage in verify (today the e2e stage builds).
 - Matching a display by label plus pixel size when its id changes (spec 14.2). Today only the same display id brings a lost screen back.
-- Build and Screens views (their tabs are inert), Looks and the routing UI (dragging layers, wires), Stage layout.
+- Screens view (its tab is inert), Looks and the routing UI (dragging layers, wires), Stage layout.
+- Build: Edit lyrics (8.7), changing lines per slide of a song already in the service (8.6, AC 11), dragging sections, text items, undo and redo. `list_fonts` as a catalog action (the control window lists fonts itself until the API door exists). The Lyric style panel's Background tab (A2), the bright-background hint and the font-missing warning.
 - Lower third and Overlay content (their pucks are empty), the Timers card, the Fade transition (Cut only).
 - Persistence and the `.screenbuddy` file, undo.
 - Screen states `missing` ("Display not found"), `opening` and `error` ("Couldn't open output"); the banner's Review button (needs the Screens view).

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Action, DisplayInfo, Rect, Section, Service, Snapshot } from '../shared/model'
+import { BUILT_IN_STYLE } from '../shared/style'
 import { FakeDisplays } from './fake-displays'
 import { runShow, type OutputWindows, type Placement } from './outputs'
-import { sampleService } from './sample-service'
+import { amazingGraceService } from './amazing-grace.fixture'
 
 const laptop: DisplayInfo = { id: '1', label: 'Built-in Retina Display', bounds: { x: 0, y: 0, width: 1512, height: 982 } }
 const projector: DisplayInfo = { id: '2', label: 'Projector', bounds: { x: 1512, y: 0, width: 1920, height: 1080 } }
@@ -40,7 +41,7 @@ const over = (d: DisplayInfo): Rect => ({ x: d.bounds.x + 36, y: d.bounds.y + 41
 const showing = (output: Output | undefined): string[] =>
   (output?.shown.at(-1)?.layers ?? []).map((l) => (l.kind === 'slide' ? l.lines.join(' / ') : `${l.kind}:${l.media.id}`))
 
-function setUp(displays = new FakeDisplays([laptop, projector, tv]), service: Service = sampleService()) {
+function setUp(displays = new FakeDisplays([laptop, projector, tv]), service: Service = amazingGraceService()) {
   const windows = recorder()
   let time = 1_000
   // The control window opens on the laptop. `place` is the OS moving it; `drag` is the operator moving it.
@@ -151,7 +152,7 @@ const song = (id: string, sections: Section[], arrangement = sections.map((s) =>
   themeId: 'deep',
 })
 const multi = (): Service => ({
-  ...sampleService(),
+  ...amazingGraceService(),
   items: [
     song('first', [section('a', 'a1', 'a2'), section('b', 'b1')], ['a', 'b', 'a']),
     song('empty', []),
@@ -365,7 +366,7 @@ describe('cues', () => {
     expect(cues[1]?.lines).toEqual(VERSE_1B)
     expect(cues[1]?.thumb.layers).toEqual([
       { kind: 'background', media: { type: 'builtin', id: 'aurora' }, opacity: 1 },
-      { kind: 'slide', lines: VERSE_1B, opacity: 1 },
+      { kind: 'slide', lines: VERSE_1B, opacity: 1, style: BUILT_IN_STYLE },
     ])
   })
 })
@@ -413,7 +414,7 @@ describe('cues across items (31)', () => {
   })
 
   it('skips an arrangement entry whose section no longer exists', () => {
-    const service = { ...sampleService(), items: [song('gap', [section('a', 'a1')], ['missing', 'a'])] }
+    const service = { ...amazingGraceService(), items: [song('gap', [section('a', 'a1')], ['missing', 'a'])] }
     const { show } = setUp(undefined, service)
 
     expect(show.view().items[0]?.cues.map((c) => `${c.number} ${c.section}`)).toEqual(['01 a'])
@@ -432,7 +433,7 @@ describe('cues across items (31)', () => {
   })
 
   it('an empty service has no cues and Next has nowhere to go', () => {
-    const { act, show } = setUp(undefined, { ...sampleService(), items: [] })
+    const { act, show } = setUp(undefined, { ...amazingGraceService(), items: [] })
 
     expect(show.view().items).toEqual([])
     expect(show.view().next).toBeNull()

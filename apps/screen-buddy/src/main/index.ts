@@ -6,11 +6,15 @@ import { fileDisplays } from './file-displays'
 import { outputWindows } from './output-window'
 import { runShow } from './outputs'
 import { loadPage, securePreferences } from './pages'
-import { sampleService } from './sample-service'
+import { emptyService } from './songs'
 import { clock, testSeam } from './test-seam'
 import { warn } from '../shared/warn'
 
 const seam = testSeam(process.env, app.isPackaged)
+// The control window's contents id: the one page allowed to list this Mac's fonts (Beckett Q-U).
+let controlContentsId: number | null = null
+const mayUse = (contentsId: number | undefined, permission: string): boolean =>
+  permission === 'local-fonts' && contentsId !== undefined && contentsId === controlContentsId
 
 function start(): void {
   // A packaged app takes its icon from build/icon.icns; in dev, show the same icon in the Dock.
@@ -29,9 +33,10 @@ function start(): void {
     backgroundColor: '#0d0e12',
     webPreferences: securePreferences('control'),
   })
+  controlContentsId = control.webContents.id
   control.once('ready-to-show', () => control.show())
   // The operator display is the one the control window is on: it opens on the primary display, then follows the window.
-  const show = runShow(displays, outputs, control, sampleService(), clock(seam.nowStart))
+  const show = runShow(displays, outputs, control, emptyService(), clock(seam.nowStart))
   // On macOS 'moved' fires all through a drag, so wait for the window to settle before judging where it landed.
   let settle: ReturnType<typeof setTimeout> | undefined
   control.on('moved', () => {
@@ -58,7 +63,7 @@ function start(): void {
   })
 }
 
-// The app only shows its own pages: no navigation, new windows or permission grants.
+// The app only shows its own pages: no navigation, no new windows, and no permission grants except local fonts for the control window.
 app.on('web-contents-created', (_event, contents) => {
   contents.on('will-navigate', (event) => {
     event.preventDefault()
@@ -68,10 +73,13 @@ app.on('web-contents-created', (_event, contents) => {
     console.warn('[screen-buddy] window-open blocked code=WINDOW_OPEN_DENIED')
     return { action: 'deny' }
   })
-  contents.session.setPermissionRequestHandler((_contents, permission, callback) => {
-    console.warn(`[screen-buddy] permission ${permission} blocked code=PERMISSION_DENIED`)
-    callback(false)
+  contents.session.setPermissionRequestHandler((requester, permission, callback) => {
+    const allowed = mayUse(requester.id, permission)
+    if (!allowed) console.warn(`[screen-buddy] permission ${permission} blocked code=PERMISSION_DENIED`)
+    callback(allowed)
   })
+  // Every other check passes as it did with no handler (Electron's default); local fonts only for the control window.
+  contents.session.setPermissionCheckHandler((requester, permission) => permission !== 'local-fonts' || mayUse(requester?.id, permission))
 })
 
 app

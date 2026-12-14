@@ -1,9 +1,8 @@
 // The compositor: raw WebGL2, at most one quad per layer, bottom to top (spec 1.1, Q-C).
 // Outputs draw with it full size; the control window draws its previews with the same code.
 import type { FrameReport, Snapshot, SnapshotLayer } from '../shared/model'
+import { cssFont, displayLines, fontLoadKey, outlinePx, placeBlock, shadowOf, type ResolvedStyle } from '../shared/style'
 import { fitText, slideTextBox } from '../shared/text-fit'
-
-export const SLIDE_FONT = "'Inter Variable', sans-serif"
 
 const VERTEX = `#version 300 es
 out vec2 vUv;
@@ -62,8 +61,8 @@ function program(gl: WebGL2RenderingContext, fragment: string): WebGLProgram {
   return prog
 }
 
-/** Slide text drawn into a 2D canvas at the output's pixel size, fitted to the safe area. */
-function textCanvas(lines: string[], width: number, height: number): HTMLCanvasElement {
+/** Slide text drawn into a 2D canvas at the output's pixel size in its resolved style (A1), fitted to the safe area. */
+function textCanvas(lines: string[], style: ResolvedStyle, width: number, height: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -74,23 +73,37 @@ function textCanvas(lines: string[], width: number, height: number): HTMLCanvasE
   }
   const box = slideTextBox(width, height)
   const measure = (text: string, size: number): number => {
-    ctx.font = `600 ${size}px ${SLIDE_FONT}`
+    ctx.font = cssFont(style.font, size)
     return ctx.measureText(text).width
   }
-  const fitted = fitText(lines, box, box.size, measure)
-  ctx.font = `600 ${fitted.size}px ${SLIDE_FONT}`
-  ctx.fillStyle = '#ffffff'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.35)'
-  ctx.shadowBlur = fitted.size * 0.25
+  const fitted = fitText(displayLines(lines, style.caps), box, (width * style.size) / 100, measure, style.lineSpacing)
   const step = fitted.size * fitted.lineHeight
-  const top = box.y + (box.height - step * fitted.lines.length) / 2 + step / 2
+  const place = placeBlock(style, box, step * fitted.lines.length, height)
+  ctx.font = cssFont(style.font, fitted.size)
+  ctx.textAlign = place.textAlign
+  ctx.textBaseline = 'middle'
+  ctx.lineJoin = 'round'
   ctx.save()
   ctx.beginPath()
   ctx.rect(box.x, box.y, box.width, box.height)
   ctx.clip()
-  fitted.lines.forEach((line, i) => ctx.fillText(line, width / 2, top + i * step))
+  const shadow = shadowOf(style.shadow, fitted.size)
+  const outline = outlinePx(style.outline.width, fitted.size)
+  fitted.lines.forEach((line, i) => {
+    const y = place.top + step / 2 + i * step
+    ctx.shadowColor = shadow?.color ?? 'transparent'
+    ctx.shadowBlur = shadow?.blur ?? 0
+    ctx.shadowOffsetY = shadow?.offsetY ?? 0
+    // The outline is stroked behind the fill, so letters keep their weight.
+    if (outline > 0) {
+      ctx.strokeStyle = style.outline.color
+      ctx.lineWidth = outline * 2
+      ctx.strokeText(line, place.x, y)
+      ctx.shadowColor = 'transparent'
+    }
+    ctx.fillStyle = style.color
+    ctx.fillText(line, place.x, y)
+  })
   ctx.restore()
   return canvas
 }
@@ -103,10 +116,11 @@ export interface Compositor {
 
 const report = (layer: SnapshotLayer): FrameReport['layers'][number] =>
   layer.kind === 'slide'
-    ? { kind: 'slide', text: layer.lines.join('\n'), opacity: layer.opacity }
+    ? { kind: 'slide', text: displayLines(layer.lines, layer.style.caps).join('\n'), font: layer.style.font.family, color: layer.style.color, opacity: layer.opacity }
     : { kind: 'background', media: layer.media.id, opacity: layer.opacity }
 
-export function createCompositor(canvas: HTMLCanvasElement, preserveDrawingBuffer = false): Compositor | null {
+/** `onFontLoaded` runs after a lyric font settles, so still pictures can be drawn again with their text. */
+export function createCompositor(canvas: HTMLCanvasElement, preserveDrawingBuffer = false, onFontLoaded: () => void = () => undefined): Compositor | null {
   const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, alpha: false, preserveDrawingBuffer })
   if (!gl) {
     console.warn('[screen-buddy] compositor-webgl2 failed code=NO_WEBGL2')
@@ -120,22 +134,34 @@ export function createCompositor(canvas: HTMLCanvasElement, preserveDrawingBuffe
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
 
-  // Slide text uses Inter; until it has loaded, text would be drawn in a fallback font, so redraw once it is in.
-  document.fonts.load(`600 48px ${SLIDE_FONT}`).then(
-    () => {
+  // Q-U: before a family is first drawn, load it (bundled @font-face or a font on this Mac) and wait; a family that
+  // is not there draws in Inter, the fallback in cssFont. Until the load settles that slide's text is not drawn.
+  const fonts = new Map<string, boolean>()
+  const fontReady = (font: ResolvedStyle['font']): boolean => {
+    const key = fontLoadKey(font)
+    const ready = fonts.get(key)
+    if (ready !== undefined) return ready
+    fonts.set(key, false)
+    const settle = () => {
+      fonts.set(key, true)
       for (const texture of textures.values()) gl.deleteTexture(texture)
       textures.clear()
-    },
-    (error: unknown) => console.warn(`[screen-buddy] compositor-font failed code=${error instanceof Error ? error.name : 'unknown'}`),
-  )
+      onFontLoaded()
+    }
+    document.fonts.load(key).then(settle, (error: unknown) => {
+      console.warn(`[screen-buddy] compositor-font failed code=${error instanceof Error ? error.name : 'unknown'}`)
+      settle()
+    })
+    return false
+  }
 
-  const textTexture = (lines: string[], width: number, height: number): WebGLTexture => {
-    const key = `${width}x${height}|${lines.join('\n')}`
+  const textTexture = (lines: string[], style: ResolvedStyle, width: number, height: number): WebGLTexture => {
+    const key = `${width}x${height}|${JSON.stringify(style)}|${lines.join('\n')}`
     const cached = textures.get(key)
     if (cached) return cached
     const texture = gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D, texture)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, textCanvas(lines, width, height))
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, textCanvas(lines, style, width, height))
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
@@ -165,9 +191,10 @@ export function createCompositor(canvas: HTMLCanvasElement, preserveDrawingBuffe
           gl.uniform1f(gl.getUniformLocation(aurora, 'uTime'), seconds)
           gl.uniform1f(gl.getUniformLocation(aurora, 'uOpacity'), layer.opacity)
         } else {
+          if (!fontReady(layer.style.font)) continue
           gl.useProgram(textured)
           gl.activeTexture(gl.TEXTURE0)
-          gl.bindTexture(gl.TEXTURE_2D, textTexture(layer.lines, width, height))
+          gl.bindTexture(gl.TEXTURE_2D, textTexture(layer.lines, layer.style, width, height))
           gl.uniform1i(gl.getUniformLocation(textured, 'uTex'), 0)
           gl.uniform1f(gl.getUniformLocation(textured, 'uOpacity'), layer.opacity)
         }

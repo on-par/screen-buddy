@@ -3,6 +3,7 @@ import type { ControlView, LayerView, ScreenView } from '../shared/view'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { joinNames, statusOf, type ShowState } from './show'
 import { snapshotOf, visibleLayers } from './snapshot'
+import { styleOf } from './styling'
 
 const LAYER_TEXT: Record<LayerKind, { name: string; key: string; hint: string }> = {
   overlay: { name: 'Overlay', key: 'F4', hint: 'Clock, bug, countdown' },
@@ -19,14 +20,14 @@ function cueThumb(state: ShowState, item: Item, cue: Cue): Snapshot {
   const background = item.background ?? state.service.layers.find((l) => l.kind === 'background')?.content
   return still([
     ...(background ? [{ kind: 'background' as const, media: background, opacity: 1 }] : []),
-    { kind: 'slide', lines: cue.slide.content.lines, opacity: 1 },
+    { kind: 'slide', lines: cue.slide.content.lines, opacity: 1, style: styleOf(item, state) },
   ])
 }
 
 function layerView(state: ShowState, layer: Layer): LayerView {
   const { kind } = layer
   const text = LAYER_TEXT[kind]
-  const shown = visibleLayers({ ...state.service, layers: [{ ...layer, cleared: false }] })
+  const shown = visibleLayers({ ...state.service, layers: [{ ...layer, cleared: false }] }, state.appStyle)
   const base = { kind, key: text.key, cleared: layer.cleared }
   if (!shown.length) return { ...base, name: text.name, detail: text.hint, empty: true, thumb: null }
   const { itemId, cueIndex } = state.service.live
@@ -87,7 +88,7 @@ function freeName(state: ShowState): string {
 /** Everything the control window shows, worked out from the show state. */
 export function buildView(state: ShowState): ControlView {
   const { service } = state
-  const snapshot = snapshotOf(service, state.changedAt)
+  const snapshot = snapshotOf(service, state.changedAt, state.appStyle)
   const screens = state.screens.map((s) => screenView(state, snapshot, s))
   const lostCount = screens.filter((s) => s.status === 'lost').length
   const { itemId, cueIndex } = service.live
@@ -104,6 +105,18 @@ export function buildView(state: ShowState): ControlView {
         lines: cue.slide.content.lines,
         thumb: cueThumb(state, item, cue),
       })),
+      linesPerSlide: item.linesPerSlide,
+      sections: item.sections.map((section) => ({
+        id: section.id,
+        name: section.name,
+        slides: section.slides.map((slide) => ({
+          id: slide.id,
+          lines: slide.content.lines,
+          thumb: cueThumb(state, item, { itemId: item.id, cueIndex: -1, slide, sectionName: section.name }),
+        })),
+      })),
+      arrangement: item.arrangement,
+      style: item.style ?? null,
     })),
     selectedItemId: state.selectedItemId,
     live: itemId !== null && cueIndex !== null ? { itemId, cueIndex } : null,
@@ -133,5 +146,7 @@ export function buildView(state: ShowState): ControlView {
     lostChip: lostCount ? `${lostCount} screen${lostCount === 1 ? '' : 's'} lost` : null,
     banner: banner(screens),
     notice: state.notice,
+    serviceStyle: service.style ?? null,
+    appStyle: state.appStyle,
   }
 }

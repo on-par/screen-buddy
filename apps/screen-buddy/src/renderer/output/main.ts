@@ -1,5 +1,7 @@
 // Output window: draws the latest snapshot from main every frame with the shared compositor. No framework.
 import '@fontsource-variable/inter'
+import '@fontsource-variable/bricolage-grotesque'
+import '@fontsource-variable/geist-mono'
 import type { Snapshot } from '../../shared/model'
 import { createCompositor } from '../compositor'
 

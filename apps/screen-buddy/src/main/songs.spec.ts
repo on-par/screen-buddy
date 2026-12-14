@@ -1,0 +1,241 @@
+import { describe, expect, it } from 'vitest'
+import type { Action, DisplayInfo, Snapshot } from '../shared/model'
+import { AMAZING_GRACE } from './amazing-grace.fixture'
+import { FakeDisplays } from './fake-displays'
+import { runShow } from './outputs'
+import { emptyService } from './songs'
+
+const laptop: DisplayInfo = { id: '1', label: 'Built-in', bounds: { x: 0, y: 0, width: 1512, height: 982 } }
+const projector: DisplayInfo = { id: '2', label: 'Projector', bounds: { x: 1512, y: 0, width: 1920, height: 1080 } }
+
+const HOLY = `Verse 1
+Holy, holy, holy! Lord God Almighty!
+Early in the morning our song shall rise to Thee;
+Holy, holy, holy, merciful and mighty!
+God in three Persons, blessed Trinity!
+
+Chorus
+Holy, holy, holy!`
+
+/** The app as it starts: an empty service, one projector, with what the projector output last drew. */
+function setUp() {
+  const shown: Snapshot[] = []
+  const windows = { open: () => ({ show: (s: Snapshot) => shown.push(s), close: () => undefined }) }
+  const control = { getBounds: () => ({ x: 10, y: 10, width: 1440, height: 900 }), setBounds: () => undefined }
+  const show = runShow(new FakeDisplays([laptop, projector]), windows, control, emptyService(), () => 1_000)
+  const ok = (...actions: Action[]) => {
+    for (const action of actions) expect(show.act(action)).toEqual({ ok: true })
+  }
+  const onScreen = () => shown.at(-1)?.layers.find((l) => l.kind === 'slide')
+  return { show, ok, onScreen }
+}
+
+const addScreen: Action = { type: 'add_screen', name: 'Main', target: { type: 'display', displayId: '2' } }
+const paste = (lyrics: string, title = '', linesPerSlide?: 1 | 2 | 3 | 4): Action =>
+  linesPerSlide ? { type: 'add_song_from_lyrics', title, lyrics, linesPerSlide } : { type: 'add_song_from_lyrics', title, lyrics }
+
+describe('building a service from pasted lyrics', () => {
+  it('starts with an empty service: no items, nothing live, Next has nowhere to go (spec 14.4)', () => {
+    const { show } = setUp()
+
+    expect(show.view().items).toEqual([])
+    expect(show.view().selectedItemId).toBeNull()
+    expect(show.act({ type: 'next' })).toEqual({ ok: false, error: 'End of service' })
+    expect(show.view().layers.map((l) => [l.kind, l.empty, l.cleared])).toEqual([
+      ['overlay', true, false],
+      ['lowerThird', true, false],
+      ['slide', true, false],
+      ['background', true, false],
+    ])
+  })
+
+  it('Add to service makes a song with its sections, cues in arrangement order, and selects it (AC 1, 13)', () => {
+    const { show, ok } = setUp()
+    ok(paste(AMAZING_GRACE, 'Amazing Grace'))
+
+    const [song] = show.view().items
+    expect(song?.title).toBe('Amazing Grace')
+    expect(song?.sections.map((s) => `${s.name}:${s.slides.length}`)).toEqual(['Verse 1:2', 'Verse 2:2', 'Verse 3:2', 'Verse 4:2'])
+    expect(song?.cues.map((c) => `${c.number} ${c.section}`)).toEqual([
+      '01 Verse 1', '02 Verse 1', '03 Verse 2', '04 Verse 2', '05 Verse 3', '06 Verse 3', '07 Verse 4', '08 Verse 4',
+    ])
+    expect(song?.cues[1]?.lines).toEqual(['I once was lost, but now am found;', 'Was blind, but now I see.'])
+    expect(song?.linesPerSlide).toBe(2)
+    expect(show.view().selectedItemId).toBe(song?.id)
+  })
+
+  it('takes the lines per slide it is given (AC 2)', () => {
+    const { show, ok } = setUp()
+    ok(paste(AMAZING_GRACE, 'Four', 4), paste(AMAZING_GRACE, 'One', 1))
+
+    expect(show.view().items.map((i) => [i.title, i.cues.length, i.linesPerSlide])).toEqual([
+      ['Four', 4, 4],
+      ['One', 16, 1],
+    ])
+  })
+
+  it('names a song without a title after its first lyric line', () => {
+    const { show, ok } = setUp()
+    ok(paste(HOLY))
+
+    expect(show.view().items[0]?.title).toBe('Holy, holy, holy! Lord God Almighty!')
+
+    ok(paste('[Chorus]\n   Sing it out   \nloud', '   '), paste(HOLY, '  Holy  '))
+    expect(show.view().items.map((i) => i.title)).toEqual(['Holy, holy, holy! Lord God Almighty!', 'Sing it out', 'Holy'])
+  })
+
+  it('adds the song after the selected item, or after the item it names (AC 13)', () => {
+    const { show, ok } = setUp()
+    ok(paste(HOLY, 'A'), paste(HOLY, 'B'), { type: 'select_item', itemId: 'song-1' }, paste(HOLY, 'C'))
+    expect(show.view().items.map((i) => i.title)).toEqual(['A', 'C', 'B'])
+
+    ok({ type: 'add_song_from_lyrics', title: 'D', lyrics: HOLY, after: 'song-2' })
+    expect(show.view().items.map((i) => i.title)).toEqual(['A', 'C', 'B', 'D'])
+    expect(show.view().selectedItemId).toBe('song-4')
+  })
+
+  it('refuses lyrics it cannot split and changes nothing (AC 10)', () => {
+    const { show } = setUp()
+
+    expect(show.act(paste('   \n\n  '))).toEqual({ ok: false, error: 'Nothing to split yet' })
+    expect(show.act(paste('x'.repeat(20_001)))).toEqual({
+      ok: false,
+      error: "That's longer than a song. Split it into more than one item.",
+    })
+    expect(show.view().items).toEqual([])
+  })
+
+  it.each([
+    { type: 'add_song_from_lyrics', lyrics: 'a' },
+    { type: 'add_song_from_lyrics', title: 'a' },
+    { type: 'add_song_from_lyrics', title: 'a', lyrics: 'a', linesPerSlide: 5 },
+    { type: 'add_song_from_lyrics', title: 'a', lyrics: 'a', after: 3 },
+    { type: 'update_slide', itemId: 'song-1', slideId: 'x', lines: 'one' },
+    { type: 'update_slide', itemId: 'song-1', lines: ['one'] },
+    { type: 'update_slide', slideId: 'x', lines: ['one'] },
+    { type: 'update_slide', itemId: 'song-1', slideId: 'x', lines: [1] },
+    { type: 'update_slide', itemId: 'song-1', slideId: 'x', lines: ['ok', 1] },
+    { type: 'set_arrangement', itemId: 'song-1', sectionIds: ['song-1-s1', 2] },
+    { type: 'set_arrangement', itemId: 'song-1' },
+    { type: 'set_arrangement', sectionIds: [] },
+    { type: 'delete_item' },
+  ])('answers a malformed edit instead of changing anything: %j', (malformed) => {
+    const { show, ok } = setUp()
+    ok(paste(HOLY))
+    const before = show.view()
+
+    expect(show.act(malformed)).toEqual({ ok: false, error: 'Unknown action.' })
+    expect(show.view()).toEqual(before)
+  })
+})
+
+describe('running the songs', () => {
+  it('Space runs through every cue across songs, then says End of service (AC 31)', () => {
+    const { show, ok, onScreen } = setUp()
+    ok(paste(AMAZING_GRACE, 'Amazing Grace', 4), paste(HOLY, 'Holy'), addScreen, { type: 'select_item', itemId: 'song-1' }, { type: 'go_live' })
+
+    const seen: string[] = []
+    while (show.act({ type: 'next' }).ok) seen.push(String(onScreen()?.lines[0]))
+
+    expect(seen).toEqual([
+      'Amazing grace! How sweet the sound',
+      "'Twas grace that taught my heart to fear,",
+      'Through many dangers, toils and snares,',
+      "When we've been there ten thousand years,",
+      'Holy, holy, holy! Lord God Almighty!',
+      'Holy, holy, holy, merciful and mighty!',
+      'Holy, holy, holy!',
+    ])
+    expect(show.act({ type: 'next' })).toEqual({ ok: false, error: 'End of service' })
+  })
+})
+
+describe('editing a song', () => {
+  it('an edited slide changes everywhere its section repeats, and on screen at once (AC 12)', () => {
+    const { show, ok, onScreen } = setUp()
+    ok(paste('Verse 1\na\nb\n\nChorus\nc\nd\n\nVerse 2\ne\nf\n\nChorus'), addScreen)
+    const song = show.view().items[0]
+    const chorus = song?.sections.find((s) => s.name === 'Chorus')
+    ok({ type: 'go_to_cue', itemId: 'song-1', cueIndex: 3 }, { type: 'go_live' })
+
+    ok({ type: 'update_slide', itemId: 'song-1', slideId: String(chorus?.slides[0]?.id), lines: ['C!', 'D!'] })
+
+    expect(show.view().items[0]?.cues.map((c) => c.lines.join(' '))).toEqual(['a b', 'C! D!', 'e f', 'C! D!'])
+    expect(onScreen()?.lines).toEqual(['C!', 'D!'])
+    expect(show.act({ type: 'update_slide', itemId: 'song-1', slideId: 'nope', lines: ['x'] })).toEqual({ ok: false, error: 'No such slide.' })
+    expect(show.view().items[0]?.cues.map((c) => c.lines.join(' '))).toEqual(['a b', 'C! D!', 'e f', 'C! D!'])
+    expect(show.act({ type: 'update_slide', itemId: 'nope', slideId: 'x', lines: ['x'] })).toEqual({ ok: false, error: 'No such item.' })
+  })
+
+  it('the arrangement strip sets play order with repeats; unknown sections are refused (spec 8.5)', () => {
+    const { show, ok } = setUp()
+    ok(paste('Verse 1\na\n\nChorus\nc\n\nVerse 2\ne'))
+    const ids = show.view().items[0]?.sections.map((s) => s.id) ?? []
+
+    ok({ type: 'set_arrangement', itemId: 'song-1', sectionIds: [ids[1], ids[0], ids[1], ids[2], ids[1]].map(String) })
+    expect(show.view().items[0]?.cues.map((c) => c.section)).toEqual(['Chorus', 'Verse 1', 'Chorus', 'Verse 2', 'Chorus'])
+    expect(show.act({ type: 'set_arrangement', itemId: 'song-1', sectionIds: [String(ids[0]), 'nope'] })).toEqual({ ok: false, error: 'No such section.' })
+  })
+
+  it('editing one song leaves the others, and the live cue, as they were', () => {
+    const { show, ok, onScreen } = setUp()
+    ok(paste('Verse 1\nfirst\n\nVerse 2\nsecond', 'A'), paste('Verse 1\nthird\n\nVerse 2\nfourth', 'B'), addScreen)
+    ok({ type: 'go_to_cue', itemId: 'song-1', cueIndex: 1 }, { type: 'go_live' })
+    const b = show.view().items[1]
+
+    ok({ type: 'update_slide', itemId: 'song-2', slideId: String(b?.sections[0]?.slides[0]?.id), lines: ['THIRD'] })
+    ok({ type: 'set_arrangement', itemId: 'song-2', sectionIds: [String(b?.sections[1]?.id)] })
+    expect(show.view().items.map((i) => i.cues.map((c) => c.lines.join(' ')))).toEqual([['first', 'second'], ['fourth']])
+    expect(show.view().live).toEqual({ itemId: 'song-1', cueIndex: 1 })
+    expect(onScreen()?.lines).toEqual(['second'])
+
+    ok({ type: 'delete_item', itemId: 'song-2' })
+    expect(show.view().live).toEqual({ itemId: 'song-1', cueIndex: 1 })
+    expect(show.view().selectedItemId).toBe('song-1')
+  })
+
+  it('deleting the selected first item selects the one after it', () => {
+    const { show, ok } = setUp()
+    ok(paste(HOLY, 'A'), paste(HOLY, 'B'), paste(HOLY, 'C'), { type: 'select_item', itemId: 'song-1' }, { type: 'delete_item', itemId: 'song-1' })
+
+    expect(show.view().selectedItemId).toBe('song-2')
+  })
+
+  it('changing the live song\'s arrangement keeps the screen and starts Next from the top', () => {
+    const { show, ok, onScreen } = setUp()
+    ok(paste('Verse 1\na\n\nVerse 2\nb'), addScreen, { type: 'go_to_cue', itemId: 'song-1', cueIndex: 1 }, { type: 'go_live' })
+    const ids = show.view().items[0]?.sections.map((s) => s.id) ?? []
+
+    ok({ type: 'set_arrangement', itemId: 'song-1', sectionIds: [String(ids[1]), String(ids[0])] })
+    expect(onScreen()?.lines).toEqual(['b'])
+    expect(show.view().live).toBeNull()
+    ok({ type: 'next' })
+    expect(onScreen()?.lines).toEqual(['b'])
+  })
+
+  it('deleting an item selects its neighbour; the item on screen cannot be deleted while live', () => {
+    const { show, ok, onScreen } = setUp()
+    ok(paste(HOLY, 'A'), paste(HOLY, 'B'), paste(HOLY, 'C'), addScreen, { type: 'go_to_cue', itemId: 'song-2', cueIndex: 0 }, { type: 'go_live' })
+
+    expect(show.act({ type: 'delete_item', itemId: 'song-2' })).toEqual({ ok: false, error: 'That item is on screen. Take another cue first.' })
+    ok({ type: 'select_item', itemId: 'song-3' }, { type: 'delete_item', itemId: 'song-3' })
+    expect(show.view().items.map((i) => i.title)).toEqual(['A', 'B'])
+    expect(show.view().selectedItemId).toBe('song-2')
+    expect(show.act({ type: 'delete_item', itemId: 'song-3' })).toEqual({ ok: false, error: 'No such item.' })
+
+    ok({ type: 'end_show' }, { type: 'delete_item', itemId: 'song-2' })
+    expect(show.view().items.map((i) => i.title)).toEqual(['A'])
+    expect(show.view().selectedItemId).toBe('song-1')
+    expect(show.view().live).toBeNull()
+    ok({ type: 'go_live' })
+    expect(onScreen()).toBeUndefined()
+  })
+
+  it('deleting the last item leaves nothing selected', () => {
+    const { show, ok } = setUp()
+    ok(paste(HOLY, 'A'), { type: 'delete_item', itemId: 'song-1' })
+
+    expect(show.view().items).toEqual([])
+    expect(show.view().selectedItemId).toBeNull()
+  })
+})

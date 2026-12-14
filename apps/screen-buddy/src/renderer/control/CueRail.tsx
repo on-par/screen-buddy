@@ -1,10 +1,11 @@
 import type { ControlView } from '../../shared/view'
+import { OwnStyle } from './Build'
 import { MusicIcon } from './icons'
 import { Preview } from './Preview'
 import { act } from './parts'
 
 /** Cue rail (spec 4.2, 13.5): the service's item tabs, and the selected item's cues. */
-export function CueRail({ view, railRef }: { view: ControlView; railRef: (el: HTMLElement | null) => (() => void) | undefined }) {
+export function CueRail({ view, railRef, onPaste }: { view: ControlView; railRef: (el: HTMLElement | null) => (() => void) | undefined; onPaste: () => void }) {
   const item = view.items.find((i) => i.id === view.selectedItemId)
   const liveHere = view.live?.itemId === item?.id ? view.live?.cueIndex : undefined
   const nextHere = view.next?.itemId === item?.id ? view.next?.cueIndex : undefined
@@ -27,6 +28,7 @@ export function CueRail({ view, railRef }: { view: ControlView; railRef: (el: HT
             >
               <MusicIcon />
               {i.title}
+              {i.style && <OwnStyle />}
             </button>
           ))}
         </div>
@@ -35,6 +37,16 @@ export function CueRail({ view, railRef }: { view: ControlView; railRef: (el: HT
           <span className="kbd">→</span> move <span className="kbd">Space</span> go
         </div>
       </div>
+      {!view.items.length && (
+        <div className="rail-empty">
+          <span>
+            <strong>Cues show up here</strong> · Paste lyrics or add an item, then click a cue to go live.
+          </span>
+          <button type="button" className="btn primary" onClick={onPaste}>
+            Paste lyrics
+          </button>
+        </div>
+      )}
       <div className="cues">
         {item?.cues.map((cue) => {
           const state = cue.cueIndex === liveHere ? (view.onAir ? 'live' : 'selected') : cue.cueIndex === nextHere ? 'next' : ''
