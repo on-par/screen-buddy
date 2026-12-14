@@ -30,6 +30,16 @@ export interface Launched {
   outputs(): Promise<Output[]>
 }
 
+/** The hidden audio window may open first, and a window's URL is set only once its page loads: look until the control page is there. */
+async function controlWindow(app: ElectronApplication): Promise<Page> {
+  for (let tries = 0; tries < 300; tries++) {
+    const control = app.windows().find((page) => page.url().includes('/control/'))
+    if (control) return control
+    await new Promise((done) => setTimeout(done, 100))
+  }
+  throw new Error('The control window did not open.')
+}
+
 export async function launch(env: Record<string, string> = { SCREEN_BUDDY_E2E: '1' }, initial = [laptop, projector, tv]): Promise<Launched> {
   const file = join(mkdtempSync(join(tmpdir(), 'screen-buddy-e2e-')), 'displays.json')
   const displays = (list: FakeDisplay[], operatorId = laptop.id) => writeFileSync(file, JSON.stringify({ displays: list, operatorId }))
@@ -38,7 +48,7 @@ export async function launch(env: Record<string, string> = { SCREEN_BUDDY_E2E: '
     args: [resolve(import.meta.dirname, '..')],
     env: { ...process.env, SCREEN_BUDDY_FAKE_DISPLAYS: file, ...env },
   })
-  const control = await app.firstWindow()
+  const control = await controlWindow(app)
   await control.getByRole('heading', { name: 'Layers' }).waitFor()
   return {
     app,

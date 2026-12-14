@@ -28,8 +28,10 @@ test('lyric style: font from this Mac, color and ALL CAPS reach the live screen 
   // Q-U: the control window may list this Mac's fonts (local-fonts granted to it only).
   await panel.getByRole('button', { name: /^Font, / }).click()
   const fonts = control.getByRole('dialog', { name: 'Fonts' })
-  await expect(fonts.getByRole('button', { name: 'Georgia', exact: true })).toBeVisible()
+  // The first listing of a Mac's fonts can take a while on a fresh machine.
+  await expect(fonts).not.toContainText('Finding fonts on this Mac', { timeout: 30_000 })
   await expect(fonts).not.toContainText("Couldn't list this Mac's fonts")
+  await expect(fonts.getByRole('button', { name: 'Georgia', exact: true })).toBeVisible()
   await fonts.getByRole('button', { name: 'Georgia', exact: true }).click()
   await panel.getByRole('button', { name: 'Color #FFE27A' }).click()
 
