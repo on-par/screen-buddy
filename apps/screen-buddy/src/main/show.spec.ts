@@ -39,7 +39,11 @@ function recorder(): OutputWindows & { opened: Output[] } {
 const over = (d: DisplayInfo): Rect => ({ x: d.bounds.x + 36, y: d.bounds.y + 41, width: 1440, height: 900 })
 
 const showing = (output: Output | undefined): string[] =>
-  (output?.shown.at(-1)?.layers ?? []).map((l) => (l.kind === 'slide' ? l.lines.join(' / ') : `${l.kind}:${l.media.id}`))
+  (output?.shown.at(-1)?.layers ?? []).map((l) => {
+    if (l.kind === 'slide') return l.lines.join(' / ')
+    if (l.kind === 'media') return `media:${l.media.name}`
+    return `background:${l.media.type === 'color' ? l.media.value : l.media.ref.type === 'builtin' ? l.media.ref.id : l.media.ref.name}`
+  })
 
 function setUp(displays = new FakeDisplays([laptop, projector, tv]), service: Service = amazingGraceService()) {
   const windows = recorder()
@@ -365,7 +369,7 @@ describe('cues', () => {
     ])
     expect(cues[1]?.lines).toEqual(VERSE_1B)
     expect(cues[1]?.thumb.layers).toEqual([
-      { kind: 'background', media: { type: 'builtin', id: 'aurora' }, opacity: 1 },
+      { kind: 'background', media: { type: 'media', ref: { type: 'builtin', id: 'aurora' } }, dim: 0, opacity: 1 },
       { kind: 'slide', lines: VERSE_1B, opacity: 1, style: BUILT_IN_STYLE },
     ])
   })

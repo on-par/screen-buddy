@@ -8,7 +8,9 @@ import type { ControlView } from '../../shared/view'
 import { CueRail } from './CueRail'
 import { MonitorIcon } from './icons'
 import { Layers } from './Layers'
+import { MediaControls } from './MediaControls'
 import { act, DisplayRows, Popover, useShake } from './parts'
+import { warn } from '../../shared/warn'
 import { Canvas } from './Screens'
 
 type Tab = 'build' | 'show'
@@ -173,7 +175,7 @@ export function App() {
 
   useEffect(() => {
     window.buddy.onView(setView)
-    void window.buddy.view().then(setView)
+    window.buddy.view().then(setView, (error: unknown) => warn('view', error))
   }, [])
 
   // A new notice from the show (for example "Lobby is back.") shows as a toast.
@@ -241,6 +243,7 @@ export function App() {
       ) : (
         <>
           <Layers view={view} />
+          <MediaControls view={view} />
           <Canvas view={view} nextShaking={nextShaking} />
           <CueRail view={view} railRef={observeRail} onPaste={() => openBuild('new')} />
         </>

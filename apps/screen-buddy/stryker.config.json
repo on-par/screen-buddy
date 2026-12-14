@@ -18,7 +18,15 @@
     "src/main/songs.ts",
     "src/main/styling.ts",
     "src/shared/lyrics.ts",
-    "src/shared/style.ts"
+    "src/shared/style.ts",
+    "src/main/media/media-show.ts",
+    "src/main/media/media-view.ts",
+    "src/main/media/media-scheme.ts",
+    "src/main/media/media-import.ts",
+    "src/main/media/audio-output.ts",
+    "src/shared/media.ts",
+    "src/shared/playback.ts",
+    "src/shared/audio.ts"
   ],
   "reporters": [
     "clear-text",

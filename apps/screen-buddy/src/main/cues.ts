@@ -1,12 +1,15 @@
+import type { MediaSlide } from '../shared/media'
 import type { CueRef, Item, Service, Slide } from '../shared/model'
+import { mediaCues } from './media/media-show'
 
 export interface Cue extends CueRef {
-  slide: Slide
+  slide: Slide | MediaSlide
   sectionName: string
 }
 
 /** The cues of an item: its arrangement, section by section, each slide in order. */
 export function cuesOf(item: Item): Cue[] {
+  if (item.kind === 'media') return mediaCues(item)
   return item.arrangement
     .flatMap((sectionId) => {
       const section = item.sections.find((s) => s.id === sectionId)

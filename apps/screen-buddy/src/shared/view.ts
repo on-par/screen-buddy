@@ -1,3 +1,4 @@
+import type { VideoClock } from './media'
 import type { CueRef, LayerKind, ScreenStatus, Snapshot } from './model'
 import type { LyricStyle } from './style'
 
@@ -9,6 +10,8 @@ export interface CueView {
   section: string
   lines: string[]
   thumb: Snapshot
+  /** Set on a media cue. */
+  media?: 'image' | 'video'
 }
 
 export interface LayerView {
@@ -80,4 +83,17 @@ export interface ControlView {
   /** Lyric style levels above the songs (A1 5): this service's, and all songs' on this Mac. */
   serviceStyle: LyricStyle | null
   appStyle: LyricStyle
+  /** The live video cue's transport (A3). */
+  video: VideoView | null
+}
+
+export interface VideoView {
+  itemId: string
+  slideId: string
+  title: string
+  url: string
+  duration: number
+  clock: VideoClock
+  sound: boolean
+  volume: number
 }

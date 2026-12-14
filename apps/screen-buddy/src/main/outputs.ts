@@ -33,6 +33,8 @@ export interface Show {
   /** Takes anything: a malformed action is answered, not trusted. */
   act(action: unknown): ActionResult
   view(): ControlView
+  /** The show as it is now, for main's own media and audio doors. */
+  state(): ShowState
   /**
    * Call on the control window's 'moved' event. A drag onto a live output's display snaps the window back
    * to where it last was; any other move makes its new display the operator display.
@@ -99,7 +101,7 @@ export function runShow(
       output.window.close()
       open.delete(screenId)
     }
-    const snapshot = snapshotOf(state.service, state.changedAt, state.appStyle)
+    const snapshot = snapshotOf(state.service, state.changedAt, state.appStyle, state.video)
     const sent = JSON.stringify(snapshot)
     for (const [screenId, placement] of wanted) {
       const output = open.get(screenId)
@@ -130,6 +132,7 @@ export function runShow(
       return result.ok ? { ok: true } : { ok: false, error: result.error }
     },
     view: () => buildView(state),
+    state: () => state,
     controlMoved() {
       const bounds = control.getBounds()
       const displayId = displays.displayAt(bounds)

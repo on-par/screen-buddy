@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, type WebContents } from 'electron'
 import type { DisplayProvider } from './displays'
 import { electronDisplays } from './electron-displays'
 import { fileDisplays } from './file-displays'
@@ -9,12 +9,16 @@ import { loadPage, securePreferences } from './pages'
 import { emptyService } from './songs'
 import { clock, testSeam } from './test-seam'
 import { warn } from '../shared/warn'
+import { mayUse as mediaMayUse, registerMediaScheme, startMedia } from './media/media-main'
+import { pageMayAct } from './media/media-show'
 
 const seam = testSeam(process.env, app.isPackaged)
-// The control window's contents id: the one page allowed to list this Mac's fonts (Beckett Q-U).
-let controlContentsId: number | null = null
-const mayUse = (contentsId: number | undefined, permission: string): boolean =>
-  permission === 'local-fonts' && contentsId !== undefined && contentsId === controlContentsId
+registerMediaScheme()
+// The control window: the one page allowed to list this Mac's fonts (Beckett Q-U).
+let controlContents: WebContents | null = null
+/** The one permission rule: local fonts for the control window, media and speaker selection for the audio window (ADR-005). */
+const mayUse = (contents: WebContents | null, permission: string): boolean =>
+  (permission === 'local-fonts' && contents !== null && contents === controlContents) || mediaMayUse(contents, permission)
 
 function start(): void {
   // A packaged app takes its icon from build/icon.icns; in dev, show the same icon in the Dock.
@@ -33,7 +37,7 @@ function start(): void {
     backgroundColor: '#0d0e12',
     webPreferences: securePreferences('control'),
   })
-  controlContentsId = control.webContents.id
+  controlContents = control.webContents
   control.once('ready-to-show', () => control.show())
   // The operator display is the one the control window is on: it opens on the primary display, then follows the window.
   const show = runShow(displays, outputs, control, emptyService(), clock(seam.nowStart))
@@ -46,7 +50,10 @@ function start(): void {
 
   // The control window's door to the action layer. A later API door calls the same `show.act`.
   ipcMain.handle('show:view', () => show.view())
-  ipcMain.handle('show:act', (_event, action: unknown) => show.act(action))
+  ipcMain.handle('show:act', (_event, action: unknown) =>
+    pageMayAct(action, show.state().service) ? show.act(action) : { ok: false, error: 'Add media with Add media.' },
+  )
+  const stopMedia = startMedia(control, show)
   if (seam.outputHook) {
     Object.assign(globalThis, { screenBuddyE2E: { outputs: () => outputs.reports() } })
   }
@@ -58,12 +65,13 @@ function start(): void {
   control.on('closed', () => {
     clearTimeout(settle)
     unsubscribe()
+    stopMedia()
     show.stop()
     app.quit()
   })
 }
 
-// The app only shows its own pages: no navigation, no new windows, and no permission grants except local fonts for the control window.
+// The app only shows its own pages: no navigation, no new windows, and no permission grants except those in `mayUse`.
 app.on('web-contents-created', (_event, contents) => {
   contents.on('will-navigate', (event) => {
     event.preventDefault()
@@ -74,12 +82,11 @@ app.on('web-contents-created', (_event, contents) => {
     return { action: 'deny' }
   })
   contents.session.setPermissionRequestHandler((requester, permission, callback) => {
-    const allowed = mayUse(requester.id, permission)
-    if (!allowed) console.warn(`[screen-buddy] permission ${permission} blocked code=PERMISSION_DENIED`)
-    callback(allowed)
+    const granted = mayUse(requester, permission)
+    if (!granted) console.warn(`[screen-buddy] permission ${permission} blocked code=PERMISSION_DENIED`)
+    callback(granted)
   })
-  // Every other check passes as it did with no handler (Electron's default); local fonts only for the control window.
-  contents.session.setPermissionCheckHandler((requester, permission) => permission !== 'local-fonts' || mayUse(requester?.id, permission))
+  contents.session.setPermissionCheckHandler((requester, permission) => mayUse(requester, permission))
 })
 
 app

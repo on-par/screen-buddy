@@ -126,7 +126,7 @@ function Arrangement({ names, item }: { names: { key: string; name: string; colo
 }
 
 const draftThumb = (slide: Snapshot['layers'][number]): Snapshot => ({
-  layers: [{ kind: 'background', media: { type: 'builtin', id: 'aurora' }, opacity: 1 }, slide],
+  layers: [{ kind: 'background', media: { type: 'media', ref: { type: 'builtin', id: 'aurora' } }, dim: 0, opacity: 1 }, slide],
   transition: { kind: 'cut' },
   at: 0,
 })

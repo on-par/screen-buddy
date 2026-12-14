@@ -1,8 +1,10 @@
-import type { Item, Layer, LayerKind, Snapshot, SnapshotLayer } from '../shared/model'
-import type { ControlView, LayerView, ScreenView } from '../shared/view'
+import type { Item, Layer, LayerKind, Snapshot, SnapshotLayer, SongItem } from '../shared/model'
+import type { ControlView, ItemView, LayerView, ScreenView } from '../shared/view'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { joinNames, statusOf, type ShowState } from './show'
 import { snapshotOf, visibleLayers } from './snapshot'
+import { backgroundFor, mediaLayer, slideLines } from './media/media-show'
+import { mediaLayerText, videoView } from './media/media-view'
 import { styleOf } from './styling'
 
 const LAYER_TEXT: Record<LayerKind, { name: string; key: string; hint: string }> = {
@@ -17,10 +19,10 @@ const still = (layers: SnapshotLayer[]): Snapshot => ({ layers, transition: { ki
 
 /** A cue as it would look on screen: the item's background (or the current one) under the slide. */
 function cueThumb(state: ShowState, item: Item, cue: Cue): Snapshot {
-  const background = item.background ?? state.service.layers.find((l) => l.kind === 'background')?.content
+  const background = backgroundFor(state.service, item) ?? state.service.layers.find((l) => l.kind === 'background')?.content
   return still([
-    ...(background ? [{ kind: 'background' as const, media: background, opacity: 1 }] : []),
-    { kind: 'slide', lines: cue.slide.content.lines, opacity: 1, style: styleOf(item, state) },
+    ...(background ? [{ kind: 'background' as const, media: background.media, dim: background.dim, opacity: 1 }] : []),
+    mediaLayer(item, cue.slide.id, 1) ?? { kind: 'slide', lines: slideLines(cue.slide), opacity: 1, style: styleOf(item, state) },
   ])
 }
 
@@ -32,10 +34,13 @@ function layerView(state: ShowState, layer: Layer): LayerView {
   if (!shown.length) return { ...base, name: text.name, detail: text.hint, empty: true, thumb: null }
   const { itemId, cueIndex } = state.service.live
   const item = state.service.items.find((i) => i.id === itemId)
-  const name = kind === 'slide' && item ? item.title : 'Aurora'
+  const media = mediaLayerText(state, layer)
+  const name = media?.name ?? (kind === 'slide' && item ? item.title : 'Aurora')
   const detail = base.cleared
     ? 'Cleared'
-    : kind === 'slide' && item && cueIndex !== null
+    : media
+      ? media.detail
+      : kind === 'slide' && item && cueIndex !== null
       ? `${findCue(state.service, { itemId: item.id, cueIndex })?.sectionName} · slide ${cueIndex + 1} of ${cuesOf(item).length}`
       : 'Built-in · procedural'
   return { ...base, name, detail, empty: false, thumb: still(shown) }
@@ -85,10 +90,26 @@ function freeName(state: ShowState): string {
   return `Screen ${n}`
 }
 
+/** A song's Build parts: lines per slide, sections with their slides, arrangement and own style. */
+const songParts = (state: ShowState, item: SongItem): Pick<ItemView, 'linesPerSlide' | 'sections' | 'arrangement' | 'style'> => ({
+  linesPerSlide: item.linesPerSlide,
+  sections: item.sections.map((section) => ({
+    id: section.id,
+    name: section.name,
+    slides: section.slides.map((slide) => ({
+      id: slide.id,
+      lines: slide.content.lines,
+      thumb: cueThumb(state, item, { itemId: item.id, cueIndex: -1, slide, sectionName: section.name }),
+    })),
+  })),
+  arrangement: item.arrangement,
+  style: item.style ?? null,
+})
+
 /** Everything the control window shows, worked out from the show state. */
 export function buildView(state: ShowState): ControlView {
   const { service } = state
-  const snapshot = snapshotOf(service, state.changedAt, state.appStyle)
+  const snapshot = snapshotOf(service, state.changedAt, state.appStyle, state.video)
   const screens = state.screens.map((s) => screenView(state, snapshot, s))
   const lostCount = screens.filter((s) => s.status === 'lost').length
   const { itemId, cueIndex } = service.live
@@ -102,21 +123,11 @@ export function buildView(state: ShowState): ControlView {
         cueIndex: cue.cueIndex,
         number: String(cue.cueIndex + 1).padStart(2, '0'),
         section: cue.sectionName,
-        lines: cue.slide.content.lines,
+        lines: slideLines(cue.slide),
         thumb: cueThumb(state, item, cue),
+        ...(cue.slide.content.type === 'media' && { media: cue.slide.content.media.kind }),
       })),
-      linesPerSlide: item.linesPerSlide,
-      sections: item.sections.map((section) => ({
-        id: section.id,
-        name: section.name,
-        slides: section.slides.map((slide) => ({
-          id: slide.id,
-          lines: slide.content.lines,
-          thumb: cueThumb(state, item, { itemId: item.id, cueIndex: -1, slide, sectionName: section.name }),
-        })),
-      })),
-      arrangement: item.arrangement,
-      style: item.style ?? null,
+      ...(item.kind === 'song' ? songParts(state, item) : { linesPerSlide: 1, sections: [], arrangement: [], style: null }),
     })),
     selectedItemId: state.selectedItemId,
     live: itemId !== null && cueIndex !== null ? { itemId, cueIndex } : null,
@@ -125,7 +136,7 @@ export function buildView(state: ShowState): ControlView {
         ? {
             itemId: next.itemId,
             cueIndex: next.cueIndex,
-            lines: next.slide.content.lines,
+            lines: slideLines(next.slide),
             section: next.sectionName,
             thumb: cueThumb(state, nextItem, next),
           }
@@ -148,5 +159,6 @@ export function buildView(state: ShowState): ControlView {
     notice: state.notice,
     serviceStyle: service.style ?? null,
     appStyle: state.appStyle,
+    video: videoView(state),
   }
 }

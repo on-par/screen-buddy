@@ -114,7 +114,7 @@ export function StylePanel(props: {
 
   const snapshot: Snapshot = {
     layers: [
-      { kind: 'background', media: { type: 'builtin', id: 'aurora' }, opacity: 1 },
+      { kind: 'background', media: { type: 'media', ref: { type: 'builtin', id: 'aurora' } }, dim: 0, opacity: 1 },
       { kind: 'slide', lines: previewLines, opacity: 1, style: effective },
     ],
     transition: { kind: 'cut' },

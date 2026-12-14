@@ -3,6 +3,8 @@ import { findCue, stepCue, type Cue } from './cues'
 import { insertAfter, songFromLyrics, withSlideLines } from './songs'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
+import type { VideoPlayback } from '../shared/media'
+import { applyMedia, backgroundFor, MEDIA_SHAPES, videoForCue } from './media/media-show'
 
 /** The connected displays and which one is the operator's: the display the control window is on. */
 export interface World {
@@ -28,6 +30,8 @@ export interface ShowState {
   nextItem: number
   /** The all-songs lyric style on this Mac (A1 "All songs"; kept in memory until the workspace file lands). */
   appStyle: LyricStyle
+  /** The live video cue's clock, if one is live (A3). */
+  video: VideoPlayback | null
 }
 
 export type Applied = { ok: true; state: ShowState } | { ok: false; error: string }
@@ -45,6 +49,7 @@ export function initialState(service: Service, world: World, now: number): ShowS
     nextScreen: 1,
     nextItem: 1,
     appStyle: {},
+    video: null,
   }
 }
 
@@ -113,11 +118,13 @@ function goToCue(state: ShowState, cue: Cue, now: number): ShowState {
     cleared: false,
     opacity: l.opacity,
   }))
-  const background = service.items.find((i) => i.id === cue.itemId)?.background
+  const item = service.items.find((i) => i.id === cue.itemId)
+  const background = backgroundFor(service, item)
   if (background && state.service.live.itemId !== cue.itemId) {
     service = setLayer(service, 'background', (l) => ({ kind: 'background', content: background, cleared: false, opacity: l.opacity }))
   }
-  return { ...state, service, selectedItemId: cue.itemId, changedAt: now }
+  const video = videoForCue(item, cue.slide.id, now)
+  return { ...state, service, selectedItemId: cue.itemId, changedAt: now, video }
 }
 
 const setCleared = (state: ShowState, kinds: LayerKind[], cleared: boolean, now: number): ShowState => ({
@@ -161,6 +168,7 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   set_lyric_style: isStyleAction,
   reset_lyric_style: isStyleAction,
   apply_style_to_all_songs: isStyleAction,
+  ...MEDIA_SHAPES,
 }
 const SHAPE_OF = new Map<unknown, (action: Record<string, unknown>) => boolean>(Object.entries(SHAPES))
 
@@ -229,6 +237,14 @@ export function apply(state: ShowState, input: unknown, now: number): Applied {
       if (typeof levels === 'string') return fail(levels)
       return { ok: true, state: { ...state, service: levels.service, appStyle: levels.appStyle, changedAt: now } }
     }
+    case 'add_media':
+    case 'set_default_background':
+    case 'play_video':
+    case 'pause_video':
+    case 'seek_video':
+    case 'restart_video':
+    case 'set_cue_video':
+      return applyMedia(state, action, now)
     default:
       return fail('Unknown action.')
   }
@@ -257,10 +273,12 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
   })
   switch (action.type) {
     case 'update_slide': {
+      if (item.kind !== 'song') return fail('Only songs have lyrics to edit.')
       const next = withSlideLines(item, action.slideId, action.lines)
       return next ? { ok: true, state: withItem(next) } : fail('No such slide.')
     }
     case 'set_arrangement': {
+      if (item.kind !== 'song') return fail('Only songs have lyrics to edit.')
       if (!action.sectionIds.every((id) => item.sections.some((s) => s.id === id))) return fail('No such section.')
       const live = state.service.live.itemId === item.id ? { itemId: null, cueIndex: null } : state.service.live
       return { ok: true, state: withItem({ ...item, arrangement: action.sectionIds }, live) }

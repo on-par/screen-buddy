@@ -1,0 +1,184 @@
+// Electron side of media and sound: the sb-media door, the hidden audio window, the open dialogs and their IPC.
+// A thin adapter: the decisions are in media-show, media-scheme, media-import and audio-output.
+import { createReadStream, readFileSync, writeFileSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { Readable } from 'node:stream'
+import { app, BrowserWindow, dialog, ipcMain, protocol, type WebContents } from 'electron'
+import { parseChoice, type AudioChoice, type AudioDevice } from '../../shared/audio'
+import { fileRef, MEDIA_SCHEME, mediaUrl, type BackgroundSpec } from '../../shared/media'
+import type { ActionResult } from '../../shared/model'
+import { warn } from '../../shared/warn'
+import type { Show } from '../outputs'
+import { loadPage, securePreferences } from '../pages'
+import { audioCue, audioMayUse, runAudio, type AudioOutputPort, type ChoiceStore } from './audio-output'
+import { importOutcome, parseProbe, type ProbeResult } from './media-import'
+import { referencedPaths } from './media-show'
+import { byteRange, contentType, servedPath } from './media-scheme'
+
+/** Call before the app is ready: the media scheme streams (video seeks) and allows CORS so WebGL may read frames. */
+export function registerMediaScheme(): void {
+  protocol.registerSchemesAsPrivileged([
+    { scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true } },
+  ])
+}
+
+let audioContents: WebContents | null = null
+
+/** The permission rule for every window: only the audio window may use 'media' and speaker selection. */
+export const mayUse = (contents: WebContents | null, permission: string): boolean =>
+  audioMayUse(contents !== null && contents === audioContents, permission)
+
+function choiceStore(): ChoiceStore {
+  const file = join(app.getPath('userData'), 'preferences.json')
+  const read = (): Record<string, unknown> => {
+    try {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- checked by parseChoice
+      return JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+    } catch (error) {
+      warn('preferences-read', error)
+      return {}
+    }
+  }
+  return {
+    load: () => parseChoice(read()),
+    save(choice: AudioChoice) {
+      try {
+        writeFileSync(file, JSON.stringify({ ...read(), audio: choice }, null, 2))
+      } catch (error) {
+        warn('preferences-write', error)
+      }
+    },
+  }
+}
+
+export function startMedia(control: BrowserWindow, show: Show): () => void {
+  const probing = new Set<string>()
+  const allowed = (path: string) => probing.has(path) || referencedPaths(show.state().service).has(path)
+
+  protocol.handle(MEDIA_SCHEME, async (request) => {
+    const path = servedPath(request.url, allowed)
+    if (!path) {
+      console.warn('[screen-buddy] media-door blocked code=NOT_REFERENCED')
+      return new Response(null, { status: 403 })
+    }
+    try {
+      const { size } = await stat(path)
+      const range = byteRange(request.headers.get('range'), size)
+      const headers = { 'content-type': contentType(path), 'accept-ranges': 'bytes', 'access-control-allow-origin': '*' }
+      const stream = (start: number, end: number) =>
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a Node web stream is a valid body
+        Readable.toWeb(createReadStream(path, { start, end })) as unknown as ReadableStream
+      if (!range) return new Response(stream(0, size - 1), { status: 200, headers: { ...headers, 'content-length': String(size) } })
+      return new Response(stream(range.start, range.end), {
+        status: 206,
+        headers: { ...headers, 'content-range': `bytes ${range.start}-${range.end}/${size}`, 'content-length': String(range.end - range.start + 1) },
+      })
+    } catch (error) {
+      warn('media-door', error)
+      return new Response(null, { status: 404 })
+    }
+  })
+
+  // The audio window: hidden, sandboxed, allowed to play without a gesture. It owns all sound.
+  const audioWindow = new BrowserWindow({
+    show: false,
+    webPreferences: { ...securePreferences('audio'), backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
+  })
+  audioContents = audioWindow.webContents
+  loadPage(audioWindow, 'audio')
+
+  let devices: AudioDevice[] = []
+  const deviceListeners = new Set<() => void>()
+  const port: AudioOutputPort = {
+    list: () => devices,
+    onChange(listener) {
+      deviceListeners.add(listener)
+      return () => deviceListeners.delete(listener)
+    },
+  }
+  const audio = runAudio(port, choiceStore())
+  ipcMain.on('audio:devices', (event, list: unknown) => {
+    if (event.sender !== audioWindow.webContents || !Array.isArray(list)) return
+    devices = list.flatMap((d: unknown) => {
+      if (typeof d !== 'object' || d === null || !('deviceId' in d) || !('label' in d)) return []
+      const { deviceId, label } = d
+      return typeof deviceId === 'string' && typeof label === 'string' ? [{ deviceId, label }] : []
+    })
+    for (const listener of deviceListeners) listener()
+  })
+
+  let lastPlan = ''
+  const sendPlan = () => {
+    const plan = { cue: audioCue(show.state()), ...audio.route() }
+    const text = JSON.stringify(plan)
+    if (text === lastPlan || audioWindow.isDestroyed()) return
+    lastPlan = text
+    audioWindow.webContents.send('audio:plan', plan)
+  }
+  audioWindow.webContents.on('did-finish-load', () => {
+    lastPlan = ''
+    sendPlan()
+  })
+  const sendAudioView = () => {
+    if (!control.isDestroyed()) control.webContents.send('audio:view', audio.view())
+  }
+  const offShow = show.onChange(sendPlan)
+  const offAudio = audio.onChange(() => {
+    sendPlan()
+    sendAudioView()
+  })
+
+  // Import probe: the audio window tries to play the file; the door serves it only while it is being checked.
+  let probeId = 0
+  const waiting = new Map<number, (result: ProbeResult) => void>()
+  ipcMain.on('audio:probed', (event, id: unknown, result: unknown) => {
+    if (event.sender !== audioWindow.webContents || typeof id !== 'number') return
+    waiting.get(id)?.(parseProbe(result))
+    waiting.delete(id)
+  })
+  const probe = (path: string): Promise<ProbeResult> => {
+    probeId += 1
+    const id = probeId
+    probing.add(path)
+    return new Promise<ProbeResult>((resolve) => {
+      waiting.set(id, resolve)
+      audioWindow.webContents.send('audio:probe', { id, url: mediaUrl(path), kind: fileRef(path).kind })
+    }).finally(() => probing.delete(path))
+  }
+
+  const pick = async (filters: Electron.FileFilter[]): Promise<string | null> => {
+    const result = await dialog.showOpenDialog(control, { properties: ['openFile'], filters })
+    return result.canceled ? null : (result.filePaths[0] ?? null)
+  }
+  const IMAGES = ['png', 'jpg', 'jpeg', 'webp']
+  const VIDEOS = ['mp4', 'mov', 'm4v', 'webm']
+
+  /** Picks a file, probes it and hands the operator's result back; a refused file adds nothing (G7). */
+  const importFile = async (filters: Electron.FileFilter[], then: (action: Extract<ReturnType<typeof importOutcome>, { action: unknown }>['action']) => ActionResult) => {
+    const path = await pick(filters)
+    if (!path) return { ok: true } satisfies ActionResult
+    const outcome = importOutcome(path, await probe(path))
+    if ('error' in outcome) return { ok: false, error: outcome.error } satisfies ActionResult
+    return then(outcome.action)
+  }
+
+  ipcMain.handle('media:add', () =>
+    importFile([{ name: 'Images and videos', extensions: [...VIDEOS, ...IMAGES] }], (action) => show.act(action)),
+  )
+  ipcMain.handle('media:background', () =>
+    importFile([{ name: 'Videos and images', extensions: [...VIDEOS, ...IMAGES] }], (action) => {
+      const spec: BackgroundSpec = { media: { type: 'media', ref: action.file }, dim: 0 }
+      return show.act({ type: 'set_default_background', spec })
+    }),
+  )
+  ipcMain.handle('audio:view', () => audio.view())
+  ipcMain.handle('audio:choose', (_event, deviceId: unknown) => audio.choose(deviceId))
+
+  return () => {
+    offShow()
+    offAudio()
+    audio.stop()
+    if (!audioWindow.isDestroyed()) audioWindow.destroy()
+  }
+}

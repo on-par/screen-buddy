@@ -6,6 +6,7 @@ How to work in this repo, for coding agents and people.
 
 - `apps/screen-buddy`: the Electron app. `src/main` (main process: show state, action layer, outputs), `src/shared` (types and pure functions used by main and the pages), `src/preload` (one preload per window), `src/renderer/control` (React), `src/renderer/output` (plain TS + WebGL2, no framework), `src/renderer/compositor.ts` (shared by outputs and previews).
 - Lyrics and styling are pure modules: `src/shared/lyrics.ts` (spec 8 split), `src/shared/style.ts` (lyric style shape, validation, resolution, layout), `src/main/songs.ts` (songs from lyrics, the empty service) and `src/main/styling.ts` (style actions). `src/main/amazing-grace.fixture.ts` is the Amazing Grace test fixture. The app starts with an empty service.
+- `src/main/media/`: media cues, the default background, the `sb-media` door, the audio window and the sound output port (ADR-005). `src/renderer/audio/` is the hidden audio window; `src/renderer/media-pool.ts` holds each page's muted media elements.
 - `packages/`: shared packages (`@buddy/*`), pure data and functions only. Empty in M0.
 - `docs/adr/`: decisions.
 
@@ -15,12 +16,12 @@ How to work in this repo, for coding agents and people.
 
 ## Rules
 
-- Display logic goes through the `DisplayProvider` port (`src/main/displays.ts`), never Electron's `screen` directly. Unit tests use `FakeDisplays`; e2e tests use the JSON-file provider (`SCREEN_BUDDY_E2E=1` plus `SCREEN_BUDDY_FAKE_DISPLAYS`, ignored when packaged).
+- Display logic goes through the `DisplayProvider` port (`src/main/displays.ts`), never Electron's `screen` directly. Sound outputs go through the `AudioOutputPort` (`src/main/media/audio-output.ts`); unit tests use `FakeAudioOutputs`. Unit tests use `FakeDisplays`; e2e tests use the JSON-file provider (`SCREEN_BUDDY_E2E=1` plus `SCREEN_BUDDY_FAKE_DISPLAYS`, ignored when packaged).
 - Every change to the show goes through the action layer (`apply` in `src/main/show.ts`, spec 10.6 names). IPC is one door to it; new doors call the same actions.
-- The files excluded from coverage (`index.ts`, `electron-displays.ts`, `output-window.ts`, `pages.ts`, `src/preload/**`, `src/renderer/**`) stay thin adapters with no business logic: they render state and send actions.
+- The files excluded from coverage (`index.ts`, `electron-displays.ts`, `output-window.ts`, `pages.ts`, `media/media-main.ts`, `src/preload/**`, `src/renderer/**`) stay thin adapters with no business logic: they render state and send actions.
 - Tests describe behaviour a user could observe (which window opens on which display). No tests of private functions, internal state or call counts.
 - No silent error swallowing: every catch or fallback logs one warn line with the identifier and the error code, never a body or a token.
-- Renderers keep `contextIsolation`, `sandbox` and no Node integration. The only permission granted is `local-fonts`, for the control window only (Beckett Q-U).
+- Renderers keep `contextIsolation`, `sandbox` and no Node integration. Permissions go through one rule (`mayUse` in `src/main/index.ts`): `local-fonts` for the control window only (Beckett Q-U); `media` and `speaker-selection` for the audio window only. Media loads only through the `sb-media` scheme; outputs are always muted.
 - Pinned versions only, `package-lock.json` committed. Use the repo's binaries (`npm run`, `npx --no-install`); install nothing globally.
 - Never commit with `--no-verify` or otherwise skip hooks. Never force-push or push to `main`.
 - Docs are only this file, `docs/adr/` and `README.md`.
@@ -35,8 +36,9 @@ How to work in this repo, for coding agents and people.
 - Screens view (its tab is inert), Looks and the routing UI (dragging layers, wires), Stage layout.
 - Build: Edit lyrics (8.7), changing lines per slide of a song already in the service (8.6, AC 11), dragging sections, text items, undo and redo. `list_fonts` as a catalog action (the control window lists fonts itself until the API door exists). The Lyric style panel's Background tab (A2), the bright-background hint and the font-missing warning.
 - Lower third and Overlay content (their pucks are empty), the Timers card, the Fade transition (Cut only).
+- Media: drag and drop, thumbnails and the Media dock, relative paths and Find file, audio cues; video end modes other than hold the last frame, scrubbing, the test tone, Check service rows, per-song background overrides in the UI, dim and opacity controls.
 - Persistence and the `.screenbuddy` file, undo.
 - Screen states `missing` ("Display not found"), `opening` and `error` ("Couldn't open output"); the banner's Review button (needs the Screens view).
 - Dragging, resizing, panning and zooming screen cards; removing and renaming screens.
 - The "Text too long" cue badge (text is already fitted down to 60% and clipped below that).
-- Quit-while-live confirm, the Assistant, MCP and the network API, themes other than the default, video backgrounds.
+- Quit-while-live confirm, the Assistant, MCP and the network API, themes other than the default.

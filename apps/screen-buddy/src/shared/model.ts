@@ -1,6 +1,7 @@
 import type { LyricStyle, ResolvedStyle } from './style'
 
 // Show data shared by the main process, the control window and the outputs (spec 16, the parts that exist so far).
+import type { BackgroundSpec, FileRef, MediaAction, MediaItem, MediaSnapshotLayer } from './media'
 
 export interface Rect {
   x: number
@@ -17,7 +18,7 @@ export interface DisplayInfo {
 
 export type LayerKind = 'background' | 'slide' | 'lowerThird' | 'overlay'
 
-export type MediaRef = { type: 'builtin'; id: 'aurora' }
+export type MediaRef = { type: 'builtin'; id: 'aurora' } | FileRef
 
 export interface Slide {
   id: string
@@ -46,10 +47,10 @@ export interface SongItem {
   style?: LyricStyle
 }
 
-export type Item = SongItem
+export type Item = SongItem | MediaItem
 
 export type Layer =
-  | { kind: 'background'; content: MediaRef | null; cleared: boolean; opacity: number }
+  | { kind: 'background'; content: BackgroundSpec | null; cleared: boolean; opacity: number }
   | { kind: 'slide'; content: { itemId: string; slideId: string } | null; cleared: boolean; opacity: number }
   | { kind: 'lowerThird' | 'overlay'; content: null; cleared: boolean; opacity: number }
 
@@ -64,6 +65,8 @@ export interface Service {
   live: { itemId: string | null; cueIndex: number | null }
   /** This service's lyric style (A1 "This service"). */
   style?: LyricStyle
+  /** Plays behind every song without its own background (A2). */
+  defaultBackground?: BackgroundSpec
 }
 
 export interface DisplayKey {
@@ -112,6 +115,7 @@ export type Action =
   | { type: 'set_lyric_style'; scope: StyleScope; itemId?: string; style: LyricStyle }
   | { type: 'reset_lyric_style'; scope: StyleScope; itemId?: string; fields?: (keyof LyricStyle)[] }
   | { type: 'apply_style_to_all_songs'; from: StyleScope; itemId?: string }
+  | MediaAction
 
 /** Where a style edit is written (A1 5, Q-V): a song, the service, or all songs on this Mac. */
 export type StyleScope = 'item' | 'service' | 'app'
@@ -120,17 +124,28 @@ export type ActionResult = { ok: true } | { ok: false; error: string }
 
 /** What one output (or a preview) draws, bottom to top. Only visible layers are listed. */
 export type SnapshotLayer =
-  | { kind: 'background'; media: MediaRef; opacity: number }
+  | { kind: 'background'; media: BackgroundSpec['media']; dim: number; opacity: number }
   | { kind: 'slide'; lines: string[]; opacity: number; style: ResolvedStyle }
+  | MediaSnapshotLayer
 
 export interface Snapshot {
   layers: SnapshotLayer[]
   transition: { kind: 'cut' }
   /** When this content takes effect (ms since epoch). */
   at: number
+  /** Media URLs to load ahead: the next cue's video (Q-X 5). */
+  preload?: string[]
 }
 
 /** What an output reports after drawing: the test hook reads it (spec 1.1, Q-F). */
 export interface FrameReport {
-  layers: { kind: SnapshotLayer['kind']; text?: string; media?: string; font?: string; color?: string; opacity: number }[]
+  layers: {
+    kind: SnapshotLayer['kind']
+    text?: string
+    media?: string
+    video?: string
+    font?: string
+    color?: string
+    opacity: number
+  }[]
 }

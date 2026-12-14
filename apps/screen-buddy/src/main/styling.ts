@@ -12,7 +12,7 @@ export interface StyleLevels {
 
 /** The style an item's slides are drawn with: item, then service, then all songs, then built-in, per field. */
 export const styleOf = (item: Item | undefined, levels: StyleLevels): ResolvedStyle =>
-  resolveStyle(item?.style, levels.service.style, levels.appStyle)
+  resolveStyle(item?.kind === 'song' ? item.style : undefined, levels.service.style, levels.appStyle)
 
 const SCOPES: unknown[] = ['item', 'service', 'app']
 
@@ -35,7 +35,7 @@ export function isStyleAction(a: Record<string, unknown>): boolean {
 const withItemStyle = (service: Service, itemId: string, change: (style: LyricStyle | undefined) => LyricStyle | undefined): Service => ({
   ...service,
   items: service.items.map((item) => {
-    if (item.id !== itemId) return item
+    if (item.id !== itemId || item.kind !== 'song') return item
     const { style: old, ...rest } = item
     const style = change(old)
     return style ? { ...rest, style } : rest
@@ -50,7 +50,8 @@ const withServiceStyle = (service: Service, style: LyricStyle | undefined): Serv
 /** Applies one style action, or says why not (an unknown song, or a style field out of range). */
 export function applyStyle(levels: StyleLevels, action: StyleAction): StyleLevels | string {
   const scope = action.type === 'apply_style_to_all_songs' ? action.from : action.scope
-  const item = levels.service.items.find((i) => i.id === action.itemId)
+  const found = levels.service.items.find((i) => i.id === action.itemId)
+  const item = found?.kind === 'song' ? found : undefined
   if (scope === 'item' && !item) return 'Pick a song to style.'
   switch (action.type) {
     case 'set_lyric_style': {
@@ -72,7 +73,11 @@ export function applyStyle(levels: StyleLevels, action: StyleAction): StyleLevel
       // Every song follows this level: a song's own style moves up to the service; then no song keeps its own.
       const lifted =
         scope === 'item' ? mergeStyle(levels.service.style, item?.style ?? {}) : scope === 'service' ? levels.service.style : undefined
-      const items = levels.service.items.map(({ style: _own, ...rest }) => rest)
+      const items = levels.service.items.map((i) => {
+        if (i.kind !== 'song') return i
+        const { style: _own, ...rest } = i
+        return rest
+      })
       return { ...levels, service: withServiceStyle({ ...levels.service, items }, lifted) }
     }
   }
