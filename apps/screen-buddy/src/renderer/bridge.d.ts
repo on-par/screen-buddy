@@ -1,3 +1,4 @@
+import type { AudioDevice, AudioPlan, AudioView } from '../shared/audio'
 import type { Action, ActionResult, FrameReport, Snapshot } from '../shared/model'
 import type { ControlView } from '../shared/view'
 
@@ -8,6 +9,22 @@ declare global {
       view(): Promise<ControlView>
       act(action: Action): Promise<ActionResult>
       onView(listener: (view: ControlView) => void): void
+    }
+    /** Media and sound doors (control window). */
+    media: {
+      /** Opens the native picker, checks the file, and adds it as a cue. */
+      add(): Promise<ActionResult>
+      /** Opens the native picker and makes the file the background for all songs. */
+      background(): Promise<ActionResult>
+      audioView(): Promise<AudioView>
+      onAudioView(listener: (view: AudioView) => void): void
+      chooseAudio(deviceId: string): Promise<ActionResult>
+    }
+    audio: {
+      onPlan(listener: (plan: AudioPlan) => void): void
+      devices(devices: AudioDevice[]): void
+      onProbe(listener: (request: { id: number; url: string; kind: 'image' | 'video' }) => void): void
+      probed(id: number, result: unknown): void
     }
     output: {
       onSnapshot(listener: (snapshot: Snapshot) => void): void

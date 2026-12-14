@@ -13,6 +13,7 @@ export default defineConfig({
         input: {
           control: resolve(import.meta.dirname, 'src/preload/control.ts'),
           output: resolve(import.meta.dirname, 'src/preload/output.ts'),
+          audio: resolve(import.meta.dirname, 'src/preload/audio.ts'),
         },
         output: { format: 'cjs', entryFileNames: '[name].cjs' },
       },
@@ -25,6 +26,7 @@ export default defineConfig({
         input: {
           control: resolve(import.meta.dirname, 'src/renderer/control/index.html'),
           output: resolve(import.meta.dirname, 'src/renderer/output/index.html'),
+          audio: resolve(import.meta.dirname, 'src/renderer/audio/index.html'),
         },
       },
     },

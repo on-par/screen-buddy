@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { addScreen, laptop, launch, projector, side, slides, tv, type Launched } from './app'
+import { AMAZING_GRACE } from '../src/main/amazing-grace.fixture'
+import { addScreen, addSong, laptop, launch, projector, side, slides, tv, type Launched } from './app'
 
 const VERSE_1B = 'I once was lost, but now am found;\nWas blind, but now I see.'
 const VERSE_2 = "'Twas grace that taught my heart to fear,\nAnd grace my fears relieved;"
@@ -28,6 +29,7 @@ test('with no screens it asks for one and cannot go live (55)', async () => {
 test('screens, cues, Go Live, keys, clear and End show (24-28, 30-34)', async () => {
   launched = await launch()
   const { app, control } = launched
+  await addSong(control, 'Amazing Grace', AMAZING_GRACE)
 
   // 24, 25, 44: displays other than the operator display, used ones disabled, names unique.
   await addScreen(control, 'Main', 'Projector')
@@ -123,6 +125,7 @@ test('screens, cues, Go Live, keys, clear and End show (24-28, 30-34)', async ()
 test('a display unplugged mid-show, Reconnect, return and Pick another display (39-44, 47)', async () => {
   launched = await launch(undefined, [laptop, projector, tv, side])
   const { control } = launched
+  await addSong(control, 'Amazing Grace', AMAZING_GRACE)
   await addScreen(control, 'Main', 'Projector')
   await addScreen(control, 'Lobby', 'Lobby TV')
   await addScreen(control, 'Booth', 'Window on this Mac')

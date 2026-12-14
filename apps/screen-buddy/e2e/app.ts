@@ -18,11 +18,13 @@ export const side: FakeDisplay = { id: '4', label: 'Side TV', bounds: { x: 5352,
 export interface Output {
   screenId: string
   displayId: string | null
-  frame: { layers: { kind: string; text?: string; media?: string; opacity: number }[] } | null
+  frame: { layers: { kind: string; text?: string; media?: string; font?: string; color?: string; opacity: number }[] } | null
 }
 
 export interface Launched {
   app: ElectronApplication
+  /** The app's data folder for this run (its saved service); pass it to the next launch to relaunch the same app. */
+  userData: string
   control: Page
   /** Rewrites the fake displays file: a plug or unplug, as the OS would report it. */
   displays(list: FakeDisplay[], operatorId?: string): void
@@ -30,18 +32,34 @@ export interface Launched {
   outputs(): Promise<Output[]>
 }
 
-export async function launch(env: Record<string, string> = { SCREEN_BUDDY_E2E: '1' }, initial = [laptop, projector, tv]): Promise<Launched> {
+/** The hidden audio window may open first, and a window's URL is set only once its page loads: look until the control page is there. */
+async function controlWindow(app: ElectronApplication): Promise<Page> {
+  for (let tries = 0; tries < 300; tries++) {
+    const control = app.windows().find((page) => page.url().includes('/control/'))
+    if (control) return control
+    await new Promise((done) => setTimeout(done, 100))
+  }
+  throw new Error('The control window did not open.')
+}
+
+/** Starts the app with fake displays and its own data folder (a fresh one unless `userData` is given), never the real one. */
+export async function launch(
+  env: Record<string, string> = { SCREEN_BUDDY_E2E: '1' },
+  initial = [laptop, projector, tv],
+  userData = mkdtempSync(join(tmpdir(), 'screen-buddy-data-')),
+): Promise<Launched> {
   const file = join(mkdtempSync(join(tmpdir(), 'screen-buddy-e2e-')), 'displays.json')
   const displays = (list: FakeDisplay[], operatorId = laptop.id) => writeFileSync(file, JSON.stringify({ displays: list, operatorId }))
   displays(initial)
   const app = await electron.launch({
-    args: [resolve(import.meta.dirname, '..')],
+    args: [`--user-data-dir=${userData}`, resolve(import.meta.dirname, '..')],
     env: { ...process.env, SCREEN_BUDDY_FAKE_DISPLAYS: file, ...env },
   })
-  const control = await app.firstWindow()
+  const control = await controlWindow(app)
   await control.getByRole('heading', { name: 'Layers' }).waitFor()
   return {
     app,
+    userData,
     control,
     displays,
     outputs: () =>
@@ -59,6 +77,18 @@ export async function addScreen(control: Page, name: string, row: string): Promi
   const dialog = control.getByRole('dialog', { name: 'Add screen' })
   await dialog.getByLabel('Name').fill(name)
   await dialog.getByRole('button', { name: new RegExp(row) }).click()
+}
+
+/** Pastes a song in Build, adds it to the service, and goes back to Show. */
+export async function addSong(control: Page, title: string, lyrics: string): Promise<void> {
+  await control.getByRole('button', { name: 'Build', exact: true }).click()
+  const strip = control.getByRole('tablist', { name: 'Service', exact: true })
+  await strip.getByRole('tab', { name: '+ New song' }).click()
+  await control.getByLabel('Song title').fill(title)
+  await control.getByLabel('Lyrics').fill(lyrics)
+  await control.getByRole('button', { name: 'Add to service' }).click()
+  await strip.getByRole('tab', { name: title, selected: true }).waitFor()
+  await control.getByRole('button', { name: 'Show', exact: true }).click()
 }
 
 /** Slide text each output drew, by display ("window" for a window screen); a cleared slide reads "-". */

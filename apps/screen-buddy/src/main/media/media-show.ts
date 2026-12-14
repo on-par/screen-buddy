@@ -1,0 +1,202 @@
+// Media in the show state: media cues, the default background, the live video's clock and the media actions
+// (A2, A3, spec 13.5). Pure; `apply` in show.ts hands media actions here.
+import type { Item, Service, SnapshotLayer } from '../../shared/model'
+import {
+  fileRef,
+  mediaUrl,
+  type BackgroundSpec,
+  type FileRef,
+  type MediaAction,
+  type MediaItem,
+  type MediaSlide,
+  type VideoClock,
+  type VideoPlayback,
+} from '../../shared/media'
+import { START_AHEAD_MS } from '../../shared/playback'
+import type { Cue } from '../cues'
+import type { Applied, ShowState } from '../show'
+
+/** A media item's cues: one per slide, each one file. */
+export const mediaCues = (item: MediaItem): Cue[] =>
+  item.slides.map((slide, cueIndex) => ({
+    itemId: item.id,
+    cueIndex,
+    slide,
+    sectionName: slide.content.media.kind === 'video' ? 'Video' : 'Image',
+  }))
+
+/** The words of a cue's slide; a media slide has none. */
+export const slideLines = (slide: Cue['slide']): string[] => (slide.content.type === 'text' ? slide.content.lines : [])
+
+const mediaSlide = (item: Item | undefined, slideId: string): MediaSlide | undefined =>
+  item?.kind === 'media' ? item.slides.find((s) => s.id === slideId) : undefined
+
+/** The Slide layer's drawing when it holds a media slide, or null when it does not. */
+export function mediaLayer(item: Item | undefined, slideId: string, opacity: number): SnapshotLayer | null {
+  const slide = mediaSlide(item, slideId)
+  return slide ? { kind: 'media', media: slide.content.media, opacity } : null
+}
+
+/** The theme background (A2 §3, step 3): the built-in Aurora. */
+export const THEME_BACKGROUND: BackgroundSpec = { media: { type: 'media', ref: { type: 'builtin', id: 'aurora' } }, dim: 0 }
+
+/**
+ * The background a cue of `item` brings (A2 §3): a song's own, else the service default, else the theme's Aurora.
+ * Media items bring none (S-3), so the current background keeps playing.
+ */
+export function backgroundFor(service: Service, item: Item | undefined): BackgroundSpec | undefined {
+  if (item?.kind !== 'song') return undefined
+  if (item.background) return { media: { type: 'media', ref: item.background }, dim: 0 }
+  return service.defaultBackground ?? THEME_BACKGROUND
+}
+
+/** The video clock for a cue that just went live: a video starts from 0 a little ahead (G11); anything else has none. */
+export function videoForCue(item: Item | undefined, slideId: string, now: number): VideoPlayback | null {
+  const slide = mediaSlide(item, slideId)
+  if (!item || !slide || slide.content.media.kind !== 'video') return null
+  return { itemId: item.id, slideId, duration: slide.duration ?? 0, playing: true, startAt: now + START_AHEAD_MS }
+}
+
+export const clockOf = (video: VideoPlayback): VideoClock =>
+  video.playing ? { playing: true, startAt: video.startAt } : { playing: false, position: video.position }
+
+/** Gives the live media layer its clock and lists the next cue's video to load ahead (Q-X 5). */
+export function withMedia(layers: SnapshotLayer[], video: VideoPlayback | null, next: Cue | null): { layers: SnapshotLayer[]; preload?: string[] } {
+  const timed = layers.map((l) => (l.kind === 'media' && video && l.media.kind === 'video' ? { ...l, clock: clockOf(video) } : l))
+  const media = next?.slide.content.type === 'media' ? next.slide.content.media : null
+  return media?.kind === 'video' ? { layers: timed, preload: [mediaUrl(media.path)] } : { layers: timed }
+}
+
+/** Every file path the service uses: the only ones the media scheme serves (spec 1.1, Q-G). */
+const fromSpec = (spec: BackgroundSpec | null | undefined): FileRef | undefined =>
+  spec?.media.type === 'media' && spec.media.ref.type === 'file' ? spec.media.ref : undefined
+
+export function referencedPaths(service: Service): Set<string> {
+  const refs: (FileRef | undefined)[] = []
+  refs.push(fromSpec(service.defaultBackground))
+  for (const layer of service.layers) if (layer.kind === 'background') refs.push(fromSpec(layer.content))
+  for (const item of service.items) {
+    if (item.kind === 'media') refs.push(...item.slides.map((s) => s.content.media))
+    else if (item.background?.type === 'file') refs.push(item.background)
+  }
+  return new Set(refs.flatMap((r) => (r ? [r.path] : [])))
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+const isText = (value: unknown): value is string => typeof value === 'string'
+const isUnit = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1
+
+export const isFile = (value: unknown): value is FileRef =>
+  isRecord(value) &&
+  value['type'] === 'file' &&
+  isText(value['path']) &&
+  value['path'].startsWith('/') &&
+  (value['kind'] === 'image' || value['kind'] === 'video') &&
+  isText(value['name'])
+
+export function isSpec(value: unknown): value is BackgroundSpec {
+  if (!isRecord(value) || !isRecord(value['media'])) return false
+  const media = value['media']
+  const dim = value['dim']
+  const ok =
+    media['type'] === 'color'
+      ? isText(media['value']) && /^#[0-9a-f]{6}$/i.test(media['value'])
+      : media['type'] === 'media' && (isFile(media['ref']) || (isRecord(media['ref']) && media['ref']['type'] === 'builtin' && media['ref']['id'] === 'aurora'))
+  return ok && typeof dim === 'number' && dim >= 0 && dim <= 0.8
+}
+
+/** The fields each media action needs; actions arrive over IPC, so none is trusted before it is checked. */
+export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, unknown>) => boolean> = {
+  add_media: (a) => isFile(a['file']) && (a['duration'] === null || (typeof a['duration'] === 'number' && a['duration'] >= 0)),
+  set_default_background: (a) => a['spec'] === null || isSpec(a['spec']),
+  play_video: () => true,
+  pause_video: () => true,
+  seek_video: (a) => typeof a['seconds'] === 'number' && Number.isFinite(a['seconds']),
+  restart_video: () => true,
+  set_cue_video: (a) =>
+    isText(a['itemId']) &&
+    isText(a['slideId']) &&
+    (a['sound'] === undefined || typeof a['sound'] === 'boolean') &&
+    (a['volume'] === undefined || isUnit(a['volume'])),
+}
+
+/**
+ * Whether the control window's IPC door may send this action. New file paths only come in through the import door
+ * (main's open dialog), so a page can never make the media scheme serve a file the operator did not pick.
+ */
+export function pageMayAct(action: unknown, service: Service): boolean {
+  if (!isRecord(action)) return true
+  if (action['type'] === 'add_media') return false
+  if (action['type'] !== 'set_default_background' || !isSpec(action['spec'])) return true
+  const { media } = action['spec']
+  return media.type !== 'media' || media.ref.type !== 'file' || referencedPaths(service).has(media.ref.path)
+}
+
+const fail = (error: string): Applied => ({ ok: false, error })
+
+/** Pauses, plays, seeks or restarts the live video. Seeks and starts are scheduled a little ahead (G11). */
+function transport(video: VideoPlayback, action: MediaAction, now: number): VideoPlayback {
+  const position = video.playing ? Math.min(Math.max((now - video.startAt) / 1000, 0), video.duration) : video.position
+  const base = { itemId: video.itemId, slideId: video.slideId, duration: video.duration }
+  const playFrom = (seconds: number): VideoPlayback => ({ ...base, playing: true, startAt: now + START_AHEAD_MS - seconds * 1000 })
+  switch (action.type) {
+    case 'pause_video':
+      return { ...base, playing: false, position }
+    case 'play_video':
+      // After the end, Play replays from 0:00 (A3 §5.2).
+      if (position >= video.duration) return playFrom(0)
+      return video.playing ? video : playFrom(position)
+    case 'seek_video': {
+      const seconds = Math.min(Math.max(action.seconds, 0), video.duration)
+      return video.playing ? playFrom(seconds) : { ...base, playing: false, position: seconds }
+    }
+    default:
+      // Restart: 0:00, keeping play or pause (A3 §5.4).
+      return video.playing ? playFrom(0) : { ...base, playing: false, position: 0 }
+  }
+}
+
+/** Applies a media action (already shape-checked). */
+export function applyMedia(state: ShowState, action: MediaAction, now: number): Applied {
+  const { service } = state
+  switch (action.type) {
+    case 'add_media': {
+      let n = service.items.length + 1
+      while (service.items.some((i) => i.id === `media-${n}`)) n++
+      const id = `media-${n}`
+      const file = fileRef(action.file.path)
+      const slide: MediaSlide = {
+        id: `${id}-1`,
+        content: { type: 'media', media: { ...file, name: action.file.name } },
+        edited: false,
+        ...(file.kind === 'video' && { video: { sound: true, volume: 1 }, duration: action.duration ?? 0 }),
+      }
+      const item: MediaItem = { kind: 'media', id, title: action.file.name.replace(/\.[^.]+$/, ''), slides: [slide], loop: false }
+      return { ok: true, state: { ...state, service: { ...service, items: [...service.items, item] }, selectedItemId: id } }
+    }
+    case 'set_default_background': {
+      const { defaultBackground: _old, ...rest } = service
+      const next: Service = action.spec ? { ...rest, defaultBackground: action.spec } : rest
+      // The screens follow when the live song uses the default, or when nothing is live yet (A2 §10.1).
+      const live = service.items.find((i) => i.id === service.live.itemId)
+      const follows = !live || (live.kind === 'song' && !live.background)
+      const layers = follows
+        ? next.layers.map((l) => (l.kind === 'background' ? { ...l, content: action.spec ?? (live ? THEME_BACKGROUND : null) } : l))
+        : next.layers
+      return { ok: true, state: { ...state, service: { ...next, layers }, changedAt: now } }
+    }
+    case 'set_cue_video': {
+      const item = service.items.find((i) => i.id === action.itemId)
+      const slide = mediaSlide(item, action.slideId)
+      if (!item || item.kind !== 'media' || !slide?.video) return fail('No such video cue.')
+      const video = { ...slide.video, ...(action.sound !== undefined && { sound: action.sound }), ...(action.volume !== undefined && { volume: action.volume }) }
+      const slides = item.slides.map((s) => (s.id === slide.id ? { ...s, video } : s))
+      const items = service.items.map((i) => (i.id === item.id ? { ...item, slides } : i))
+      return { ok: true, state: { ...state, service: { ...service, items } } }
+    }
+    default: {
+      if (!state.video) return fail('No video is live.')
+      return { ok: true, state: { ...state, video: transport(state.video, action, now), changedAt: now } }
+    }
+  }
+}

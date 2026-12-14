@@ -1,4 +1,5 @@
 import type { ActionResult, Rect, Service, Snapshot } from '../shared/model'
+import type { LyricStyle } from '../shared/style'
 import type { ControlView } from '../shared/view'
 import type { DisplayProvider } from './displays'
 import { apply, initialState, statusOf, syncWorld, withNotice, type ShowState, type World } from './show'
@@ -33,6 +34,8 @@ export interface Show {
   /** Takes anything: a malformed action is answered, not trusted. */
   act(action: unknown): ActionResult
   view(): ControlView
+  /** The show as it is now, for main's own media and audio doors. */
+  state(): ShowState
   /**
    * Call on the control window's 'moved' event. A drag onto a live output's display snaps the window back
    * to where it last was; any other move makes its new display the operator display.
@@ -83,9 +86,10 @@ export function runShow(
   control: ControlWindow,
   service: Service,
   now: () => number = Date.now,
+  appStyle: LyricStyle = {},
 ): Show {
   const world = (): World => ({ displays: displays.list(), operatorId: displays.displayAt(control.getBounds()) })
-  let state = initialState(service, world(), now())
+  let state = initialState(service, world(), now(), appStyle)
   // Where the control window last was on a display it may be on, and that display.
   let lastGood = { bounds: control.getBounds(), displayId: state.world.operatorId }
   const open = new Map<string, { placement: Placement; window: OutputWindow; sent: string }>()
@@ -99,7 +103,7 @@ export function runShow(
       output.window.close()
       open.delete(screenId)
     }
-    const snapshot = snapshotOf(state.service, state.changedAt)
+    const snapshot = snapshotOf(state.service, state.changedAt, state.appStyle, state.video)
     const sent = JSON.stringify(snapshot)
     for (const [screenId, placement] of wanted) {
       const output = open.get(screenId)
@@ -130,6 +134,7 @@ export function runShow(
       return result.ok ? { ok: true } : { ok: false, error: result.error }
     },
     view: () => buildView(state),
+    state: () => state,
     controlMoved() {
       const bounds = control.getBounds()
       const displayId = displays.displayAt(bounds)

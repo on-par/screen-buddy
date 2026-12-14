@@ -1,13 +1,36 @@
 import { useEffect, useRef, useState } from 'react'
 import { keyAction } from '../../shared/keys'
+import type { LinesPerSlide } from '../../shared/lyrics'
+import { resolveStyle } from '../../shared/style'
+import { Build, type Draft } from './Build'
+import { StylePanel } from './StylePanel'
 import type { ControlView } from '../../shared/view'
 import { CueRail } from './CueRail'
 import { MonitorIcon } from './icons'
 import { Layers } from './Layers'
+import { MediaControls } from './MediaControls'
 import { act, DisplayRows, Popover, useShake } from './parts'
+import { warn } from '../../shared/warn'
 import { Canvas } from './Screens'
 
-function Toolbar({ view }: { view: ControlView }) {
+type Tab = 'build' | 'show'
+const LINE_CHOICES: LinesPerSlide[] = [1, 2, 3, 4]
+
+/** The Build view's lines-per-slide control (spec 4.3), in the toolbar. */
+function Lines({ lines, setLines }: { lines: LinesPerSlide; setLines: (n: LinesPerSlide) => void }) {
+  return (
+    <div className="lines" role="group" aria-label="Lines per slide">
+      Lines
+      {LINE_CHOICES.map((n) => (
+        <button key={n} type="button" aria-pressed={n === lines} onClick={() => setLines(n)}>
+          {n}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Toolbar({ view, tab, setTab, lines, setLines, onStyle }: { view: ControlView; tab: Tab; setTab: (tab: Tab) => void; lines: LinesPerSlide; setLines: (n: LinesPerSlide) => void; onStyle: () => void }) {
   const [confirming, setConfirming] = useState(false)
   const noScreens = !view.screens.length
   return (
@@ -17,10 +40,14 @@ function Toolbar({ view }: { view: ControlView }) {
         Screen Buddy
       </div>
       <nav className="tabs" aria-label="Views">
-        <button type="button" className="tab" aria-disabled="true">Build</button>
-        <button type="button" className="tab" aria-current="page">Show</button>
+        <button type="button" className="tab" aria-current={tab === 'build' ? 'page' : undefined} onClick={() => setTab('build')}>Build</button>
+        <button type="button" className="tab" aria-current={tab === 'show' ? 'page' : undefined} onClick={() => setTab('show')}>Show</button>
         <button type="button" className="tab" aria-disabled="true">Screens</button>
       </nav>
+      {tab === 'build' && <Lines lines={lines} setLines={setLines} />}
+      <button type="button" className="btn style-button" title="Lyric style (T)" onClick={onStyle}>
+        Style
+      </button>
       {view.lostChip && (
         <span className="chip-warn" role="status">
           <MonitorIcon size={14} />
@@ -136,10 +163,19 @@ export function App() {
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null)
   const [nextShaking, shakeNext] = useShake()
   const lastNotice = useRef<number | null>(null)
+  const [tab, setTab] = useState<Tab>('show')
+  const [lines, setLines] = useState<LinesPerSlide>(2)
+  const [draft, setDraft] = useState<Draft>({ title: '', lyrics: '' })
+  const [buildMode, setBuildMode] = useState<'new' | 'item'>('new')
+  const [styling, setStyling] = useState(false)
+  const openBuild = (mode: 'new' | 'item') => {
+    setBuildMode(mode)
+    setTab('build')
+  }
 
   useEffect(() => {
     window.buddy.onView(setView)
-    void window.buddy.view().then(setView)
+    window.buddy.view().then(setView, (error: unknown) => warn('view', error))
   }, [])
 
   // A new notice from the show (for example "Lobby is back.") shows as a toast.
@@ -161,7 +197,18 @@ export function App() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!view || event.repeat) return
-      if (event.target instanceof HTMLInputElement) return
+      // Typing never moves a cue (spec 15).
+      const target = event.target
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return
+      // A1 11: T opens or closes the Lyric style panel; Esc closes it before it clears any screen.
+      if ((event.key === 't' || event.key === 'T') && !event.metaKey && !event.altKey && !event.ctrlKey) {
+        setStyling((open) => !open)
+        return
+      }
+      if (event.key === 'Escape' && styling) {
+        setStyling(false)
+        return
+      }
       const action = keyAction(event, view.layers)
       if (!action) return
       event.preventDefault()
@@ -173,16 +220,42 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, shakeNext])
+  }, [view, shakeNext, styling])
 
   if (!view) return null
+  // The song being styled: the selected one, except while a new song is being pasted in Build.
+  const styledItem = tab === 'build' && buildMode === 'new' ? null : view.selectedItemId
   return (
     <>
-      <Toolbar view={view} />
+      <Toolbar view={view} tab={tab} setTab={setTab} lines={lines} setLines={setLines} onStyle={() => setStyling((open) => !open)} />
       {view.banner && <Banner view={view} banner={view.banner} />}
-      <Layers view={view} />
-      <Canvas view={view} nextShaking={nextShaking} />
-      <CueRail view={view} railRef={observeRail} />
+      {tab === 'build' ? (
+        <Build
+          styling={styling}
+          view={view}
+          lines={lines}
+          draft={draft}
+          setDraft={setDraft}
+          mode={buildMode}
+          setMode={setBuildMode}
+          draftSlide={(slideLines) => ({ kind: 'slide', lines: slideLines, opacity: 1, style: resolveStyle(view.serviceStyle ?? undefined, view.appStyle) })}
+        />
+      ) : (
+        <>
+          <Layers view={view} />
+          <MediaControls view={view} />
+          <Canvas view={view} nextShaking={nextShaking} />
+          <CueRail view={view} railRef={observeRail} onPaste={() => openBuild('new')} />
+        </>
+      )}
+      {styling && (
+        <StylePanel
+          view={view}
+          itemId={styledItem}
+          previewLines={view.items.find((i) => i.id === styledItem)?.cues[0]?.lines ?? ['Amazing grace! How sweet the sound', 'That saved a wretch like me!']}
+          onClose={() => setStyling(false)}
+        />
+      )}
       {toast && <Toast key={toast.id} text={toast.text} />}
     </>
   )

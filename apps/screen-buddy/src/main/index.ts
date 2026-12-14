@@ -1,17 +1,29 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { join } from 'node:path'
+import { app, BrowserWindow, ipcMain, type WebContents } from 'electron'
 import type { DisplayProvider } from './displays'
 import { electronDisplays } from './electron-displays'
 import { fileDisplays } from './file-displays'
 import { outputWindows } from './output-window'
 import { runShow } from './outputs'
 import { loadPage, securePreferences } from './pages'
-import { sampleService } from './sample-service'
+import { serviceFile } from './saved'
+import { emptyService } from './songs'
 import { clock, testSeam } from './test-seam'
 import { warn } from '../shared/warn'
+import { mayUse as mediaMayUse, registerMediaScheme, startMedia } from './media/media-main'
+import { pageMayAct } from './media/media-show'
 
 const seam = testSeam(process.env, app.isPackaged)
+registerMediaScheme()
+// The control window: the one page allowed to list this Mac's fonts (Beckett Q-U).
+let controlContents: WebContents | null = null
+/** The one permission rule: local fonts for the control window, media and speaker selection for the audio window (ADR-005). */
+const mayUse = (contents: WebContents | null, permission: string): boolean =>
+  (permission === 'local-fonts' && contents !== null && contents === controlContents) || mediaMayUse(contents, permission)
 
 function start(): void {
+  // A packaged app takes its icon from build/icon.icns; in dev, show the same icon in the Dock.
+  if (!app.isPackaged) app.dock?.setIcon(join(import.meta.dirname, '../../build/icon-1024.png'))
   const displays: DisplayProvider = seam.fakeDisplaysPath ? fileDisplays(seam.fakeDisplaysPath) : electronDisplays
   const outputs = outputWindows(seam.fakeDisplaysPath !== null)
 
@@ -26,9 +38,14 @@ function start(): void {
     backgroundColor: '#0d0e12',
     webPreferences: securePreferences('control'),
   })
+  controlContents = control.webContents
   control.once('ready-to-show', () => control.show())
   // The operator display is the one the control window is on: it opens on the primary display, then follows the window.
-  const show = runShow(displays, outputs, control, sampleService(), clock(seam.nowStart))
+  // The service is saved after every change and comes back at the next start (13.11).
+  const file = serviceFile(join(app.getPath('userData'), 'service.json'))
+  const saved = file.load()
+  const show = runShow(displays, outputs, control, saved?.service ?? emptyService(), clock(seam.nowStart), saved?.appStyle)
+  const offSave = show.onChange(() => file.save(show.state()))
   // On macOS 'moved' fires all through a drag, so wait for the window to settle before judging where it landed.
   let settle: ReturnType<typeof setTimeout> | undefined
   control.on('moved', () => {
@@ -38,7 +55,10 @@ function start(): void {
 
   // The control window's door to the action layer. A later API door calls the same `show.act`.
   ipcMain.handle('show:view', () => show.view())
-  ipcMain.handle('show:act', (_event, action: unknown) => show.act(action))
+  ipcMain.handle('show:act', (_event, action: unknown) =>
+    pageMayAct(action, show.state().service) ? show.act(action) : { ok: false, error: 'Add media with Add media.' },
+  )
+  const stopMedia = startMedia(control, show)
   if (seam.outputHook) {
     Object.assign(globalThis, { screenBuddyE2E: { outputs: () => outputs.reports() } })
   }
@@ -50,12 +70,14 @@ function start(): void {
   control.on('closed', () => {
     clearTimeout(settle)
     unsubscribe()
+    stopMedia()
+    offSave()
     show.stop()
     app.quit()
   })
 }
 
-// The app only shows its own pages: no navigation, new windows or permission grants.
+// The app only shows its own pages: no navigation, no new windows, and no permission grants except those in `mayUse`.
 app.on('web-contents-created', (_event, contents) => {
   contents.on('will-navigate', (event) => {
     event.preventDefault()
@@ -65,10 +87,12 @@ app.on('web-contents-created', (_event, contents) => {
     console.warn('[screen-buddy] window-open blocked code=WINDOW_OPEN_DENIED')
     return { action: 'deny' }
   })
-  contents.session.setPermissionRequestHandler((_contents, permission, callback) => {
-    console.warn(`[screen-buddy] permission ${permission} blocked code=PERMISSION_DENIED`)
-    callback(false)
+  contents.session.setPermissionRequestHandler((requester, permission, callback) => {
+    const granted = mayUse(requester, permission)
+    if (!granted) console.warn(`[screen-buddy] permission ${permission} blocked code=PERMISSION_DENIED`)
+    callback(granted)
   })
+  contents.session.setPermissionCheckHandler((requester, permission) => mayUse(requester, permission))
 })
 
 app

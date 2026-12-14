@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Action, DisplayInfo, Rect, Section, Service, Snapshot } from '../shared/model'
+import { BUILT_IN_STYLE } from '../shared/style'
 import { FakeDisplays } from './fake-displays'
 import { runShow, type OutputWindows, type Placement } from './outputs'
-import { sampleService } from './sample-service'
+import { amazingGraceService } from './amazing-grace.fixture'
 
 const laptop: DisplayInfo = { id: '1', label: 'Built-in Retina Display', bounds: { x: 0, y: 0, width: 1512, height: 982 } }
 const projector: DisplayInfo = { id: '2', label: 'Projector', bounds: { x: 1512, y: 0, width: 1920, height: 1080 } }
@@ -38,9 +39,13 @@ function recorder(): OutputWindows & { opened: Output[] } {
 const over = (d: DisplayInfo): Rect => ({ x: d.bounds.x + 36, y: d.bounds.y + 41, width: 1440, height: 900 })
 
 const showing = (output: Output | undefined): string[] =>
-  (output?.shown.at(-1)?.layers ?? []).map((l) => (l.kind === 'slide' ? l.lines.join(' / ') : `${l.kind}:${l.media.id}`))
+  (output?.shown.at(-1)?.layers ?? []).map((l) => {
+    if (l.kind === 'slide') return l.lines.join(' / ')
+    if (l.kind === 'media') return `media:${l.media.name}`
+    return `background:${l.media.type === 'color' ? l.media.value : l.media.ref.type === 'builtin' ? l.media.ref.id : l.media.ref.name}`
+  })
 
-function setUp(displays = new FakeDisplays([laptop, projector, tv]), service: Service = sampleService()) {
+function setUp(displays = new FakeDisplays([laptop, projector, tv]), service: Service = amazingGraceService()) {
   const windows = recorder()
   let time = 1_000
   // The control window opens on the laptop. `place` is the OS moving it; `drag` is the operator moving it.
@@ -151,7 +156,7 @@ const song = (id: string, sections: Section[], arrangement = sections.map((s) =>
   themeId: 'deep',
 })
 const multi = (): Service => ({
-  ...sampleService(),
+  ...amazingGraceService(),
   items: [
     song('first', [section('a', 'a1', 'a2'), section('b', 'b1')], ['a', 'b', 'a']),
     song('empty', []),
@@ -364,8 +369,8 @@ describe('cues', () => {
     ])
     expect(cues[1]?.lines).toEqual(VERSE_1B)
     expect(cues[1]?.thumb.layers).toEqual([
-      { kind: 'background', media: { type: 'builtin', id: 'aurora' }, opacity: 1 },
-      { kind: 'slide', lines: VERSE_1B, opacity: 1 },
+      { kind: 'background', media: { type: 'media', ref: { type: 'builtin', id: 'aurora' } }, dim: 0, opacity: 1 },
+      { kind: 'slide', lines: VERSE_1B, opacity: 1, style: BUILT_IN_STYLE },
     ])
   })
 })
@@ -413,26 +418,23 @@ describe('cues across items (31)', () => {
   })
 
   it('skips an arrangement entry whose section no longer exists', () => {
-    const service = { ...sampleService(), items: [song('gap', [section('a', 'a1')], ['missing', 'a'])] }
+    const service = { ...amazingGraceService(), items: [song('gap', [section('a', 'a1')], ['missing', 'a'])] }
     const { show } = setUp(undefined, service)
 
     expect(show.view().items[0]?.cues.map((c) => `${c.number} ${c.section}`)).toEqual(['01 a'])
   })
 
-  it('an item without a background keeps the current one, and its cue thumbs use it', () => {
+  it("a song with no background of its own and no service default plays the theme's Aurora (A2 §3)", () => {
     const { ok, show } = setUp(undefined, multi())
-    ok({ type: 'go_to_cue', itemId: 'first', cueIndex: 0 })
-
     expect(show.view().layers.find((l) => l.kind === 'background')?.empty).toBe(true)
-    expect(show.view().items[0]?.cues[0]?.thumb.layers.map((l) => l.kind)).toEqual(['slide'])
 
-    ok({ type: 'go_to_cue', itemId: 'last', cueIndex: 0 }, { type: 'go_to_cue', itemId: 'first', cueIndex: 1 })
-    expect(show.view().layers.find((l) => l.kind === 'background')?.empty).toBe(false)
+    ok({ type: 'go_to_cue', itemId: 'first', cueIndex: 0 })
+    expect(show.view().layers.find((l) => l.kind === 'background')).toMatchObject({ empty: false, name: 'Aurora' })
     expect(show.view().items[0]?.cues[0]?.thumb.layers.map((l) => l.kind)).toEqual(['background', 'slide'])
   })
 
   it('an empty service has no cues and Next has nowhere to go', () => {
-    const { act, show } = setUp(undefined, { ...sampleService(), items: [] })
+    const { act, show } = setUp(undefined, { ...amazingGraceService(), items: [] })
 
     expect(show.view().items).toEqual([])
     expect(show.view().next).toBeNull()

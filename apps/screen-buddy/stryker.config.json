@@ -1,10 +1,9 @@
 {
   "$schema": "../../node_modules/@stryker-mutator/core/schema/stryker-schema.json",
   "testRunner": "vitest",
-  "checkers": [
-    "typescript"
+  "ignorePatterns": [
+    "dist"
   ],
-  "tsconfigFile": "tsconfig.node.json",
   "mutate": [
     "src/main/cues.ts",
     "src/main/show.ts",
@@ -14,7 +13,20 @@
     "src/main/test-seam.ts",
     "src/main/file-displays.ts",
     "src/shared/keys.ts",
-    "src/shared/text-fit.ts"
+    "src/shared/text-fit.ts",
+    "src/main/songs.ts",
+    "src/main/styling.ts",
+    "src/main/saved.ts",
+    "src/shared/lyrics.ts",
+    "src/shared/style.ts",
+    "src/main/media/media-show.ts",
+    "src/main/media/media-view.ts",
+    "src/main/media/media-scheme.ts",
+    "src/main/media/media-import.ts",
+    "src/main/media/audio-output.ts",
+    "src/shared/media.ts",
+    "src/shared/playback.ts",
+    "src/shared/audio.ts"
   ],
   "reporters": [
     "clear-text",
