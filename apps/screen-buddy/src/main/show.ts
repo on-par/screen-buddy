@@ -1,5 +1,5 @@
 import type { Action, DisplayInfo, Item, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
-import { findCue, stepCue, type Cue } from './cues'
+import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { insertAfter, songFromLyrics, withSlideLines } from './songs'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
@@ -133,6 +133,10 @@ const setCleared = (state: ShowState, kinds: LayerKind[], cleared: boolean, now:
   changedAt: now,
 })
 
+/** Clearing the Slide layer stops a playing video where it is; restoring brings it back paused (A3 §5.9). */
+const pauseOnClear = (state: ShowState, slideCleared: boolean, now: number): Applied =>
+  slideCleared && state.video?.playing ? applyMedia(state, { type: 'pause_video' }, now) : { ok: true, state }
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const isText = (value: unknown): value is string => typeof value === 'string'
 const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText)
@@ -221,9 +225,9 @@ export function apply(state: ShowState, input: unknown, now: number): Applied {
     }
     case 'clear_layer':
     case 'restore_layer':
-      return { ok: true, state: setCleared(state, [action.layer], action.type === 'clear_layer', now) }
+      return pauseOnClear(setCleared(state, [action.layer], action.type === 'clear_layer', now), action.type === 'clear_layer' && action.layer === 'slide', now)
     case 'clear_all':
-      return { ok: true, state: setCleared(state, ['background', 'slide', 'lowerThird', 'overlay'], true, now) }
+      return pauseOnClear(setCleared(state, ['background', 'slide', 'lowerThird', 'overlay'], true, now), true, now)
     case 'add_song_from_lyrics':
       return addSong(state, action)
     case 'update_slide':
@@ -259,6 +263,19 @@ function addSong(state: ShowState, action: Extract<Action, { type: 'add_song_fro
   return { ok: true, state: { ...state, service: { ...state.service, items }, selectedItemId: id, nextItem: state.nextItem + 1 } }
 }
 
+/**
+ * Spec 8.5: a new arrangement changes play order only. The live slide stays live, at its place in the new order
+ * nearest to where it was (a repeated section appears more than once); if its section is gone, nothing is live.
+ */
+function liveAfterReorder(live: Service['live'], before: Item, after: Item): Service['live'] {
+  if (live.itemId !== before.id || live.cueIndex === null) return live
+  const { cueIndex } = live
+  const slideId = cuesOf(before)[cueIndex]?.slide.id
+  const places = cuesOf(after).flatMap((c) => (c.slide.id === slideId ? [c.cueIndex] : []))
+  const nearest = places.toSorted((a, b) => Math.abs(a - cueIndex) - Math.abs(b - cueIndex))[0]
+  return nearest === undefined ? { itemId: null, cueIndex: null } : { itemId: before.id, cueIndex: nearest }
+}
+
 type ItemEdit = Extract<Action, { type: 'update_slide' | 'set_arrangement' | 'delete_item' }>
 
 /** Edits of one item. A changed slide that is live reaches the screens at once. */
@@ -274,14 +291,16 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
   switch (action.type) {
     case 'update_slide': {
       if (item.kind !== 'song') return fail('Only songs have lyrics to edit.')
-      const next = withSlideLines(item, action.slideId, action.lines)
+      const lines = action.lines.map((l) => l.trim()).filter(Boolean)
+      if (!lines.length) return fail('A slide needs at least one line.')
+      const next = withSlideLines(item, action.slideId, lines)
       return next ? { ok: true, state: withItem(next) } : fail('No such slide.')
     }
     case 'set_arrangement': {
       if (item.kind !== 'song') return fail('Only songs have lyrics to edit.')
       if (!action.sectionIds.every((id) => item.sections.some((s) => s.id === id))) return fail('No such section.')
-      const live = state.service.live.itemId === item.id ? { itemId: null, cueIndex: null } : state.service.live
-      return { ok: true, state: withItem({ ...item, arrangement: action.sectionIds }, live) }
+      const next = { ...item, arrangement: action.sectionIds }
+      return { ok: true, state: withItem(next, liveAfterReorder(state.service.live, item, next)) }
     }
     default: {
       // delete_item

@@ -141,10 +141,20 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
     probeId += 1
     const id = probeId
     probing.add(path)
+    let timer: ReturnType<typeof setTimeout> | undefined
     return new Promise<ProbeResult>((resolve) => {
       waiting.set(id, resolve)
+      // The audio window gives up after 10 s; if it never answers (not loaded, crashed), refuse the file.
+      timer = setTimeout(() => {
+        console.warn(`[screen-buddy] probe ${id} failed code=NO_ANSWER`)
+        resolve({ ok: false, code: 'NO_ANSWER' })
+      }, 15_000)
       audioWindow.webContents.send('audio:probe', { id, url: mediaUrl(path), kind: fileRef(path).kind })
-    }).finally(() => probing.delete(path))
+    }).finally(() => {
+      clearTimeout(timer)
+      waiting.delete(id)
+      probing.delete(path)
+    })
   }
 
   const pick = async (filters: Electron.FileFilter[]): Promise<string | null> => {

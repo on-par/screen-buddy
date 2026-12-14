@@ -13,11 +13,14 @@ sound.muted = true
 let plan: AudioPlan = { cue: null, sinkId: null, muted: true }
 let sink: string | null = null
 let lost = false
+/** The device last asked for: asked once per plan or device change, so a failure warns once, not every tick. */
+let asked: string | null = null
 
 function follow(): void {
   const { cue } = plan
-  if (plan.sinkId && (plan.sinkId !== sink || lost)) {
+  if (plan.sinkId && (plan.sinkId !== sink || lost) && plan.sinkId !== asked) {
     const wanted = plan.sinkId
+    asked = wanted
     sound.setSinkId(wanted).then(
       () => {
         sink = wanted
@@ -50,6 +53,7 @@ function follow(): void {
 
 window.audio.onPlan((next) => {
   plan = next
+  asked = null
   follow()
 })
 // A hidden window gets no animation frames, so it keeps time with a short interval.
@@ -58,6 +62,7 @@ setInterval(follow, 50)
 async function reportDevices(): Promise<void> {
   try {
     const devices = outputDevices(await navigator.mediaDevices.enumerateDevices())
+    asked = null
     // The device we play to is gone: go silent at once, before main answers (Q-Y 3).
     if (sink && !devices.some((d) => d.deviceId === sink)) {
       lost = true

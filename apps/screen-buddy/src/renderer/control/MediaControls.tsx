@@ -66,7 +66,10 @@ function Transport({ video, audio }: { video: VideoView; audio: AudioView | null
         <span className={`tag ${tag.toLowerCase()}`}>{tag}</span>
       </div>
       <div className="transport-time">
-        <span className="remaining" aria-label="Time remaining">-{clockText(video.duration - position)}</span>
+        <span className="remaining" aria-label="Time remaining">
+          {position < video.duration ? '\u2212' : ''}
+          {clockText(video.duration - position)}
+        </span>
         <span className="mute mono">
           {clockText(position)} of {clockText(video.duration)}
         </span>

@@ -192,12 +192,13 @@ export function mediaPool(): MediaPool {
           wanted.cues.add(url)
           const cue = cueOf(url)
           const restarted = JSON.stringify(cue.clock) !== JSON.stringify(layer.clock ?? null)
-          if (restarted && layer.clock?.playing && cue.failed) {
-            // Try again: a new clock for a failed video loads it afresh.
+          const retry = restarted && layer.clock?.playing === true && cue.failed
+          if (retry) {
+            // Try again: a new clock for a failed video loads it afresh, with a fresh load wait.
             cue.failed = false
             cue.element.load()
           }
-          if (cue.takenAt === null || (restarted && cue.failed)) cue.takenAt = now
+          if (cue.takenAt === null || retry) cue.takenAt = now
           cue.clock = layer.clock ?? null
           sync(cue, now)
         }

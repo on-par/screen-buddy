@@ -85,8 +85,9 @@ describe('the background for all songs (A2)', () => {
     ok({ type: 'go_to_cue', itemId: 'hymn', cueIndex: 0 })
     expect(drawn(last())[0]).toBe('background:{"type":"color","value":"#0b0c10"}:0')
     expect(show.view().layers.find((l) => l.kind === 'background')).toMatchObject({ name: 'Plain color', detail: 'Default · #0b0c10' })
+    // With no default, the live song falls back to its theme's Aurora (A2 §3).
     ok({ type: 'set_default_background', spec: null })
-    expect(drawn(last())).toEqual(['hymn one'])
+    expect(drawn(last())).toEqual(['background:{"type":"media","ref":{"type":"builtin","id":"aurora"}}:0', 'hymn one'])
   })
 
   it('refuses a malformed background', () => {
@@ -182,6 +183,38 @@ describe('image and video cues (A3)', () => {
     expect(show.view().video?.clock).toEqual({ playing: false, position: 20 })
     ok({ type: 'play_video' })
     expect(show.view().video?.clock).toEqual({ playing: true, startAt: now() + 150 })
+  })
+
+  it('play after the end, without a pause, replays from 0:00 (A3 §5.2)', () => {
+    const { ok, add, show, tick, now } = setUp()
+    add(CLIP, 20)
+    ok({ type: 'go_to_cue', itemId: 'media-3', cueIndex: 0 })
+    tick(25_000)
+    ok({ type: 'play_video' })
+    expect(show.view().video?.clock).toEqual({ playing: true, startAt: now() + 150 })
+  })
+
+  it('restart goes to 0:00 and keeps a paused video paused (A3 §5.4)', () => {
+    const { ok, add, show, tick } = setUp()
+    add(CLIP, 20)
+    ok({ type: 'go_to_cue', itemId: 'media-3', cueIndex: 0 })
+    tick(5150)
+    ok({ type: 'pause_video' }, { type: 'restart_video' })
+    expect(show.view().video?.clock).toEqual({ playing: false, position: 0 })
+  })
+
+  it('clearing the Slide layer stops the video where it is; restoring brings it back paused (A3 §5.9)', () => {
+    const { ok, add, show, tick } = setUp()
+    add(CLIP, 60)
+    ok({ type: 'go_to_cue', itemId: 'media-3', cueIndex: 0 })
+    tick(10_150)
+    ok({ type: 'clear_layer', layer: 'slide' })
+    expect(show.view().video?.clock).toEqual({ playing: false, position: 10 })
+    tick(30_000)
+    ok({ type: 'restore_layer', layer: 'slide' })
+    expect(show.view().video?.clock).toEqual({ playing: false, position: 10 })
+    ok({ type: 'clear_all' })
+    expect(show.view().video?.clock).toEqual({ playing: false, position: 10 })
   })
 
   it('a paused video seeks before its start to 0', () => {

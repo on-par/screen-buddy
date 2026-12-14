@@ -424,15 +424,12 @@ describe('cues across items (31)', () => {
     expect(show.view().items[0]?.cues.map((c) => `${c.number} ${c.section}`)).toEqual(['01 a'])
   })
 
-  it('an item without a background keeps the current one, and its cue thumbs use it', () => {
+  it("a song with no background of its own and no service default plays the theme's Aurora (A2 §3)", () => {
     const { ok, show } = setUp(undefined, multi())
-    ok({ type: 'go_to_cue', itemId: 'first', cueIndex: 0 })
-
     expect(show.view().layers.find((l) => l.kind === 'background')?.empty).toBe(true)
-    expect(show.view().items[0]?.cues[0]?.thumb.layers.map((l) => l.kind)).toEqual(['slide'])
 
-    ok({ type: 'go_to_cue', itemId: 'last', cueIndex: 0 }, { type: 'go_to_cue', itemId: 'first', cueIndex: 1 })
-    expect(show.view().layers.find((l) => l.kind === 'background')?.empty).toBe(false)
+    ok({ type: 'go_to_cue', itemId: 'first', cueIndex: 0 })
+    expect(show.view().layers.find((l) => l.kind === 'background')).toMatchObject({ empty: false, name: 'Aurora' })
     expect(show.view().items[0]?.cues[0]?.thumb.layers.map((l) => l.kind)).toEqual(['background', 'slide'])
   })
 

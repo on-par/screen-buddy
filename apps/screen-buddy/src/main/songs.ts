@@ -20,8 +20,8 @@ export function emptyService(): Service {
 
 /**
  * A song item from pasted lyrics (spec 8), or the reason there is none. A blank title becomes the first lyric line.
- * Section ids are `{id}-s{n}`, slide ids `{section id}-{n}`. Until default backgrounds land (A2), a song carries
- * the built-in Aurora.
+ * Section ids are `{id}-s{n}`, slide ids `{section id}-{n}`. A pasted song has no background of its own: it plays
+ * the service default, else its theme's Aurora (A2 §3).
  */
 export function songFromLyrics(id: string, title: string, lyrics: string, linesPerSlide: LinesPerSlide): SongItem | string {
   const split = splitLyrics(lyrics, linesPerSlide)
@@ -42,7 +42,6 @@ export function songFromLyrics(id: string, title: string, lyrics: string, linesP
     sections,
     arrangement: split.arrangement.flatMap((index) => sections[index]?.id ?? []),
     themeId: 'deep',
-    background: { type: 'builtin', id: 'aurora' },
   }
 }
 

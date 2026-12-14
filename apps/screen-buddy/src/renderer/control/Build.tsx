@@ -23,8 +23,7 @@ function SectionCluster({ cluster, color, itemId }: { cluster: Cluster; color: s
   const [text, setText] = useState('')
   const save = (slideId: string) => {
     setEditing(null)
-    const lines = text.split('\n').map((l) => l.trim()).filter(Boolean)
-    if (itemId && lines.length) void act({ type: 'update_slide', itemId, slideId, lines })
+    if (itemId) void act({ type: 'update_slide', itemId, slideId, lines: text.split('\n') })
   }
   return (
     <section className="cluster" aria-label={`${cluster.name} section`}>

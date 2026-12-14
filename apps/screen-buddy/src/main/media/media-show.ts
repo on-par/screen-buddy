@@ -37,14 +37,17 @@ export function mediaLayer(item: Item | undefined, slideId: string, opacity: num
   return slide ? { kind: 'media', media: slide.content.media, opacity } : null
 }
 
+/** The theme background (A2 §3, step 3): the built-in Aurora. */
+export const THEME_BACKGROUND: BackgroundSpec = { media: { type: 'media', ref: { type: 'builtin', id: 'aurora' } }, dim: 0 }
+
 /**
- * The background a cue of `item` brings (A2 §3): a song's own, else the service default.
+ * The background a cue of `item` brings (A2 §3): a song's own, else the service default, else the theme's Aurora.
  * Media items bring none (S-3), so the current background keeps playing.
  */
 export function backgroundFor(service: Service, item: Item | undefined): BackgroundSpec | undefined {
   if (item?.kind !== 'song') return undefined
   if (item.background) return { media: { type: 'media', ref: item.background }, dim: 0 }
-  return service.defaultBackground
+  return service.defaultBackground ?? THEME_BACKGROUND
 }
 
 /** The video clock for a cue that just went live: a video starts from 0 a little ahead (G11); anything else has none. */
@@ -83,7 +86,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const isText = (value: unknown): value is string => typeof value === 'string'
 const isUnit = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1
 
-const isFile = (value: unknown): value is FileRef =>
+export const isFile = (value: unknown): value is FileRef =>
   isRecord(value) &&
   value['type'] === 'file' &&
   isText(value['path']) &&
@@ -91,7 +94,7 @@ const isFile = (value: unknown): value is FileRef =>
   (value['kind'] === 'image' || value['kind'] === 'video') &&
   isText(value['name'])
 
-function isSpec(value: unknown): value is BackgroundSpec {
+export function isSpec(value: unknown): value is BackgroundSpec {
   if (!isRecord(value) || !isRecord(value['media'])) return false
   const media = value['media']
   const dim = value['dim']
@@ -140,13 +143,16 @@ function transport(video: VideoPlayback, action: MediaAction, now: number): Vide
     case 'pause_video':
       return { ...base, playing: false, position }
     case 'play_video':
-      return video.playing ? video : playFrom(position >= video.duration ? 0 : position)
+      // After the end, Play replays from 0:00 (A3 §5.2).
+      if (position >= video.duration) return playFrom(0)
+      return video.playing ? video : playFrom(position)
     case 'seek_video': {
       const seconds = Math.min(Math.max(action.seconds, 0), video.duration)
       return video.playing ? playFrom(seconds) : { ...base, playing: false, position: seconds }
     }
     default:
-      return playFrom(0)
+      // Restart: 0:00, keeping play or pause (A3 §5.4).
+      return video.playing ? playFrom(0) : { ...base, playing: false, position: 0 }
   }
 }
 
@@ -175,7 +181,7 @@ export function applyMedia(state: ShowState, action: MediaAction, now: number): 
       const live = service.items.find((i) => i.id === service.live.itemId)
       const follows = !live || (live.kind === 'song' && !live.background)
       const layers = follows
-        ? next.layers.map((l) => (l.kind === 'background' ? { ...l, content: action.spec } : l))
+        ? next.layers.map((l) => (l.kind === 'background' ? { ...l, content: action.spec ?? (live ? THEME_BACKGROUND : null) } : l))
         : next.layers
       return { ok: true, state: { ...state, service: { ...next, layers }, changedAt: now } }
     }

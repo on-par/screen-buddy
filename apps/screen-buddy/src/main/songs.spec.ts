@@ -167,6 +167,17 @@ describe('editing a song', () => {
     expect(show.act({ type: 'update_slide', itemId: 'nope', slideId: 'x', lines: ['x'] })).toEqual({ ok: false, error: 'No such item.' })
   })
 
+  it('an edited slide drops blank lines and edge spaces; an all-blank edit is refused', () => {
+    const { show, ok } = setUp()
+    ok(paste('Verse 1\na\nb'))
+    const slideId = String(show.view().items[0]?.sections[0]?.slides[0]?.id)
+
+    ok({ type: 'update_slide', itemId: 'song-1', slideId, lines: ['  one ', '', '   ', 'two'] })
+    expect(show.view().items[0]?.cues[0]?.lines).toEqual(['one', 'two'])
+    expect(show.act({ type: 'update_slide', itemId: 'song-1', slideId, lines: ['', '  '] })).toEqual({ ok: false, error: 'A slide needs at least one line.' })
+    expect(show.view().items[0]?.cues[0]?.lines).toEqual(['one', 'two'])
+  })
+
   it('the arrangement strip sets play order with repeats; unknown sections are refused (spec 8.5)', () => {
     const { show, ok } = setUp()
     ok(paste('Verse 1\na\n\nChorus\nc\n\nVerse 2\ne'))
@@ -201,16 +212,30 @@ describe('editing a song', () => {
     expect(show.view().selectedItemId).toBe('song-2')
   })
 
-  it('changing the live song\'s arrangement keeps the screen and starts Next from the top', () => {
+  it("changing the live song's arrangement changes play order only: the live slide stays live in its new place (8.5)", () => {
     const { show, ok, onScreen } = setUp()
-    ok(paste('Verse 1\na\n\nVerse 2\nb'), addScreen, { type: 'go_to_cue', itemId: 'song-1', cueIndex: 1 }, { type: 'go_live' })
-    const ids = show.view().items[0]?.sections.map((s) => s.id) ?? []
+    ok(paste('Verse 1\na\n\nChorus\nc\n\nVerse 2\nb'), addScreen, { type: 'go_to_cue', itemId: 'song-1', cueIndex: 2 }, { type: 'go_live' })
+    const [v1, chorus, v2] = (show.view().items[0]?.sections.map((s) => s.id) ?? []).map(String)
 
-    ok({ type: 'set_arrangement', itemId: 'song-1', sectionIds: [String(ids[1]), String(ids[0])] })
+    // Live on Verse 2; it moves to the front, so Next is Verse 1.
+    ok({ type: 'set_arrangement', itemId: 'song-1', sectionIds: [String(v2), String(v1), String(chorus)] })
     expect(onScreen()?.lines).toEqual(['b'])
+    expect(show.view().live).toEqual({ itemId: 'song-1', cueIndex: 0 })
+    ok({ type: 'next' })
+    expect(onScreen()?.lines).toEqual(['a'])
+
+    // Live on Verse 1; a repeated chorus is added around it: it stays on its own place.
+    ok({ type: 'set_arrangement', itemId: 'song-1', sectionIds: [String(chorus), String(v2), String(v1), String(chorus)] })
+    expect(show.view().live).toEqual({ itemId: 'song-1', cueIndex: 2 })
+    ok({ type: 'next' })
+    expect(onScreen()?.lines).toEqual(['c'])
+
+    // The live section is removed: the screen keeps it, and Next starts the song from the top.
+    ok({ type: 'set_arrangement', itemId: 'song-1', sectionIds: [String(v1), String(v2)] })
+    expect(onScreen()?.lines).toEqual(['c'])
     expect(show.view().live).toBeNull()
     ok({ type: 'next' })
-    expect(onScreen()?.lines).toEqual(['b'])
+    expect(onScreen()?.lines).toEqual(['a'])
   })
 
   it('deleting an item selects its neighbour; the item on screen cannot be deleted while live', () => {
