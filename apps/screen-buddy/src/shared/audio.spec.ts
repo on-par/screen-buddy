@@ -64,3 +64,12 @@ describe('parseChoice', () => {
     }
   })
 })
+
+it('A4 never treats an unnamed device or a system alias as the lost sound output', () => {
+  const device = { kind: 'audiooutput', deviceId: 'speaker', label: '' }
+  expect(outputDevices([{ ...device, deviceId: '' }, device])).toEqual([{ deviceId: 'speaker', label: '' }])
+  expect(audioRoute({ deviceId: 'unplugged', label: '' }, [device])).toMatchObject({ muted: true })
+  expect(parseChoice({ audio: { deviceId: 'default', label: 'Default' } })).toBeNull()
+  expect(parseChoice({ audio: { ...desk, masterVolume: 0 } })).toEqual({ ...desk, masterVolume: 0 })
+  expect(parseChoice({ audio: { ...desk, masterVolume: 1.01 } })).toEqual(desk)
+})

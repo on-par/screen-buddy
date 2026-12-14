@@ -19,12 +19,14 @@ contextBridge.exposeInMainWorld('media', {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   add: (): Promise<ActionResult> => ipcRenderer.invoke('media:add') as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
-  background: (): Promise<ActionResult> => ipcRenderer.invoke('media:background') as Promise<ActionResult>,
+  background: (itemId: string | undefined, confirmed: boolean): Promise<ActionResult> => ipcRenderer.invoke('media:background', itemId, confirmed) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   audioView: (): Promise<AudioView> => ipcRenderer.invoke('audio:view') as Promise<AudioView>,
   onAudioView(listener: (view: AudioView) => void): void {
     ipcRenderer.on('audio:view', (_event, view: AudioView) => listener(view))
   },
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  masterVolume: (level: number): Promise<ActionResult> => ipcRenderer.invoke('audio:volume', level) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   chooseAudio: (deviceId: string): Promise<ActionResult> => ipcRenderer.invoke('audio:choose', deviceId) as Promise<ActionResult>,
 })

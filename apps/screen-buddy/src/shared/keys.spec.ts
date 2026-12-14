@@ -52,3 +52,14 @@ describe('Show shortcuts', () => {
     expect(keyAction(press('F2', { altKey: true }), showing)).toBeNull()
   })
 })
+
+it('A3 transport keys operate on the current video without advancing the service', () => {
+  const video = { itemId: 'v', slideId: 's', title: 'Video', url: '', clock: { playing: true as const, startAt: 1000 }, duration: 20, sound: true, volume: 1 }
+  const action = (key: string) => keyAction(press(key, { shiftKey: true }), showing, video, 9000)
+  expect(action('K')).toEqual({ type: 'pause_video' })
+  expect(action('R')).toEqual({ type: 'restart_video' })
+  expect(action('M')).toEqual({ type: 'set_cue_video', itemId: 'v', slideId: 's', sound: false })
+  expect(action('ArrowLeft')).toEqual({ type: 'seek_video', seconds: 3 })
+  expect(action('ArrowRight')).toEqual({ type: 'seek_video', seconds: 13 })
+  expect(keyAction(press('k'), showing, video, 22000)).toEqual({ type: 'play_video' })
+})

@@ -2,7 +2,8 @@
 // It is written after every change and read at start. Nothing in it is trusted: a file that does not check out is
 // set aside as `<file>.bad` and the app starts empty.
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import type { Item, MediaRef, Service } from '../shared/model'
+import { dirname, join } from 'node:path'
+import type { Item, MediaRef, Screen, Service } from '../shared/model'
 import type { MediaItem } from '../shared/media'
 import { parseStyle, type LyricStyle } from '../shared/style'
 import { isFile, isSpec } from './media/media-show'
@@ -48,12 +49,13 @@ function isSong(value: Record<string, unknown>): boolean {
   if (!isText(title) || !isText(themeId) || !LINES.includes(linesPerSlide)) return false
   if (!listOf(sections, isSection) || !isTextList(arrangement)) return false
   const ids = new Set(sections.map((s) => s.id))
-  return arrangement.every((id) => ids.has(id)) && (background === undefined || isMediaRef(background)) && isStyle(style)
+  return arrangement.every((id) => ids.has(id)) && (background === undefined || isMediaRef(background) || isSpec(background)) && isStyle(style)
 }
 
 const isMediaSlide = (value: unknown): boolean => {
   if (!isRecord(value) || !isText(value['id']) || typeof value['edited'] !== 'boolean') return false
-  const { content, video, duration } = value
+  const { content, video, duration, fit } = value
+  if (fit !== undefined && fit !== 'fit' && fit !== 'fill') return false
   if (!isRecord(content) || content['type'] !== 'media' || !isFile(content['media'])) return false
   const videoOk =
     video === undefined ||
@@ -87,16 +89,60 @@ export function parseSaved(text: string): Saved | string {
   }
 }
 
+function isScreen(value: unknown): value is Screen {
+  if (!isRecord(value)) return false
+  const { id, name, layout, target } = value
+  if (!isText(id) || !isText(name) || !name.trim() || layout !== 'full' || !isRecord(target)) return false
+  if (target['type'] === 'window') return true
+  const key = target['displayKey']
+  return target['type'] === 'display' && isRecord(key) && isText(key['id']) && isText(key['label']) &&
+    typeof key['width'] === 'number' && typeof key['height'] === 'number'
+}
+
+function readScreens(path: string): Screen[] {
+  if (!existsSync(path)) return []
+  try {
+    const data: unknown = JSON.parse(readFileSync(path, 'utf8'))
+    const screens = isRecord(data) && data['screens']
+    const names = new Set<string>()
+    const displays = new Set<string>()
+    if (listOf(screens, isScreen) && screens.every((screen, i) => {
+      const name = screen.name.toLowerCase()
+      if (screen.id !== `screen-${i + 1}` || names.has(name)) return false
+      names.add(name)
+      if (screen.target.type === 'window') return true
+      const { id } = screen.target.displayKey
+      if (displays.has(id)) return false
+      displays.add(id)
+      return true
+    })) return screens
+    console.warn('[screen-buddy] workspace-read failed code=BAD_SCREENS')
+  } catch (error) {
+    warn('workspace-read', error)
+  }
+  return []
+}
+
+export function writeAtomic(path: string, text: string): void {
+  writeFileSync(`${path}.tmp`, text)
+  renameSync(`${path}.tmp`, path)
+}
+
 export interface ServiceFile {
+  screens: Screen[]
   /** The saved service, or null for none (first start) or one that could not be used. */
   load(): Saved | null
   /** Writes the service if it changed since the last write. */
-  save(state: Pick<ShowState, 'service' | 'appStyle'>): void
+  save(state: ShowState): void
 }
 
 export function serviceFile(path: string): ServiceFile {
+  const workspace = join(dirname(path), 'workspace.json')
+  const screens = readScreens(workspace)
+  let previous = screens
   let written: string | null = null
   return {
+    screens,
     load() {
       if (!existsSync(path)) return null
       let saved: Saved | string
@@ -119,12 +165,19 @@ export function serviceFile(path: string): ServiceFile {
       return null
     },
     save(state) {
+      if (state.screens !== previous) {
+        try {
+          writeAtomic(workspace, JSON.stringify({ screens: state.screens }, null, 2))
+          previous = state.screens
+        } catch (error) {
+          warn('workspace-write', error)
+        }
+      }
       const text = savedText(state)
       if (text === written) return
       try {
         // Write next to it, then swap, so a crash mid-write never leaves half a file.
-        writeFileSync(`${path}.tmp`, text)
-        renameSync(`${path}.tmp`, path)
+        writeAtomic(path, text)
         written = text
       } catch (error) {
         warn('service-write', error)

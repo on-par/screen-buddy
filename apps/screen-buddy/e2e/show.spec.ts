@@ -58,6 +58,7 @@ test('screens, cues, Go Live, keys, clear and End show (24-28, 30-34)', async ()
   await expect(cue(control, '02')).toContainText('LIVE')
   await expect.poll(() => slides(launched)).toEqual({ '2': VERSE_1B, '3': VERSE_1B, window: VERSE_1B })
   await expect.poll(() => outputWindows(launched).length).toBe(3)
+  for (const output of outputWindows(launched)) expect(await output.evaluate<number>('innerWidth / innerHeight')).toBeCloseTo(16 / 9)
   for (const output of outputWindows(launched)) await expect(output.locator('body')).toHaveAttribute('data-renderer', 'webgl2')
   expect((await launched.outputs()).map((o) => o.frame?.layers.find((l) => l.kind === 'background')?.media)).toEqual([
     'aurora',

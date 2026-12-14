@@ -113,6 +113,8 @@ export function buildView(state: ShowState): ControlView {
   const screens = state.screens.map((s) => screenView(state, snapshot, s))
   const lostCount = screens.filter((s) => s.status === 'lost').length
   const { itemId, cueIndex } = service.live
+  const liveItem = service.items.find(i => i.id === itemId)
+  const media = liveItem?.kind === 'media' && cueIndex !== null ? liveItem.slides[cueIndex] : null
   const next = stepCue(service, state.selectedItemId, 1)
   const nextItem = service.items.find((i) => i.id === next?.itemId)
   return {
@@ -159,6 +161,7 @@ export function buildView(state: ShowState): ControlView {
     notice: state.notice,
     serviceStyle: service.style ?? null,
     appStyle: state.appStyle,
+    mediaCue: media && itemId ? { itemId, slideId: media.id, fit: media.fit ?? 'fit' } : null,
     video: videoView(state),
   }
 }

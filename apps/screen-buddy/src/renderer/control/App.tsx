@@ -8,7 +8,7 @@ import type { ControlView } from '../../shared/view'
 import { CueRail } from './CueRail'
 import { MonitorIcon } from './icons'
 import { Layers } from './Layers'
-import { MediaControls } from './MediaControls'
+import { MediaControls, useAudioView } from './MediaControls'
 import { act, DisplayRows, Popover, useShake } from './parts'
 import { warn } from '../../shared/warn'
 import { Canvas } from './Screens'
@@ -30,7 +30,7 @@ function Lines({ lines, setLines }: { lines: LinesPerSlide; setLines: (n: LinesP
   )
 }
 
-function Toolbar({ view, tab, setTab, lines, setLines, onStyle }: { view: ControlView; tab: Tab; setTab: (tab: Tab) => void; lines: LinesPerSlide; setLines: (n: LinesPerSlide) => void; onStyle: () => void }) {
+function Toolbar({ view, soundMissing, tab, setTab, lines, setLines, onStyle }: { soundMissing: boolean; view: ControlView; tab: Tab; setTab: (tab: Tab) => void; lines: LinesPerSlide; setLines: (n: LinesPerSlide) => void; onStyle: () => void }) {
   const [confirming, setConfirming] = useState(false)
   const noScreens = !view.screens.length
   return (
@@ -48,6 +48,7 @@ function Toolbar({ view, tab, setTab, lines, setLines, onStyle }: { view: Contro
       <button type="button" className="btn style-button" title="Lyric style (T)" onClick={onStyle}>
         Style
       </button>
+      {soundMissing && <span className="chip-warn">Sound output not found</span>}
       {view.lostChip && (
         <span className="chip-warn" role="status">
           <MonitorIcon size={14} />
@@ -159,8 +160,18 @@ function Toast({ text }: { text: string }) {
 }
 
 export function App() {
+  const audio = useAudioView()
   const [view, setView] = useState<ControlView | null>(null)
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null)
+  const [picking, setPicking] = useState(false)
+  const lastAudioNotice = useRef<number | null>(null)
+  useEffect(() => {
+    const notice = audio?.notice
+    if (notice && notice.id !== lastAudioNotice.current) {
+      lastAudioNotice.current = notice.id
+      setToast({ id: Date.now(), text: notice.text })
+    }
+  }, [audio?.notice])
   const [nextShaking, shakeNext] = useShake()
   const lastNotice = useRef<number | null>(null)
   const [tab, setTab] = useState<Tab>('show')
@@ -199,7 +210,8 @@ export function App() {
       if (!view || event.repeat) return
       // Typing never moves a cue (spec 15).
       const target = event.target
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return
+      if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return
+      if (target instanceof HTMLInputElement && (target.type !== 'range' || (!event.shiftKey && event.key.startsWith('Arrow')))) return
       // A1 11: T opens or closes the Lyric style panel; Esc closes it before it clears any screen.
       if ((event.key === 't' || event.key === 'T') && !event.metaKey && !event.altKey && !event.ctrlKey) {
         setStyling((open) => !open)
@@ -209,7 +221,7 @@ export function App() {
         setStyling(false)
         return
       }
-      const action = keyAction(event, view.layers)
+      const action = keyAction(event, view.layers, tab === 'show' ? view.video : null)
       if (!action) return
       event.preventDefault()
       void act(action).then((result) => {
@@ -220,14 +232,24 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, shakeNext, styling])
+  }, [view, shakeNext, styling, tab])
 
   if (!view) return null
   // The song being styled: the selected one, except while a new song is being pasted in Build.
   const styledItem = tab === 'build' && buildMode === 'new' ? null : view.selectedItemId
   return (
     <>
-      <Toolbar view={view} tab={tab} setTab={setTab} lines={lines} setLines={setLines} onStyle={() => setStyling((open) => !open)} />
+      <Toolbar soundMissing={audio?.status === 'missing'} view={view} tab={tab} setTab={setTab} lines={lines} setLines={setLines} onStyle={() => setStyling((open) => !open)} />
+      {audio?.status === 'missing' && (
+        <div className="banner glass" role="status" style={view.banner ? { marginTop: 'calc(var(--banner-height) + 8px)' } : undefined}>
+          <strong>Sound output not found</strong>
+          <span className="text">Sound is off. The screens keep playing. {audio.label} is not connected.</span>
+          <button type="button" className="btn" onClick={() => {
+            setTab('show')
+            setPicking(true)
+          }}>Choose output</button>
+        </div>
+      )}
       {view.banner && <Banner view={view} banner={view.banner} />}
       {tab === 'build' ? (
         <Build
@@ -243,7 +265,7 @@ export function App() {
       ) : (
         <>
           <Layers view={view} />
-          <MediaControls view={view} />
+          <MediaControls picking={picking} setPicking={setPicking} audio={audio} view={view} />
           <Canvas view={view} nextShaking={nextShaking} />
           <CueRail view={view} railRef={observeRail} onPaste={() => openBuild('new')} />
         </>

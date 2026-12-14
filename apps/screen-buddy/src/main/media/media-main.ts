@@ -1,11 +1,12 @@
 // Electron side of media and sound: the sb-media door, the hidden audio window, the open dialogs and their IPC.
 // A thin adapter: the decisions are in media-show, media-scheme, media-import and audio-output.
-import { createReadStream, readFileSync, writeFileSync } from 'node:fs'
+import { createReadStream, readFileSync, existsSync } from 'node:fs'
+import { writeAtomic } from '../saved'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { app, BrowserWindow, dialog, ipcMain, protocol, type WebContents } from 'electron'
-import { parseChoice, type AudioChoice, type AudioDevice } from '../../shared/audio'
+import { isOutputId, parseChoice, type AudioChoice, type AudioDevice } from '../../shared/audio'
 import { fileRef, MEDIA_SCHEME, mediaUrl, type BackgroundSpec } from '../../shared/media'
 import type { ActionResult } from '../../shared/model'
 import { warn } from '../../shared/warn'
@@ -33,6 +34,7 @@ function choiceStore(): ChoiceStore {
   const file = join(app.getPath('userData'), 'preferences.json')
   const read = (): Record<string, unknown> => {
     try {
+      if (!existsSync(file)) return {}
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- checked by parseChoice
       return JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
     } catch (error) {
@@ -44,7 +46,7 @@ function choiceStore(): ChoiceStore {
     load: () => parseChoice(read()),
     save(choice: AudioChoice) {
       try {
-        writeFileSync(file, JSON.stringify({ ...read(), audio: choice }, null, 2))
+        writeAtomic(file, JSON.stringify({ ...read(), audio: choice }, null, 2))
       } catch (error) {
         warn('preferences-write', error)
       }
@@ -103,14 +105,14 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
     devices = list.flatMap((d: unknown) => {
       if (typeof d !== 'object' || d === null || !('deviceId' in d) || !('label' in d)) return []
       const { deviceId, label } = d
-      return typeof deviceId === 'string' && typeof label === 'string' ? [{ deviceId, label }] : []
+      return isOutputId(deviceId) && typeof label === 'string' ? [{ deviceId, label }] : []
     })
     for (const listener of deviceListeners) listener()
   })
 
   let lastPlan = ''
   const sendPlan = () => {
-    const plan = { cue: audioCue(show.state()), ...audio.route() }
+    const plan = { cue: audioCue(show.state(), audio.view().masterVolume), ...audio.route() }
     const text = JSON.stringify(plan)
     if (text === lastPlan || audioWindow.isDestroyed()) return
     lastPlan = text
@@ -176,13 +178,19 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
   ipcMain.handle('media:add', () =>
     importFile([{ name: 'Images and videos', extensions: [...VIDEOS, ...IMAGES] }], (action) => show.act(action)),
   )
-  ipcMain.handle('media:background', () =>
-    importFile([{ name: 'Videos and images', extensions: [...VIDEOS, ...IMAGES] }], (action) => {
+  const denied = { ok: false, error: 'Use the control window.' }
+  ipcMain.handle('media:background', (event, itemId: unknown, confirmed: unknown) => {
+    if (event.sender !== control.webContents) return denied
+    return importFile([{ name: 'Videos and images', extensions: [...VIDEOS, ...IMAGES] }], (action) => {
+      if (show.state().onAir && confirmed !== true) {
+        return { ok: false, error: 'The show went live. Choose the background again to apply it.' }
+      }
       const spec: BackgroundSpec = { media: { type: 'media', ref: action.file }, dim: 0 }
-      return show.act({ type: 'set_default_background', spec })
-    }),
-  )
+      return show.act(itemId === undefined ? { type: 'set_default_background', spec } : { type: 'set_item_background', itemId, spec })
+    })
+  })
   ipcMain.handle('audio:view', () => audio.view())
+  ipcMain.handle('audio:volume', (event, level: unknown) => event.sender === control.webContents ? audio.setMasterVolume(level) : denied)
   ipcMain.handle('audio:choose', (_event, deviceId: unknown) => audio.choose(deviceId))
 
   return () => {

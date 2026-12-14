@@ -84,6 +84,7 @@ export interface ControlView {
   serviceStyle: LyricStyle | null
   appStyle: LyricStyle
   /** The live video cue's transport (A3). */
+  mediaCue: { itemId: string; slideId: string; fit: 'fit' | 'fill' } | null
   video: VideoView | null
 }
 

@@ -42,7 +42,7 @@ export interface SongItem {
   /** Section ids in the order they are sung; repeats allowed. */
   arrangement: string[]
   themeId: string
-  background?: MediaRef
+  background?: MediaRef | BackgroundSpec
   /** The song's own lyric style (A1): fields it sets win over the service and all-songs styles. */
   style?: LyricStyle
 }

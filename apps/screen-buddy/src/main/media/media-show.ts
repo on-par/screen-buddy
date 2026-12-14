@@ -34,7 +34,7 @@ const mediaSlide = (item: Item | undefined, slideId: string): MediaSlide | undef
 /** The Slide layer's drawing when it holds a media slide, or null when it does not. */
 export function mediaLayer(item: Item | undefined, slideId: string, opacity: number): SnapshotLayer | null {
   const slide = mediaSlide(item, slideId)
-  return slide ? { kind: 'media', media: slide.content.media, opacity } : null
+  return slide ? { kind: 'media', media: slide.content.media, fit: slide.fit ?? 'fit', opacity } : null
 }
 
 /** The theme background (A2 §3, step 3): the built-in Aurora. */
@@ -46,7 +46,7 @@ export const THEME_BACKGROUND: BackgroundSpec = { media: { type: 'media', ref: {
  */
 export function backgroundFor(service: Service, item: Item | undefined): BackgroundSpec | undefined {
   if (item?.kind !== 'song') return undefined
-  if (item.background) return { media: { type: 'media', ref: item.background }, dim: 0 }
+  if (item.background) return 'media' in item.background ? item.background : { media: { type: 'media', ref: item.background }, dim: 0 }
   return service.defaultBackground ?? THEME_BACKGROUND
 }
 
@@ -77,7 +77,7 @@ export function referencedPaths(service: Service): Set<string> {
   for (const layer of service.layers) if (layer.kind === 'background') refs.push(fromSpec(layer.content))
   for (const item of service.items) {
     if (item.kind === 'media') refs.push(...item.slides.map((s) => s.content.media))
-    else if (item.background?.type === 'file') refs.push(item.background)
+    else if (item.background) refs.push(fromSpec(backgroundFor(service, item)))
   }
   return new Set(refs.flatMap((r) => (r ? [r.path] : [])))
 }
@@ -108,6 +108,7 @@ export function isSpec(value: unknown): value is BackgroundSpec {
 /** The fields each media action needs; actions arrive over IPC, so none is trusted before it is checked. */
 export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, unknown>) => boolean> = {
   add_media: (a) => isFile(a['file']) && (a['duration'] === null || (typeof a['duration'] === 'number' && a['duration'] >= 0)),
+  set_item_background: (a) => isText(a['itemId']) && (a['spec'] === null || isSpec(a['spec'])),
   set_default_background: (a) => a['spec'] === null || isSpec(a['spec']),
   play_video: () => true,
   pause_video: () => true,
@@ -116,6 +117,7 @@ export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, u
   set_cue_video: (a) =>
     isText(a['itemId']) &&
     isText(a['slideId']) &&
+    (a['fit'] === undefined || a['fit'] === 'fit' || a['fit'] === 'fill') &&
     (a['sound'] === undefined || typeof a['sound'] === 'boolean') &&
     (a['volume'] === undefined || isUnit(a['volume'])),
 }
@@ -127,7 +129,7 @@ export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, u
 export function pageMayAct(action: unknown, service: Service): boolean {
   if (!isRecord(action)) return true
   if (action['type'] === 'add_media') return false
-  if (action['type'] !== 'set_default_background' || !isSpec(action['spec'])) return true
+  if ((action['type'] !== 'set_default_background' && action['type'] !== 'set_item_background') || !isSpec(action['spec'])) return true
   const { media } = action['spec']
   return media.type !== 'media' || media.ref.type !== 'file' || referencedPaths(service).has(media.ref.path)
 }
@@ -174,6 +176,18 @@ export function applyMedia(state: ShowState, action: MediaAction, now: number): 
       const item: MediaItem = { kind: 'media', id, title: action.file.name.replace(/\.[^.]+$/, ''), slides: [slide], loop: false }
       return { ok: true, state: { ...state, service: { ...service, items: [...service.items, item] }, selectedItemId: id } }
     }
+    case 'set_item_background': {
+      const song = service.items.find(i => i.id === action.itemId)
+      if (song?.kind !== 'song') return fail('Choose a song.')
+      const { background: _old, ...rest } = song
+      const updated = action.spec ? { ...rest, background: action.spec } : rest
+      const items = service.items.map(i => i === song ? updated : i)
+      const layers = service.layers.map(layer =>
+        layer.kind === 'background' && service.live.itemId === song.id
+          ? { ...layer, content: action.spec ?? service.defaultBackground ?? THEME_BACKGROUND }
+          : layer)
+      return { ok: true, state: { ...state, service: { ...service, items, layers }, changedAt: now } }
+    }
     case 'set_default_background': {
       const { defaultBackground: _old, ...rest } = service
       const next: Service = action.spec ? { ...rest, defaultBackground: action.spec } : rest
@@ -188,9 +202,9 @@ export function applyMedia(state: ShowState, action: MediaAction, now: number): 
     case 'set_cue_video': {
       const item = service.items.find((i) => i.id === action.itemId)
       const slide = mediaSlide(item, action.slideId)
-      if (!item || item.kind !== 'media' || !slide?.video) return fail('No such video cue.')
-      const video = { ...slide.video, ...(action.sound !== undefined && { sound: action.sound }), ...(action.volume !== undefined && { volume: action.volume }) }
-      const slides = item.slides.map((s) => (s.id === slide.id ? { ...s, video } : s))
+      if (!item || item.kind !== 'media' || !slide || (!slide.video && (!action.fit || action.volume !== undefined || action.sound !== undefined))) return fail('No such video cue.')
+      const video = slide.video && { ...slide.video, ...(action.sound !== undefined && { sound: action.sound }), ...(action.volume !== undefined && { volume: action.volume }) }
+      const slides = item.slides.map((s) => (s.id === slide.id ? { ...s, ...(video && { video }), ...(action.fit && { fit: action.fit }) } : s))
       const items = service.items.map((i) => (i.id === item.id ? { ...item, slides } : i))
       return { ok: true, state: { ...state, service: { ...service, items } } }
     }
