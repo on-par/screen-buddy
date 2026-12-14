@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import type { DisplayProvider } from './displays'
 import { electronDisplays } from './electron-displays'
@@ -12,6 +13,8 @@ import { warn } from '../shared/warn'
 const seam = testSeam(process.env, app.isPackaged)
 
 function start(): void {
+  // A packaged app takes its icon from build/icon.icns; in dev, show the same icon in the Dock.
+  if (!app.isPackaged) app.dock?.setIcon(join(import.meta.dirname, '../../build/icon-1024.png'))
   const displays: DisplayProvider = seam.fakeDisplaysPath ? fileDisplays(seam.fakeDisplaysPath) : electronDisplays
   const outputs = outputWindows(seam.fakeDisplaysPath !== null)
 
