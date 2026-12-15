@@ -14,8 +14,9 @@ export interface OutputReport {
  * Opens output windows. A display output follows the borderless recipe of spec 1.1 (Q-E), not native fullscreen;
  * a window screen is a normal framed window. No output ever takes focus or keys.
  * `small` (test seam only): every output is a small framed window tagged with its fake display id.
+ * `headless` (test seam only): outputs open and draw but are never shown.
  */
-export function outputWindows(small: boolean): OutputWindows & { reports(): OutputReport[] } {
+export function outputWindows(small: boolean, headless = false): OutputWindows & { reports(): OutputReport[] } {
   const reports = new Map<number, OutputReport>()
   ipcMain.on('output:frame', (event, frame: FrameReport) => {
     const report = reports.get(event.sender.id)
@@ -55,7 +56,7 @@ export function outputWindows(small: boolean): OutputWindows & { reports(): Outp
         loaded = true
         if (latest) win.webContents.send('output:snapshot', latest)
       })
-      win.once('ready-to-show', () => win.showInactive())
+      if (!headless) win.once('ready-to-show', () => win.showInactive())
       win.once('closed', () => reports.delete(id))
       loadPage(win, 'output', `screen=${placement.screenId}&display=${placement.displayId ?? 'window'}`)
       return {

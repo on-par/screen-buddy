@@ -1,4 +1,4 @@
-/** The test seam of spec 1.1 (Q-F), switched on only by SCREEN_BUDDY_E2E=1 in an unpackaged build (acceptance 124). */
+/** The test seam of spec 1.1 (Q-F), switched on only by SCREEN_BUDDY_E2E=1 in an unpackaged build (acceptance 124). Headless needs only an unpackaged build. */
 export interface TestSeam {
   /** JSON file `{ displays, operatorId }` that stands in for the real displays. */
   fakeDisplaysPath: string | null
@@ -6,17 +6,22 @@ export interface TestSeam {
   outputHook: boolean
   /** Start of the app clock (ms since epoch), from SCREEN_BUDDY_NOW. */
   nowStart: number | null
+  /** No window is ever shown and the app stays out of the Dock and focus, from SCREEN_BUDDY_HEADLESS=1 (any unpackaged build). */
+  headless: boolean
 }
 
-const OFF: TestSeam = { fakeDisplaysPath: null, outputHook: false, nowStart: null }
+const OFF: TestSeam = { fakeDisplaysPath: null, outputHook: false, nowStart: null, headless: false }
 
 export function testSeam(env: Record<string, string | undefined>, isPackaged: boolean): TestSeam {
-  if (isPackaged || env['SCREEN_BUDDY_E2E'] !== '1') return OFF
+  if (isPackaged) return OFF
+  const headless = env['SCREEN_BUDDY_HEADLESS'] === '1'
+  if (env['SCREEN_BUDDY_E2E'] !== '1') return { ...OFF, headless }
   const now = Date.parse(String(env['SCREEN_BUDDY_NOW']))
   return {
     fakeDisplaysPath: env['SCREEN_BUDDY_FAKE_DISPLAYS'] || null,
     outputHook: true,
     nowStart: Number.isNaN(now) ? null : now,
+    headless,
   }
 }
 

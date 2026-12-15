@@ -24,8 +24,10 @@ const mayUse = (contents: WebContents | null, permission: string): boolean =>
 function start(): void {
   // A packaged app takes its icon from build/icon.icns; in dev, show the same icon in the Dock.
   if (!app.isPackaged) app.dock?.setIcon(join(import.meta.dirname, '../../build/icon-1024.png'))
+  // Headless e2e runs (test seam): no Dock icon, no focus taken, no window shown.
+  if (seam.headless) app.setActivationPolicy('accessory')
   const displays: DisplayProvider = seam.fakeDisplaysPath ? fileDisplays(seam.fakeDisplaysPath) : electronDisplays
-  const outputs = outputWindows(seam.fakeDisplaysPath !== null)
+  const outputs = outputWindows(seam.fakeDisplaysPath !== null, seam.headless)
 
   // macOS keeps a window within its screen (enableLargerThanScreen is off), so no display lookup is needed here.
   const control = new BrowserWindow({
@@ -36,10 +38,10 @@ function start(): void {
     title: 'Screen Buddy',
     show: false,
     backgroundColor: '#0d0e12',
-    webPreferences: securePreferences('control'),
+    webPreferences: { ...securePreferences('control'), backgroundThrottling: !seam.headless },
   })
   controlContents = control.webContents
-  control.once('ready-to-show', () => control.show())
+  if (!seam.headless) control.once('ready-to-show', () => control.show())
   // The operator display is the one the control window is on: it opens on the primary display, then follows the window.
   // The service is saved after every change and comes back at the next start (13.11).
   const file = serviceFile(join(app.getPath('userData'), 'service.json'))
