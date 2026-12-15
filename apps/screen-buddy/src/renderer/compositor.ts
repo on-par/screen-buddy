@@ -1,7 +1,7 @@
 // The compositor: raw WebGL2, at most one quad per layer, bottom to top (spec 1.1, Q-C).
 // Outputs draw with it full size; the control window draws its previews with the same code.
 import type { FrameReport, Snapshot, SnapshotLayer } from '../shared/model'
-import { cssFont, displayLines, fontLoadKey, outlinePx, placeBlock, shadowOf, type ResolvedStyle } from '../shared/style'
+import { BUILT_IN_STYLE, cssFont, displayLines, fontLoadKey, outlinePx, placeBlock, shadowOf, type ResolvedStyle } from '../shared/style'
 import { fitText, slideTextBox } from '../shared/text-fit'
 import { backgroundName, fitScale } from '../shared/media'
 import type { MediaFrames } from './media-pool'
@@ -164,7 +164,7 @@ export function createCompositor(
   // One texture per media element; a frame is uploaded only when the element has a new one (Q-X 3: none after 'ended').
   const mediaTextures = new WeakMap<object, { texture: WebGLTexture; version: number }>()
 
-  const mediaTexture = (frame: NonNullable<ReturnType<MediaFrames['frame']>>): WebGLTexture => {
+  const mediaTexture = (frame: NonNullable<ReturnType<MediaFrames['frame']>> | { source: HTMLCanvasElement; version: number }): WebGLTexture => {
     let entry = mediaTextures.get(frame.source)
     if (!entry) {
       const texture = gl.createTexture()
@@ -225,13 +225,12 @@ export function createCompositor(
     return false
   }
 
-  const textTexture = (lines: string[], style: ResolvedStyle, width: number, height: number): WebGLTexture => {
-    const key = `${width}x${height}|${JSON.stringify(style)}|${lines.join('\n')}`
+  const textureFor = (key: string, draw: () => HTMLCanvasElement): WebGLTexture => {
     const cached = textures.get(key)
     if (cached) return cached
     const texture = gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D, texture)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, textCanvas(lines, style, width, height))
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, draw())
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
@@ -244,6 +243,31 @@ export function createCompositor(
     return texture
   }
 
+  // A single clock strip shared by Stage previews. Grow to the largest width and upload at most once per tick.
+  const clock = { source: document.createElement('canvas'), version: 0 }
+  let lastSecond = -1
+  const clockTexture = (width: number) => {
+    const second = Math.floor(Date.now() / 1000)
+    const surface = clock.source
+    if (lastSecond !== second || width > surface.width) {
+      lastSecond = second
+      clock.version++
+      if (clock.version === 1 || width > surface.width) {
+        surface.width = width
+        surface.height = Math.ceil(width * 0.15 * 9 / 16)
+      }
+      const ctx = surface.getContext('2d')
+      if (ctx) {
+        ctx.clearRect(0, 0, surface.width, surface.height)
+        ctx.font = '600 ' + surface.width * 0.037 + 'px "Geist Mono Variable", monospace'
+        ctx.fillStyle = '#FFFFFF'
+        const time = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+        ctx.fillText(time, surface.width * 0.05, surface.height * 2 / 3)
+      } else console.warn('[screen-buddy] stage failed code=NO_2D_CONTEXT')
+    }
+    return mediaTexture(clock)
+  }
+
   return {
     canvas,
     draw(snapshot, width, height, seconds) {
@@ -254,6 +278,37 @@ export function createCompositor(
       gl.viewport(0, 0, width, height)
       gl.clearColor(0, 0, 0, 1)
       gl.clear(gl.COLOR_BUFFER_BIT)
+      if (snapshot.stage) {
+        const stage = snapshot.stage
+        const opacity = stage.opacity ?? 1
+        const clockHeight = Math.round(height * 0.15)
+        const currentHeight = Math.round(height * 0.5)
+        const nextHeight = height - currentHeight - clockHeight
+        const words = (lines: string[], size: number, color: string, h: number, alpha: number) => {
+          if (!lines.length || !alpha) return
+          const style = { ...BUILT_IN_STYLE, size, color, align: 'left' as const }
+          const key = JSON.stringify([width, h, style, lines])
+          const texture = textureFor(key, () => textCanvas(lines, style, width, h))
+          drawTexture(texture, alpha, 0, { x: 1, y: 1 })
+          gl.drawArrays(gl.TRIANGLES, 0, 3)
+        }
+        gl.viewport(0, height - currentHeight, width, currentHeight)
+        let hasCurrent = false
+        for (const layer of snapshot.layers) {
+          if (layer.kind !== 'slide') continue
+          if (layer.lines.length === stage.current.length && layer.lines.every((line, i) => line === stage.current[i])) hasCurrent = true
+          words(layer.lines, 5, '#FFFFFF', currentHeight, layer.opacity)
+        }
+        if (!hasCurrent) words(stage.current, 5, '#FFFFFF', currentHeight, opacity)
+        gl.viewport(0, clockHeight, width, nextHeight)
+        drawSolid('#16161d', opacity, 0)
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+        words(stage.next, 3.6, '#A5B4FC', nextHeight, opacity)
+        gl.viewport(0, 0, width, clockHeight)
+        drawTexture(clockTexture(width), opacity, 0, { x: 1, y: 1 })
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+        return { layers: snapshot.layers.map(report) }
+      }
       const frameSize = { width, height }
       for (const layer of snapshot.layers) {
         if (layer.kind === 'background') {
@@ -278,7 +333,9 @@ export function createCompositor(
           drawTexture(mediaTexture(frame), layer.opacity, 0, fitScale(frame, frameSize, layer.fit ?? 'fit'))
         } else {
           if (!fontReady(layer.style.font)) continue
-          drawTexture(textTexture(layer.lines, layer.style, width, height), layer.opacity, 0, { x: 1, y: 1 })
+          const key = JSON.stringify([width, height, layer.style, layer.lines])
+          const texture = textureFor(key, () => textCanvas(layer.lines, layer.style, width, height))
+          drawTexture(texture, layer.opacity, 0, { x: 1, y: 1 })
         }
         gl.drawArrays(gl.TRIANGLES, 0, 3)
       }

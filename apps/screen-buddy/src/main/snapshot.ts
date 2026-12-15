@@ -1,7 +1,7 @@
 import type { VideoPlayback } from '../shared/media'
 import type { Service, Snapshot, SnapshotLayer } from '../shared/model'
 import type { LyricStyle } from '../shared/style'
-import { stepCue } from './cues'
+import { type Cue, stepCue } from './cues'
 import { mediaLayer, withMedia } from './media/media-show'
 import { styleOf } from './styling'
 
@@ -30,5 +30,21 @@ export function visibleLayers(service: Service, appStyle: LyricStyle = {}): Snap
  */
 export function snapshotOf(service: Service, changedAt: number, appStyle: LyricStyle = {}, video: VideoPlayback | null = null): Snapshot {
   const next = service.live.cueIndex === null ? null : stepCue(service, null, 1)
-  return { ...withMedia(visibleLayers(service, appStyle), video, next), transition: { kind: service.transition.kind }, at: changedAt }
+  return { ...withMedia(visibleLayers(service, appStyle), video, next), transition: service.transition.kind === 'cut' ? { kind: 'cut' } : { kind: 'fade', seconds: service.transition.seconds }, at: changedAt }
+}
+
+/** Stage carries the words and the upcoming cue, never motion backgrounds. */
+export function forScreen(snapshot: Snapshot, next: Cue | null, layout: 'stage' | 'full'): Snapshot {
+  if (layout === 'full') return snapshot
+  const slide = snapshot.layers.find(layer => layer.kind === 'slide')
+  const media = snapshot.layers.find(layer => layer.kind === 'media')
+  return {
+    layers: slide ? [slide] : [],
+    transition: snapshot.transition,
+    at: snapshot.at,
+    stage: {
+      current: slide?.lines ?? (media ? [media.media.name] : []),
+      next: !next ? ['End of service'] : next.slide.content.type === 'media' ? [next.slide.content.media.name] : next.slide.content.lines,
+    },
+  }
 }

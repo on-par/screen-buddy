@@ -1,6 +1,7 @@
 // Card and thumbnail previews: one shared WebGL2 compositor draws each preview, then it is copied into the
 // preview's own 2D canvas. Animated previews redraw at 15 fps; still ones only when their snapshot changes (spec 1.1).
 import { useEffect, useRef } from 'react'
+import { transitionFrame } from '../../shared/transition'
 import type { Snapshot } from '../../shared/model'
 import { createCompositor } from '../compositor'
 import { mediaPool } from '../media-pool'
@@ -49,12 +50,16 @@ setInterval(() => {
 
 export function Preview({ snapshot, animate = false, label }: { snapshot: Snapshot; animate?: boolean; label: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const picture = useRef(transitionFrame())
   useEffect(() => {
     const canvas = ref.current
     if (!canvas) return undefined
-    const entry = { canvas, snapshot }
-    const moving = (animate && snapshot.layers.some((l) => l.kind === 'background')) || hasFile(snapshot)
-    const draw = () => paint(canvas, snapshot, moving ? performance.now() / 1000 : STILL_SECONDS)
+    const entry = {
+      canvas,
+      get snapshot() { return animate ? picture.current(snapshot, Date.now()) : snapshot },
+    }
+    const moving = (animate && (snapshot.transition.kind === 'fade' || Boolean(snapshot.stage) || snapshot.layers.some((l) => l.kind === 'background'))) || hasFile(snapshot)
+    const draw = () => paint(canvas, entry.snapshot, moving ? performance.now() / 1000 : STILL_SECONDS)
     draw()
     mounted.add(draw)
     const resize = new ResizeObserver(draw)

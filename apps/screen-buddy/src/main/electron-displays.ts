@@ -4,6 +4,7 @@ import type { DisplayInfo, DisplayProvider } from './displays'
 const toInfo = (display: Display): DisplayInfo => ({
   id: String(display.id),
   label: display.label,
+  scaleFactor: display.scaleFactor,
   bounds: display.bounds,
 })
 

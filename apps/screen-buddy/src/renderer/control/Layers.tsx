@@ -30,7 +30,16 @@ export function Layers({ view }: { view: ControlView }) {
             <div className="name">{layer.name}</div>
             <div className="detail">{layer.detail}</div>
           </div>
-          <span className="key">{layer.key}</span>
+          <button
+            type="button"
+            className="layer-toggle"
+            disabled={layer.empty}
+            aria-label={`${layer.cleared ? 'Restore' : 'Clear'} ${LAYER_NAMES[layer.kind]} ${layer.key}`}
+            onClick={() => void act(toggle(layer.kind, view.layers))}
+          >
+            {!layer.empty && (layer.cleared ? 'Restore ' : 'Clear ')}
+            <span className="kbd">{layer.key}</span>
+          </button>
         </div>
       ))}
       <div className="clears">
@@ -40,7 +49,7 @@ export function Layers({ view }: { view: ControlView }) {
           disabled={!slide || slide.empty}
           onClick={() => void act(toggle('slide', view.layers))}
         >
-          Clear text <span className="kbd">F2</span>
+          {slide?.cleared ? 'Restore text' : 'Clear text'} <span className="kbd">F2</span>
         </button>
         <button type="button" className="btn destructive" disabled={!anyShown} onClick={() => void act({ type: 'clear_all' })}>
           Clear all <span className="kbd">Esc</span>

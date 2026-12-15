@@ -3,7 +3,7 @@ import type { Item, Layer, LayerKind, Snapshot, SnapshotLayer, SongItem, TextIte
 import type { ControlView, ItemView, LayerView, ScreenView } from '../shared/view'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { joinNames, statusOf, type ShowState } from './show'
-import { snapshotOf, visibleLayers } from './snapshot'
+import { forScreen, snapshotOf, visibleLayers } from './snapshot'
 import { backgroundFor, mediaLayer, slideLines } from './media/media-show'
 import { mediaLayerText, videoView } from './media/media-view'
 import { styleOf } from './styling'
@@ -61,8 +61,9 @@ function screenView(state: ShowState, snapshot: Snapshot, screen: ShowState['scr
     id: screen.id,
     name: screen.name,
     kind: target.type,
+    layout: screen.layout,
     status,
-    subtitle: { ready: 'Ready', live: 'Live', lost: 'Display unplugged' }[status],
+    subtitle: { opening: 'Opening…', error: "Couldn't open output", missing: 'Display not found', ready: 'Ready', live: 'Live', lost: 'Display unplugged' }[status],
     port,
     lastSeenAt: state.lostSince[screen.id] ?? null,
     snapshot,
@@ -74,7 +75,10 @@ function screenView(state: ShowState, snapshot: Snapshot, screen: ShowState['scr
 function banner(screens: ScreenView[]): ControlView['banner'] {
   const lost = screens.filter((s) => s.status === 'lost')
   const first = lost[0]
-  if (!first) return null
+  if (!first) {
+    const missing = screens.find(s => s.status === 'missing')
+    return missing ? { screenId: missing.id, title: missing.name + ' has no display right now.', detail: 'Choose a display to bring it back.' } : null
+  }
   const live = screens.filter((s) => s.status === 'live').map((s) => s.name)
   const stillLive = live.length ? `${joinNames(live)} ${live.length === 1 ? 'is' : 'are'} still live. ` : ''
   return {
@@ -111,12 +115,12 @@ const songParts = (state: ShowState, item: SongItem | TextItem): Pick<ItemView, 
 export function buildView(state: ShowState): ControlView {
   const { service } = state
   const snapshot = snapshotOf(service, state.changedAt, state.appStyle, state.video)
-  const screens = state.screens.map((s) => screenView(state, snapshot, s))
+  const next = stepCue(service, state.selectedItemId, 1)
+  const screens = state.screens.map((s) => screenView(state, forScreen(snapshot, next, s.layout), s))
   const lostCount = screens.filter((s) => s.status === 'lost').length
   const { itemId, cueIndex } = service.live
   const liveItem = service.items.find(i => i.id === itemId)
   const media = liveItem?.kind === 'media' && cueIndex !== null ? liveItem.slides[cueIndex] : null
-  const next = stepCue(service, state.selectedItemId, 1)
   const nextItem = service.items.find((i) => i.id === next?.itemId)
   return {
     onScreenItem: service.layers.find(l => l.kind === 'slide')?.content?.itemId ?? null,
@@ -153,6 +157,7 @@ export function buildView(state: ShowState): ControlView {
             thumb: cueThumb(state, nextItem, next),
           }
         : null,
+    transition: service.transition,
     onAir: state.onAir,
     layers: DOCK_ORDER.flatMap((kind) => service.layers.filter((l) => l.kind === kind)).map((l) => layerView(state, l)),
     screens,

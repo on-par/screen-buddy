@@ -24,7 +24,7 @@ export function outputWindows(small: boolean): OutputWindows & { reports(): Outp
 
   return {
     reports: () => [...reports.values()],
-    open(placement: Placement) {
+    open(placement: Placement, notify) {
       const covers = placement.covers && !small
       const win = new BrowserWindow({
         ...(small ? { width: 480, height: 270 } : placement.bounds),
@@ -55,17 +55,28 @@ export function outputWindows(small: boolean): OutputWindows & { reports(): Outp
         loaded = true
         if (latest) win.webContents.send('output:snapshot', latest)
       })
-      win.once('ready-to-show', () => win.showInactive())
-      win.once('closed', () => reports.delete(id))
+      // A loaded page can still have no WebGL context. Wait until the compositor actually draws.
+      win.webContents.ipc.once('output:frame', () => {
+        if (win.isDestroyed()) return
+        win.showInactive()
+        notify('ready')
+      })
+      win.webContents.once('did-fail-load', () => notify('failed'))
+      win.webContents.once('render-process-gone', () => notify('failed'))
+      win.once('closed', () => {
+        reports.delete(id)
+        notify('closed')
+      })
       loadPage(win, 'output', `screen=${placement.screenId}&display=${placement.displayId ?? 'window'}`)
       return {
+        opening: true,
         show(snapshot) {
           latest = snapshot
           if (loaded && !win.isDestroyed()) win.webContents.send('output:snapshot', snapshot)
         },
         close() {
           reports.delete(id)
-          if (!win.isDestroyed()) win.close()
+          if (!win.isDestroyed()) win.destroy()
         },
       }
     },

@@ -28,6 +28,7 @@ export interface ScreenView {
   id: string
   name: string
   kind: 'display' | 'window'
+  layout: 'full' | 'stage'
   status: ScreenStatus
   subtitle: string
   port: string
@@ -75,6 +76,7 @@ export interface ControlView {
   selectedItemId: string | null
   live: CueRef | null
   next: (CueRef & { lines: string[]; section: string; thumb: Snapshot }) | null
+  transition: { kind: 'cut' | 'fade'; seconds: number }
   onAir: boolean
   /** Dock order, top to bottom: Overlay, Lower third, Slide, Background. */
   layers: LayerView[]

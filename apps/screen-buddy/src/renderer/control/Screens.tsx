@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { screenNameError, type Action } from '../../shared/model'
 import type { ControlView, ScreenView } from '../../shared/view'
 import { MonitorIcon } from './icons'
 import { Preview } from './Preview'
@@ -6,31 +8,37 @@ import { act, DisplayRows, Popover } from './parts'
 
 const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
-function ScreenCard({ screen }: { screen: ScreenView }) {
-  const lost = screen.status === 'lost'
+function ScreenCard({ view, screen }: { view: ControlView; screen: ScreenView }) {
+  const [menu, setMenu] = useState<'settings' | 'retry' | null>(null)
+  const failed = screen.status === 'error'
+  const lost = screen.status === 'lost' || screen.status === 'missing'
   return (
     <article className={`card glass${lost ? ' lost' : ''}`} aria-label={`${screen.name} screen`} data-status={screen.status}>
-      <header className="card-title">
+      <button className="card-title" type="button" aria-label={`${screen.name} settings`} onClick={() => setMenu('settings')}>
         <span className="who">
           <span className={`status-dot ${screen.status}`} />
           <span className="name">{screen.name}</span>
           <span className="sub">{screen.subtitle}</span>
         </span>
         <span className="port mono">{screen.port}</span>
-      </header>
-      <div className={`preview${lost ? ' lost' : ''}`}>
+        <span aria-hidden="true">⌄</span>
+      </button>
+      {menu && <ScreenMenu view={view} screen={screen} retry={menu === 'retry'} onClose={() => setMenu(null)} />}
+      <div className={`preview${lost || failed ? ' lost' : ''}`}>
         <Preview snapshot={screen.snapshot} animate label={screen.label} />
-        {!lost && !screen.snapshot.layers.length && <div className="nothing">Nothing live</div>}
-        {lost && (
+        {!lost && !failed && !screen.snapshot.stage && !screen.snapshot.layers.length && <div className="nothing">Nothing live</div>}
+        {(lost || failed) && (
           <div className="lost-note">
             <MonitorIcon size={24} />
-            <strong>Display unplugged</strong>
-            {screen.lastSeenAt !== null && <span className="mute">Last seen {time(screen.lastSeenAt)} · waiting</span>}
+            <strong>{screen.subtitle}</strong>
+            {failed && <button type="button" className="btn" onClick={() => setMenu('retry')}>Try again</button>}
+            {lost && screen.lastSeenAt !== null && <span className="mute">Last seen {time(screen.lastSeenAt)} · waiting</span>}
           </div>
         )}
       </div>
       <div className="chips">
-        {(['background', 'slide'] as const).map((kind) => (
+        <span className="chip">{screen.layout === 'stage' ? 'Stage' : 'Full'}</span>
+        {(['background', 'slide'] as const).filter(kind => !screen.snapshot.stage || kind === 'slide').map((kind) => (
           <span key={kind} className={`chip layer-${kind}${lost ? ' dim' : ''}`}>
             <span className="swatch" />
             {kind === 'background' ? 'Background' : 'Slide'}
@@ -42,40 +50,112 @@ function ScreenCard({ screen }: { screen: ScreenView }) {
   )
 }
 
-/** Add screen popover (spec 4.6): a name, then a detected display or a window on this Mac. */
-export function AddScreen({ view, onClose, className }: { view: ControlView; onClose: () => void; className?: string }) {
-  const [name, setName] = useState(view.suggestedName)
+type MenuProps = {
+  view: ControlView
+  screen?: ScreenView
+  retry?: boolean
+  displayOnly?: boolean
+  onClose: () => void
+}
+
+type Change = { action: Action; question: string }
+
+/** Keep the choices in reach even when the card is at the edge of a scrolling canvas. */
+export function ScreenMenu({ view, screen, retry, displayOnly, onClose }: MenuProps) {
+  const [name, setName] = useState(screen?.name ?? view.suggestedName)
+  const [layout, setLayout] = useState(screen?.layout ?? 'full')
   const [error, setError] = useState<string | null>(null)
-  const add = async (target: { type: 'display'; displayId: string } | { type: 'window' }) => {
-    const result = await act({ type: 'add_screen', name, target })
-    if (!result) return
-    if (result.ok) onClose()
-    else setError(result.error)
+  const [pending, setPending] = useState<Change | null>(retry && screen ? {
+    action: { type: 'reconnect', screenId: screen.id }, question: `Open ${name} with the live picture?`,
+  } : null)
+  const label = displayOnly ? 'Pick a display' : screen ? `${screen.name} settings` : 'Add screen'
+  const renaming = screen && name !== screen.name
+  const nameError = renaming ? screenNameError(view.screens, name, screen.id) : null
+  const apply = async (action: Action) => {
+    const result = await act(action)
+    if (result?.ok) onClose()
+    else {
+      setPending(null)
+      setError(result ? result.error : "Couldn't update screen. Try again.")
+    }
   }
-  return (
-    <Popover onClose={onClose} label="Add screen" {...(className ? { className } : {})}>
-      <h3>Add screen</h3>
-      <label>
-        Name
-        <input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-      </label>
-      {error && <div className="error" role="alert">{error}</div>}
-      <DisplayRows displays={view.displays} onPick={(displayId) => void add({ type: 'display', displayId })} />
-      <button type="button" className="row" onClick={() => void add({ type: 'window' })}>
-        <span>Window on this Mac</span>
-        <small>960×540</small>
-      </button>
-    </Popover>
+  const change = (action: Action, question: string) => {
+    setError(null)
+    if (view.onAir) setPending({ action, question })
+    else void apply(action)
+  }
+  const pick = (displayId: string | null) => {
+    const destination = view.displays.find(d => d.id === displayId)?.label ?? 'a window on this Mac'
+    if (screen) {
+      change({ type: 'assign_display', screenId: screen.id, displayId }, `Move ${name} to ${destination} while live?`)
+    } else {
+      const target = displayId === null ? { type: 'window' as const } : { type: 'display' as const, displayId }
+      change({ type: 'add_screen', name, layout, target }, `Show ${name} on ${destination} while live?`)
+    }
+  }
+  return createPortal(
+    <div className="screen-sheet">
+      <Popover onClose={onClose} label={label}>
+        {pending ? (
+          <>
+            <h3>{pending.question}</h3>
+            <div className="buttons">
+              <button type="button" className="btn" autoFocus onClick={onClose}>Cancel</button>
+              <button type="button" className="btn warn" onClick={() => void apply(pending.action)}>Apply live</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <h3>{label}</h3>
+            {!displayOnly && <label>Name<input value={name} spellCheck={false} autoFocus={!screen} onChange={e => {
+              setName(e.target.value)
+              setError(null)
+            }} /></label>}
+            {renaming ? (
+              <div className="buttons">
+                <button type="button" className="btn" onClick={onClose}>Cancel</button>
+                <button type="button" className="btn primary" disabled={!!nameError} onClick={() =>
+                  change({ type: 'rename_screen', screenId: screen.id, name }, `Rename ${screen.name} to ${name.trim()} while live?`)
+                }>Save</button>
+              </div>
+            ) : !displayOnly && (
+              <div className="media-row" role="group" aria-label="Layout">
+                {(['full', 'stage'] as const).map(option => (
+                  <button key={option} type="button" className="btn" aria-pressed={layout === option} onClick={() => {
+                    if (!screen) setLayout(option)
+                    else if (layout !== option) change({ type: 'set_screen_layout', screenId: screen.id, layout: option },
+                      `Switch ${name} to ${option === 'stage' ? 'Stage' : 'Full'} while live?`)
+                  }}>{option === 'stage' ? 'Stage' : 'Full'}</button>
+                ))}
+              </div>
+            )}
+            {(nameError || error) && <div className="error" role="alert">{nameError || error}</div>}
+            {!renaming && <>
+              <DisplayRows displays={view.displays} onPick={pick} />
+              <button type="button" className="row" disabled={screen?.kind === 'window'} onClick={() => pick(null)}>
+                <span>Window on this Mac</span>
+                <small>960×540</small>
+              </button>
+              {screen && !displayOnly && <button type="button" className="btn destructive" disabled={view.onAir}
+                title={view.onAir ? 'End the show before removing a screen.' : 'Undo with ⌘Z'}
+                onClick={() => void apply({ type: 'remove_screen', screenId: screen.id })}>Remove screen</button>}
+            </>}
+          </>
+        )}
+      </Popover>
+    </div>,
+    document.body,
   )
 }
 
 /** The canvas: one live card per screen plus Add screen, and the Next card under the first row (spec 4.2). */
-export function Canvas({ view, nextShaking }: { view: ControlView; nextShaking: boolean }) {
+export function Canvas({ view, nextShaking = false, managing = false }: { view: ControlView; nextShaking?: boolean; managing?: boolean }) {
   const [adding, setAdding] = useState(false)
   const close = () => setAdding(false)
+  const className = `canvas${view.banner ? ' with-banner' : ''}${managing ? ' screen-manager' : ''}`
   if (!view.screens.length) {
     return (
-      <section className={`canvas${view.banner ? ' with-banner' : ''}`} aria-label="Screens">
+      <section className={className} aria-label="Screens">
         <div className="empty-card glass">
           <div className="tile">
             <MonitorIcon size={34} />
@@ -94,7 +174,7 @@ export function Canvas({ view, nextShaking }: { view: ControlView; nextShaking: 
               >
                 Use a window
               </button>
-              {adding && <AddScreen view={view} onClose={close} />}
+              {adding && <ScreenMenu view={view} onClose={close} />}
             </div>
           </div>
         </div>
@@ -102,10 +182,11 @@ export function Canvas({ view, nextShaking }: { view: ControlView; nextShaking: 
     )
   }
   return (
-    <section className={`canvas${view.banner ? ' with-banner' : ''}`} aria-label="Screens">
+    <section className={className} aria-label="Screens">
+      {managing && <h2>Screens</h2>}
       <div className="cards">
         {view.screens.map((screen) => (
-          <ScreenCard key={screen.id} screen={screen} />
+          <ScreenCard view={view} key={screen.id} screen={screen} />
         ))}
         <div className="anchor">
           <button type="button" className="add-card" onClick={() => setAdding(true)}>
@@ -113,16 +194,16 @@ export function Canvas({ view, nextShaking }: { view: ControlView; nextShaking: 
             <strong>Add screen</strong>
             <span>Any display, or a window</span>
           </button>
-          {adding && <AddScreen view={view} onClose={close} className="right" />}
+          {adding && <ScreenMenu view={view} onClose={close} />}
         </div>
       </div>
-      <div className={`next-card glass${nextShaking ? ' shake' : ''}`} aria-label="Next">
+      {!managing && <div className={`next-card glass${nextShaking ? ' shake' : ''}`} aria-label="Next">
         <div className="thumb">{view.next && <Preview snapshot={view.next.thumb} label={view.next.lines.join('\n')} />}</div>
         <div>
           <div className="label mono">Next · Space</div>
           <div className="text">{view.next ? view.next.lines.join(' ') : 'End of service'}</div>
         </div>
-      </div>
+      </div>}
     </section>
   )
 }
