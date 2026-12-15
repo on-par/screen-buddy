@@ -14,6 +14,8 @@ import { mayUse as mediaMayUse, registerMediaScheme, startMedia } from './media/
 import { pageMayAct } from './media/media-show'
 
 const seam = testSeam(process.env, app.isPackaged)
+// Electron shows a native dialog for an uncaught main-process error (often a test quitting mid-IPC); headless runs log it instead.
+if (seam.headless) process.on('uncaughtException', (error) => warn('main-uncaught', error))
 registerMediaScheme()
 // The control window: the one page allowed to list this Mac's fonts (Beckett Q-U).
 let controlContents: WebContents | null = null
