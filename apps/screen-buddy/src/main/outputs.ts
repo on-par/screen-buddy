@@ -1,9 +1,11 @@
 import type { ActionResult, Rect, Service, Snapshot } from '../shared/model'
 import type { LyricStyle } from '../shared/style'
 import type { ControlView } from '../shared/view'
+import { warn } from '../shared/warn'
+import { stepCue } from './cues'
 import type { DisplayProvider } from './displays'
 import { apply, initialState, statusOf, syncWorld, withNotice, type ShowState, type World } from './show'
-import { snapshotOf } from './snapshot'
+import { forScreen, snapshotOf } from './snapshot'
 import { buildView } from './view'
 
 /** Where a screen's output window goes. `covers` means a borderless window over the whole display. */
@@ -16,12 +18,14 @@ export interface Placement {
 }
 
 export interface OutputWindow {
+  /** A native window that will report readiness asynchronously. */
+  opening?: boolean
   show(snapshot: Snapshot): void
   close(): void
 }
 
 export interface OutputWindows {
-  open(placement: Placement): OutputWindow
+  open(placement: Placement, notify: (event: 'ready' | 'closed' | 'failed') => void): OutputWindow
 }
 
 /** The control window, as far as the show needs it: where it is, and putting it back. A BrowserWindow fits. */
@@ -61,7 +65,8 @@ function windowBounds(world: World): Rect {
 /** One placement per screen that is live: on its display, or as a window. */
 function placements(state: ShowState): Placement[] {
   return state.screens.flatMap((screen): Placement[] => {
-    if (statusOf(screen, state) !== 'live') return []
+    const status = statusOf(screen, state)
+    if (status !== 'live' && status !== 'opening') return []
     if (screen.target.type === 'window') {
       return [{ screenId: screen.id, displayId: null, bounds: windowBounds(state.world), covers: false }]
     }
@@ -88,37 +93,85 @@ export function runShow(
   now: () => number = Date.now,
   appStyle: LyricStyle = {},
   screens: ShowState['screens'] = [],
+  library: ShowState['library'] = [],
 ): Show {
   const world = (): World => ({ displays: displays.list(), operatorId: displays.displayAt(control.getBounds()) })
   const current = world()
-  let state = syncWorld(initialState(service, current, now(), appStyle, screens), current, now())
+  let state = syncWorld(initialState(service, current, now(), appStyle, screens, library), current, now())
   // Where the control window last was on a display it may be on, and that display.
   let lastGood = { bounds: control.getBounds(), displayId: state.world.operatorId }
-  const open = new Map<string, { placement: Placement; window: OutputWindow; sent: string }>()
+  const open = new Map<string, { placement: Placement; window: OutputWindow; sent: string; timer?: ReturnType<typeof setTimeout> }>()
   const listeners = new Set<() => void>()
+
+  const setOutputStatus = (screenId: string, status: 'opening' | 'error' | 'live') => {
+    const outputStatus = { ...state.outputStatus }
+    if (status === 'live') delete outputStatus[screenId]
+    else outputStatus[screenId] = status
+    state = { ...state, outputStatus }
+  }
+  const changed = () => {
+    for (const listener of listeners) listener()
+  }
+
+  const close = (screenId: string) => {
+    const output = open.get(screenId)
+    if (!output) return
+    open.delete(screenId)
+    clearTimeout(output.timer)
+    output.window.close()
+  }
+
+  const send = (placement: Placement, snapshot: Snapshot, sent: string) => {
+    const { screenId } = placement
+    const output = open.get(screenId)
+    if (!output) {
+      const notify = (event: 'ready' | 'closed' | 'failed' | 'timeout') => {
+        const active = open.get(screenId)
+        if (active?.placement !== placement) return
+        clearTimeout(active.timer)
+        if (event === 'ready') setOutputStatus(screenId, 'live')
+        else {
+          console.warn(`[screen-buddy] output ${screenId} failed code=${event}`)
+          close(screenId)
+          setOutputStatus(screenId, 'error')
+        }
+        changed()
+      }
+      const window = windows.open(placement, notify)
+      if (window.opening) {
+        setOutputStatus(screenId, 'opening')
+        const timer = setTimeout(() => notify('timeout'), 3000)
+        open.set(screenId, { placement, window, sent, timer })
+      } else open.set(screenId, { placement, window, sent })
+      window.show(snapshot)
+    } else if (output.sent !== sent) {
+      output.window.show(snapshot)
+      output.sent = sent
+    }
+  }
 
   const render = (): void => {
     const wanted = new Map(placements(state).map((p) => [p.screenId, p]))
     for (const [screenId, output] of open) {
       const placement = wanted.get(screenId)
       if (placement && samePlace(placement, output.placement)) continue
-      output.window.close()
-      open.delete(screenId)
+      close(screenId)
     }
-    const snapshot = snapshotOf(state.service, state.changedAt, state.appStyle, state.video)
-    const sent = JSON.stringify(snapshot)
+    const full = snapshotOf(state.service, state.changedAt, state.appStyle, state.video)
+    const next = stepCue(state.service, state.selectedItemId, 1)
     for (const [screenId, placement] of wanted) {
-      const output = open.get(screenId)
-      if (!output) {
-        const window = windows.open(placement)
-        window.show(snapshot)
-        open.set(screenId, { placement, window, sent })
-      } else if (output.sent !== sent) {
-        output.window.show(snapshot)
-        output.sent = sent
+      const screen = state.screens.find(s => s.id === screenId)
+      const snapshot = forScreen(full, next, screen?.layout ?? 'full')
+      const sent = JSON.stringify(snapshot)
+      try {
+        send(placement, snapshot, sent)
+      } catch (error) {
+        warn(`output ${screenId}`, error)
+        close(screenId)
+        setOutputStatus(screenId, 'error')
       }
     }
-    for (const listener of listeners) listener()
+    changed()
   }
 
   const sync = (): void => {
@@ -143,7 +196,7 @@ export function runShow(
       // When the display it was on has gone, the OS moved the window: no snap-back (spec 14.2.7 applies).
       const fromConnected = displays.list().some((d) => d.id === lastGood.displayId)
       const live = state.screens.find(
-        (s) => s.target.type === 'display' && s.target.displayKey.id === displayId && statusOf(s, state) === 'live',
+        (s) => s.target.type === 'display' && s.target.displayKey.id === displayId && open.has(s.id),
       )
       if (live && fromConnected) {
         control.setBounds(lastGood.bounds)
@@ -160,7 +213,7 @@ export function runShow(
     },
     stop() {
       unsubscribe()
-      for (const output of open.values()) output.window.close()
+      for (const screenId of open.keys()) close(screenId)
     },
   }
 }

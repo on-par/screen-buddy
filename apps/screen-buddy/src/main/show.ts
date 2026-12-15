@@ -1,7 +1,9 @@
-import type { Action, DisplayInfo, Item, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
+import { screenNameError } from '../shared/model'
+import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
-import { countdownTime, insertAfter, songFromLyrics, withSlideLines } from './songs'
+import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, songFromLyrics, withSlideLines } from './songs'
 import { applyStyle, isStyleAction } from './styling'
+import { isLayerContent, layerContent } from './overlays'
 import type { LyricStyle } from '../shared/style'
 import type { VideoPlayback } from '../shared/media'
 import { applyMedia, backgroundFor, MEDIA_SHAPES, videoForCue } from './media/media-show'
@@ -15,11 +17,14 @@ export interface World {
 
 /** The whole show. Only `apply`, `syncWorld` and `withNotice` make a new one. */
 export interface ShowState {
-  undo: ItemEditState[]
-  redo: ItemEditState[]
+  undo: Edit[]
+  redo: Edit[]
   service: Service
+  library: SongItem[]
   screens: Screen[]
   /** When each lost screen lost its display (runtime only, spec 16). */
+  outputStatus: Record<string, 'opening' | 'error'>
+  missing: string[]
   lostSince: Record<string, number>
   onAir: boolean
   selectedItemId: string | null
@@ -45,12 +50,25 @@ export type Applied = { ok: true; state: ShowState } | { ok: false; error: strin
 const nextSongNumber = (service: Service): number =>
   1 + Math.max(0, ...service.items.map((i) => Number(/^song-(\d+)$/.exec(i.id)?.[1] ?? 0)))
 
-export function initialState(service: Service, world: World, now: number, appStyle: LyricStyle = {}, screens: Screen[] = []): ShowState {
+export function initialState(service: Service, world: World, now: number, appStyle: LyricStyle = {}, screens: Screen[] = [], library: SongItem[] = []): ShowState {
+  const links = new Map(library.map(song => [song.id, song.id]))
+  const items = service.items.map(item => {
+    if (item.kind !== 'song') return item
+    const known = item.libraryId && links.get(item.libraryId)
+    if (known) return { ...item, libraryId: known }
+    const entry = catalogSong(library, item)
+    if (item.libraryId) links.set(item.libraryId, entry.song.libraryId)
+    library = entry.library
+    return entry.song
+  })
   return {
-    service,
+    service: { ...service, items },
+    library,
     screens,
     undo: [],
     redo: [],
+    outputStatus: {},
+    missing: screens.map(s => s.id),
     lostSince: {},
     onAir: false,
     selectedItemId: service.items[0]?.id ?? null,
@@ -67,15 +85,15 @@ export function initialState(service: Service, world: World, now: number, appSty
 
 /**
  * Spec 14.1/14.2: a display screen whose display is gone, or has become the operator's display, is lost.
- * Window screens are never lost. Only the same display id brings a screen back.
+ * Window screens are never lost.
  */
-export function statusOf(screen: Screen, state: Pick<ShowState, 'world' | 'onAir'>): ScreenStatus {
+export function statusOf(screen: Screen, state: Pick<ShowState, 'world' | 'onAir' | 'missing' | 'outputStatus'>): ScreenStatus {
   if (screen.target.type === 'display') {
     const { id } = screen.target.displayKey
     const present = state.world.displays.some((d) => d.id === id)
-    if (!present || id === state.world.operatorId) return 'lost'
+    if (!present || id === state.world.operatorId) return state.missing.includes(screen.id) ? 'missing' : 'lost'
   }
-  return state.onAir ? 'live' : 'ready'
+  return state.onAir ? state.outputStatus[screen.id] ?? 'live' : 'ready'
 }
 
 /** "Main", "Main and Lobby", "Main, Lobby and Stage". */
@@ -88,17 +106,49 @@ export const withNotice = (state: ShowState, text: string): ShowState => ({
   notice: { id: (state.notice?.id ?? 0) + 1, text },
 })
 
+function displayKey(display: DisplayInfo) {
+  const { id, label, bounds, scaleFactor = 1 } = display
+  return { id, label, width: Math.round(bounds.width * scaleFactor), height: Math.round(bounds.height * scaleFactor) }
+}
+
+/** Prefer exact IDs. Never guess between identical projectors or take another screen's output. */
+function matchScreens(screens: Screen[], world: World): Screen[] {
+  const claimed = new Set(screens.flatMap(s => s.target.type === 'display' ? [s.target.displayKey.id] : []))
+  const displays = world.displays.map(displayKey)
+  const present = new Set(displays.map(d => d.id))
+  const unresolved = screens.flatMap(s => s.target.type === 'display' && !present.has(s.target.displayKey.id)
+    ? [s.target.displayKey] : [])
+  if (!unresolved.length) return screens
+  const matched = screens.map((screen): Screen => {
+    if (screen.target.type === 'window') return screen
+    const key = screen.target.displayKey
+    if (!unresolved.includes(key) || !key.label) return screen
+    const same = (d: typeof key) => d.label === key.label && d.width === key.width && d.height === key.height
+    if (unresolved.filter(same).length !== 1) return screen
+    const free = displays.filter(d => same(d) && d.id !== world.operatorId && !claimed.has(d.id))
+    const one = free[0]
+    if (free.length !== 1 || !one) return screen
+    return { ...screen, target: { type: 'display', displayKey: one } }
+  })
+  return matched.some((screen, index) => screen !== screens[index]) ? matched : screens
+}
+
 /** Takes in a new display list: marks screens lost or back, with a toast for those that came back. */
 export function syncWorld(state: ShowState, world: World, now: number): ShowState {
-  const next = { ...state, world }
+  const next = { ...state, world, screens: matchScreens(state.screens, world) }
   const lostSince: Record<string, number> = {}
   const back: string[] = []
-  for (const screen of state.screens) {
+  const missing: string[] = []
+  for (const screen of next.screens) {
     const since = state.lostSince[screen.id]
-    if (statusOf(screen, next) === 'lost') lostSince[screen.id] = since ?? now
+    const status = statusOf(screen, next)
+    if (status === 'missing') missing.push(screen.id)
+    else if (status === 'lost') lostSince[screen.id] = since ?? now
     else if (since !== undefined) back.push(screen.name)
   }
-  const synced = { ...next, lostSince }
+  const outputStatus = { ...state.outputStatus }
+  for (const id of [...missing, ...Object.keys(lostSince)]) delete outputStatus[id]
+  const synced = { ...next, lostSince, missing, outputStatus }
   return back.length ? withNotice(synced, `${joinNames(back)} ${back.length === 1 ? 'is' : 'are'} back.`) : synced
 }
 
@@ -113,7 +163,7 @@ function displayTarget(state: ShowState, displayId: string, screenId?: string): 
     (s) => s.id !== screenId && s.target.type === 'display' && s.target.displayKey.id === displayId,
   )
   if (user) return `Used by ${user.name}`
-  return { type: 'display', displayKey: { id: d.id, label: d.label, width: d.bounds.width, height: d.bounds.height } }
+  return { type: 'display', displayKey: displayKey(d) }
 }
 
 const setLayer = (service: Service, kind: LayerKind, change: (layer: Layer) => Layer): Service => ({
@@ -165,10 +215,16 @@ function isTarget(target: unknown): boolean {
 }
 
 /** The fields each action needs. Actions arrive over IPC (and later the API), so none is trusted before it is checked. */
+const validSongScope = (value: unknown) => value === undefined || value === 'service' || value === 'library'
 const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolean> = {
-  add_screen: (a) => isText(a['name']) && isTarget(a['target']),
-  assign_display: (a) => isText(a['screenId']) && isText(a['displayId']),
+  add_screen: (a) => (a['layout'] === undefined || a['layout'] === 'stage' || a['layout'] === 'full') && isText(a['name']) && isTarget(a['target']),
+  assign_display: (a) => isText(a['screenId']) && (a['displayId'] === null || isText(a['displayId'])),
+  remove_screen: a => isText(a['screenId']),
+  rename_screen: a => isText(a['screenId']) && isText(a['name']),
+  set_screen_layout: a => isText(a['screenId']) && (a['layout'] === 'full' || a['layout'] === 'stage'),
   reconnect: (a) => isText(a['screenId']),
+  set_transition: a => (a['kind'] === 'cut' || a['kind'] === 'fade') &&
+    (a['seconds'] === undefined || (typeof a['seconds'] === 'number' && a['seconds'] >= 0 && a['seconds'] <= 2)),
   go_live: () => true,
   end_show: () => true,
   select_item: (a) => isText(a['itemId']),
@@ -178,21 +234,23 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   clear_layer: (a) => LAYER_KINDS.includes(a['layer']),
   restore_layer: (a) => LAYER_KINDS.includes(a['layer']),
   clear_all: () => true,
+  set_layer_content: isLayerContent,
   add_countdown: (a) => isText(a['title']) && (a['after'] === undefined || isText(a['after'])),
   add_text_item: (a) => isText(a['title']) && isText(a['text']) && (a['after'] === undefined || isText(a['after'])),
   import_notes: (a) => isText(a['name']),
   close_notes: () => true,
   add_notes: (a) => Array.isArray(a['items']) && a['items'].every(isNotesItem) && (a['after'] === undefined || isText(a['after'])),
+  add_library_song: (a) => isText(a['libraryId']),
   add_song_from_lyrics: (a) =>
     isText(a['title']) &&
     isText(a['lyrics']) &&
     (a['linesPerSlide'] === undefined || LINES.includes(a['linesPerSlide'])) &&
     (a['after'] === undefined || isText(a['after'])),
-  update_slide: (a) => isText(a['itemId']) && isText(a['slideId']) && isTextList(a['lines']),
-  set_arrangement: (a) => isText(a['itemId']) && isTextList(a['sectionIds']),
+  update_slide: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isText(a['slideId']) && isTextList(a['lines']),
+  set_arrangement: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isTextList(a['sectionIds']),
   undo: () => true,
   redo: () => true,
-  rename_item: (a) => isText(a['itemId']) && isText(a['title']),
+  rename_item: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isText(a['title']),
   move_item: (a) => isText(a['itemId']) && (a['before'] === null || isText(a['before'])),
   delete_item: (a) => isText(a['itemId']),
   set_lyric_style: isStyleAction,
@@ -209,17 +267,37 @@ export function apply(state: ShowState, input: unknown, now: number): Applied {
   const action = isAction(input) ? input : null
   if (action?.type === 'undo' || action?.type === 'redo') return travel(state, action.type, now)
   const result = perform(state, action, now)
-  if (!result.ok || result.state.service.items === state.service.items) return result
+  if (!result.ok) return result
+  if (result.state.screens !== state.screens) {
+    return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), { screens: state.screens }], redo: [] } }
+  }
+  if (action?.type === 'clear_layer' || action?.type === 'restore_layer' || action?.type === 'clear_all') {
+    const flags = state.service.layers.filter(l => result.state.service.layers.some(r => r.kind === l.kind && r.cleared !== l.cleared))
+    if (!flags.length) return result
+    return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), clearedFlags(flags)], redo: [] } }
+  }
+  if (result.state.service.items === state.service.items) return result
+  if (result.state.library !== state.library && result.state.library.length === state.library.length) {
+    const identities = result.state.library.map(songIdentity)
+    if (new Set(identities).size !== identities.length) return fail('That song is already in the library. Choose This service only.')
+  }
   return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), checkpoint(state)], redo: [] } }
 }
 
+type Edit = ItemEditState | { screens: Screen[] } | { cleared: Partial<Record<LayerKind, boolean>> }
+
+function clearedFlags(layers: Service['layers']): Edit {
+  return { cleared: Object.fromEntries(layers.map(l => [l.kind, l.cleared])) }
+}
+
 interface ItemEditState {
+  library: SongItem[]
   items: Item[]
   selectedItemId: string | null
 }
 
 function checkpoint(state: ShowState): ItemEditState {
-  return { items: state.service.items, selectedItemId: state.selectedItemId }
+  return { library: state.library, items: state.service.items, selectedItemId: state.selectedItemId }
 }
 
 function samePicture(current: Item, restored: Item | undefined): boolean {
@@ -233,6 +311,23 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
   if (!target) return fail('Nothing to ' + direction + '.')
   const other = direction === 'undo' ? 'redo' : 'undo'
   const { service } = state
+  if ('screens' in target) {
+    if (state.onAir) return fail('End the show before undoing screen changes.')
+    return { ok: true, state: syncWorld({
+      ...state, screens: target.screens,
+      [direction]: state[direction].slice(0, -1),
+      [other]: [...state[other], { screens: state.screens }],
+    }, state.world, now) }
+  }
+  if ('cleared' in target) {
+    const previous = clearedFlags(service.layers.filter(l => target.cleared[l.kind] !== undefined))
+    const layers = service.layers.map(l => ({ ...l, cleared: target.cleared[l.kind] ?? l.cleared }))
+    return pauseOnClear({
+      ...state, service: { ...service, layers }, changedAt: now,
+      [direction]: state[direction].slice(0, -1),
+      [other]: [...state[other], previous],
+    }, target.cleared.slide === true, now)
+  }
   const showing = service.layers.find(l => l.kind === 'slide')?.content
   const current = service.items.find(i => i.id === showing?.itemId)
   const restored = target.items.find(i => i.id === showing?.itemId)
@@ -244,6 +339,7 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
     [other]: [...state[other], checkpoint(state)],
     service: { ...service, items: target.items, live },
     selectedItemId: target.selectedItemId,
+    library: state.library.map((song, index) => target.library[index] ?? song),
     changedAt: now,
   }
   if (current && !restored) {
@@ -255,34 +351,59 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
 
 function perform(state: ShowState, action: Action | null, now: number): Applied {
   switch (action?.type) {
+    case 'remove_screen': {
+      if (state.onAir) return fail('End the show before removing a screen.')
+      const screens = state.screens.filter(s => s.id !== action.screenId)
+      if (screens.length === state.screens.length) return fail('No such screen.')
+      return { ok: true, state: syncWorld({ ...state, screens }, state.world, now) }
+    }
+    case 'rename_screen':
     case 'add_screen': {
       const name = action.name.trim()
-      if (!name) return fail('Name the screen.')
-      if (state.screens.some((s) => s.name.toLowerCase() === name.toLowerCase())) return fail('That name is taken.')
+      const error = screenNameError(state.screens, name, action.type === 'rename_screen' ? action.screenId : undefined)
+      if (error) return fail(error)
+      if (action.type === 'rename_screen') {
+        if (!state.screens.some(s => s.id === action.screenId)) return fail('No such screen.')
+        const screens = state.screens.map(s => s.id === action.screenId ? { ...s, name } : s)
+        return { ok: true, state: { ...state, screens } }
+      }
       const target = action.target.type === 'display' ? displayTarget(state, action.target.displayId) : { type: 'window' as const }
       if (typeof target === 'string') return fail(target)
-      const screen: Screen = { id: `screen-${state.nextScreen}`, name, layout: 'full', target }
+      const screen: Screen = { id: `screen-${state.nextScreen}`, name, layout: action.layout ?? 'full', target }
       return { ok: true, state: { ...state, screens: [...state.screens, screen], nextScreen: state.nextScreen + 1 } }
+    }
+    case 'set_screen_layout': {
+      if (!state.screens.some(s => s.id === action.screenId)) return fail('No such screen.')
+      const screens = state.screens.map(s => s.id === action.screenId ? { ...s, layout: action.layout } : s)
+      return { ok: true, state: { ...state, screens, changedAt: now } }
     }
     case 'assign_display': {
       if (!state.screens.some((s) => s.id === action.screenId)) return fail('No such screen.')
-      const target = displayTarget(state, action.displayId, action.screenId)
+      const target = action.displayId === null ? { type: 'window' as const } : displayTarget(state, action.displayId, action.screenId)
       if (typeof target === 'string') return fail(target)
       const screens = state.screens.map((s) => (s.id === action.screenId ? { ...s, target } : s))
       const lostSince = Object.fromEntries(Object.entries(state.lostSince).filter(([id]) => id !== action.screenId))
-      return { ok: true, state: { ...state, screens, lostSince } }
+      const outputStatus = { ...state.outputStatus }
+      if (outputStatus[action.screenId] === 'error') delete outputStatus[action.screenId]
+      return { ok: true, state: { ...state, screens, outputStatus, lostSince, missing: state.missing.filter(id => id !== action.screenId) } }
     }
     case 'reconnect': {
       const screen = state.screens.find((s) => s.id === action.screenId)
       if (!screen) return fail('No such screen.')
-      if (statusOf(screen, state) === 'lost') return fail(`Still can't find ${screen.name}'s display.`)
-      return { ok: true, state }
+      if (['lost', 'missing'].includes(statusOf(screen, state))) return fail(`Still can't find ${screen.name}'s display.`)
+      const outputStatus = { ...state.outputStatus }
+      if (outputStatus[action.screenId] === 'error') delete outputStatus[action.screenId]
+      return { ok: true, state: { ...state, outputStatus } }
+    }
+    case 'set_transition': {
+      const transition = { kind: action.kind, seconds: action.kind === 'cut' ? 0 : action.seconds ?? 0.4 }
+      return { ok: true, state: { ...state, service: { ...state.service, transition } } }
     }
     case 'go_live':
       if (!state.screens.length) return fail('Add a screen first')
-      return { ok: true, state: { ...state, onAir: true } }
+      return { ok: true, state: { ...state, onAir: true, changedAt: now } }
     case 'end_show':
-      return { ok: true, state: { ...state, onAir: false } }
+      return { ok: true, state: { ...state, onAir: false, outputStatus: {} } }
     case 'select_item':
       if (!state.service.items.some((i) => i.id === action.itemId)) return fail('No such item.')
       return { ok: true, state: { ...state, selectedItemId: action.itemId } }
@@ -301,6 +422,11 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       return pauseOnClear(setCleared(state, [action.layer], action.type === 'clear_layer', now), action.type === 'clear_layer' && action.layer === 'slide', now)
     case 'clear_all':
       return pauseOnClear(setCleared(state, ['background', 'slide', 'lowerThird', 'overlay'], true, now), true, now)
+    case 'set_layer_content': {
+      const layer = layerContent(state.service, action, now)
+      if (typeof layer === 'string') return fail(layer)
+      return { ok: true, state: { ...state, service: setLayer(state.service, action.layer, () => layer), changedAt: now } }
+    }
     case 'add_countdown': {
       const time = countdownTime(action.seconds, action.until)
       if (!time) return fail('Choose a duration or a time.')
@@ -317,6 +443,11 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
         kind: 'text', id, title: action.title.trim() || text.split('\n')[0] || 'Text',
         sections: [{ id, name: 'Text', slides }], arrangement: [id], themeId: 'deep',
       }, action.after)
+    }
+    case 'add_library_song': {
+      const song = state.library.find(entry => entry.id === action.libraryId)
+      if (!song) return fail('Song not found.')
+      return addItem(state, { ...copySong(song, 'song-' + state.nextItem), libraryId: song.id })
     }
     case 'add_song_from_lyrics':
       return addSong(state, action)
@@ -362,7 +493,8 @@ function addSong(state: ShowState, action: Extract<Action, { type: 'add_song_fro
   const id = `song-${state.nextItem}`
   const song = songFromLyrics(id, action.title, action.lyrics, action.linesPerSlide ?? 2)
   if (typeof song === 'string') return fail(song)
-  return addItem(state, song, action.after)
+  const entry = catalogSong(state.library, song)
+  return addItem({ ...state, library: entry.library }, entry.song, action.after)
 }
 
 /** Spec 9.5 Add: one text item per chosen draft item, after `after`; the first is selected and the toast offers Undo. */
@@ -426,6 +558,19 @@ function liveAfterReorder(live: Service['live'], before: Item, after: Item): Ser
   return nearest === undefined ? { itemId: null, cueIndex: null } : { itemId: before.id, cueIndex: nearest }
 }
 
+function updateLibrarySong(song: SongItem, serviceSong: SongItem,
+  action: Extract<Action, { type: 'rename_item' | 'update_slide' | 'set_arrangement' }>): SongItem {
+  if (action.type === 'rename_item') return { ...song, title: serviceSong.title }
+  const copy = copySong(serviceSong, song.id)
+  if (action.type === 'set_arrangement') return { ...song, arrangement: copy.arrangement }
+  for (const [i, section] of serviceSong.sections.entries()) {
+    const index = section.slides.findIndex(s => s.id === action.slideId)
+    const slide = copy.sections[i]?.slides[index]
+    if (slide) return withSlideLines(song, slide.id, slide.content.lines) ?? song
+  }
+  return song
+}
+
 type ItemEdit = Extract<Action, { type: 'update_slide' | 'set_arrangement' | 'delete_item' | 'rename_item' | 'move_item' }>
 
 /** Edits of one item. A changed slide that is live reaches the screens at once. */
@@ -433,8 +578,18 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
   const { items } = state.service
   const item = items.find((i) => i.id === action.itemId)
   if (!item) return fail('No such item.')
+  if (item.kind === 'song' && action.type === 'update_slide' && action.scope === 'library') {
+    const source = state.library.find(song => song.id === item.libraryId)
+    if (!source || source.linesPerSlide !== item.linesPerSlide ||
+        source.sections.some((section, i) => section.slides.length !== item.sections[i]?.slides.length)) {
+      return fail('The library slides are split differently. Choose This service only or add the library version.')
+    }
+  }
   const withItem = (next: Item | null, live = state.service.live): ShowState => ({
     ...state,
+    library: next?.kind === 'song' && 'scope' in action && action.scope === 'library'
+      ? state.library.map(song => song.id === next.libraryId ? updateLibrarySong(song, next, action) : song)
+      : state.library,
     service: { ...state.service, items: next ? items.map((i) => (i.id === item.id ? next : i)) : items.filter((i) => i !== item), live },
     changedAt: now,
   })
@@ -473,9 +628,12 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       const at = items.indexOf(item)
       const selectedItemId =
         state.selectedItemId === item.id ? (items[at + 1] ?? items[at - 1] ?? null)?.id ?? null : state.selectedItemId
-      const service = isLive
+      const shown = isLive
         ? setLayer(deleted.service, 'slide', (l) => ({ kind: 'slide', content: null, cleared: l.cleared, opacity: l.opacity }))
         : deleted.service
+      // A deleted countdown leaves the Overlay, so a later item can never take over its place on screen.
+      const service = setLayer(shown, 'overlay', l => l.kind === 'overlay' && l.content?.type === 'countdown' && l.content.itemId === item.id
+        ? { ...l, content: null } : l)
       return { ok: true, state: { ...deleted, service, selectedItemId, video: isLive ? null : deleted.video } }
     }
   }

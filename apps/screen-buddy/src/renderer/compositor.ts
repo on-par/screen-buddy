@@ -1,7 +1,8 @@
 // The compositor: raw WebGL2, at most one quad per layer, bottom to top (spec 1.1, Q-C).
 // Outputs draw with it full size; the control window draws its previews with the same code.
-import type { FrameReport, Snapshot, SnapshotLayer } from '../shared/model'
-import { cssFont, displayLines, fontLoadKey, outlinePx, placeBlock, shadowOf, type ResolvedStyle } from '../shared/style'
+import type { FrameReport, OverlayPicture, Snapshot, SnapshotLayer } from '../shared/model'
+import { overlayText } from '../shared/overlay'
+import { BUILT_IN_STYLE, cssFont, displayLines, fontLoadKey, outlinePx, placeBlock, shadowOf, type ResolvedStyle } from '../shared/style'
 import { fitText, slideTextBox } from '../shared/text-fit'
 import { backgroundName, fitScale } from '../shared/media'
 import type { MediaFrames } from './media-pool'
@@ -132,18 +133,121 @@ function textCanvas(lines: string[], style: ResolvedStyle, width: number, height
   return canvas
 }
 
+const SANS = '"Inter Variable", sans-serif'
+const MONO = '"Geist Mono Variable", monospace'
+
+function drawingSurface(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D | null] {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) console.warn('[screen-buddy] compositor-text failed code=NO_2D_CONTEXT')
+  return [canvas, ctx]
+}
+
+function roundedBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string): void {
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.roundRect(x, y, w, h, h * 0.18)
+  ctx.fill()
+}
+
+/** Lower third (spec 13.7): title over subtitle in a dark box, bottom left, inside the safe area. */
+function lowerThirdCanvas(title: string, subtitle: string, width: number, height: number): HTMLCanvasElement {
+  const [canvas, ctx] = drawingSurface(width, height)
+  if (!ctx) return canvas
+  const titleSize = height * 0.05
+  const subSize = height * 0.032
+  ctx.font = `600 ${titleSize}px ${SANS}`
+  const titleWidth = ctx.measureText(title).width
+  ctx.font = `400 ${subSize}px ${SANS}`
+  const subWidth = ctx.measureText(subtitle).width
+  const pad = height * 0.025
+  const boxWidth = Math.min(width * 0.88, Math.max(titleWidth, subWidth) + pad * 3)
+  const boxHeight = pad * 2 + (title ? titleSize * 1.2 : 0) + (subtitle ? subSize * 1.3 : 0)
+  const x = width * 0.06
+  const y = height * 0.9 - boxHeight
+  roundedBox(ctx, x, y, boxWidth, boxHeight, 'rgba(13, 14, 18, 0.86)')
+  ctx.fillStyle = '#6366F1'
+  ctx.fillRect(x, y + pad, pad * 0.3, boxHeight - pad * 2)
+  ctx.textBaseline = 'top'
+  let line = y + pad
+  if (title) {
+    ctx.font = `600 ${titleSize}px ${SANS}`
+    ctx.fillStyle = '#FFFFFF'
+    ctx.fillText(title, x + pad * 1.5, line, boxWidth - pad * 2)
+    line += titleSize * 1.2
+  }
+  if (subtitle) {
+    ctx.font = `400 ${subSize}px ${SANS}`
+    ctx.fillStyle = '#C7CAD6'
+    ctx.fillText(subtitle, x + pad * 1.5, line, boxWidth - pad * 2)
+  }
+  return canvas
+}
+
+/**
+ * Overlay (spec 13.7): a chip at top right (countdown, clock, a chip message) or a banner along the bottom.
+ * `strip` draws it right-aligned in a Stage screen's clock strip, beside the clock (AC 37).
+ */
+function overlayCanvas(overlay: OverlayPicture, text: string, width: number, height: number, strip: boolean): HTMLCanvasElement {
+  const [canvas, ctx] = drawingSurface(width, height)
+  if (!ctx) return canvas
+  const timer = overlay.type !== 'message'
+  const label = overlay.type === 'countdown' ? overlay.title.toUpperCase() : ''
+  ctx.textBaseline = 'middle'
+  if (overlay.type === 'message' && overlay.placement === 'banner' && !strip) {
+    const h = height * 0.11
+    ctx.fillStyle = 'rgba(13, 14, 18, 0.88)'
+    ctx.fillRect(0, height - h, width, h)
+    ctx.font = `600 ${h * 0.42}px ${SANS}`
+    ctx.fillStyle = '#FFFFFF'
+    ctx.textAlign = 'center'
+    ctx.fillText(text, width / 2, height - h / 2, width * 0.9)
+    return canvas
+  }
+  const size = strip ? height * 0.42 : height * 0.045
+  const labelSize = size * 0.55
+  ctx.font = `600 ${size}px ${timer ? MONO : SANS}`
+  const textWidth = ctx.measureText(text).width
+  ctx.font = `600 ${labelSize}px ${SANS}`
+  const labelWidth = label ? ctx.measureText(label).width + size * 0.6 : 0
+  const pad = size * 0.5
+  const boxWidth = Math.min(width * 0.6, textWidth + labelWidth + pad * 2)
+  const boxHeight = size * 1.7
+  const x = width - boxWidth - (strip ? width * 0.05 : width * 0.04)
+  const y = strip ? (height - boxHeight) / 2 : height * 0.05
+  if (!strip) roundedBox(ctx, x, y, boxWidth, boxHeight, 'rgba(13, 14, 18, 0.82)')
+  if (label) {
+    ctx.fillStyle = '#A5B4FC'
+    ctx.fillText(label, x + pad, y + boxHeight / 2, labelWidth)
+  }
+  ctx.font = `600 ${size}px ${timer ? MONO : SANS}`
+  ctx.fillStyle = '#FFFFFF'
+  ctx.fillText(text, x + pad + labelWidth, y + boxHeight / 2, boxWidth - pad * 2 - labelWidth)
+  return canvas
+}
+
 export interface Compositor {
   /** Draws `snapshot` at `width`×`height` device pixels at time `seconds`, and says what it drew. */
   draw(snapshot: Snapshot, width: number, height: number, seconds: number): FrameReport
   readonly canvas: HTMLCanvasElement
 }
 
-const report = (layer: SnapshotLayer): FrameReport['layers'][number] =>
-  layer.kind === 'slide'
-    ? { kind: 'slide', text: displayLines(layer.lines, layer.style.caps).join('\n'), font: layer.style.font.family, color: layer.style.color, opacity: layer.opacity }
-    : layer.kind === 'media'
-      ? { kind: 'media', media: layer.media.name, opacity: layer.opacity }
-      : { kind: 'background', media: backgroundName(layer.media), opacity: layer.opacity }
+const report = (now: number) => (layer: SnapshotLayer): FrameReport['layers'][number] => {
+  switch (layer.kind) {
+    case 'slide':
+      return { kind: 'slide', text: displayLines(layer.lines, layer.style.caps).join('\n'), font: layer.style.font.family, color: layer.style.color, opacity: layer.opacity }
+    case 'media':
+      return { kind: 'media', media: layer.media.name, opacity: layer.opacity }
+    case 'lowerThird':
+      return { kind: 'lowerThird', text: [layer.title, layer.subtitle].filter(Boolean).join('\n'), opacity: layer.opacity }
+    case 'overlay':
+      return { kind: 'overlay', text: overlayText(layer.overlay, now), opacity: layer.opacity }
+    default:
+      return { kind: 'background', media: backgroundName(layer.media), opacity: layer.opacity }
+  }
+}
 
 /** `onFontLoaded` runs after a lyric font settles, so still pictures can be drawn again with their text. */
 export function createCompositor(
@@ -164,7 +268,7 @@ export function createCompositor(
   // One texture per media element; a frame is uploaded only when the element has a new one (Q-X 3: none after 'ended').
   const mediaTextures = new WeakMap<object, { texture: WebGLTexture; version: number }>()
 
-  const mediaTexture = (frame: NonNullable<ReturnType<MediaFrames['frame']>>): WebGLTexture => {
+  const mediaTexture = (frame: NonNullable<ReturnType<MediaFrames['frame']>> | { source: HTMLCanvasElement; version: number }): WebGLTexture => {
     let entry = mediaTextures.get(frame.source)
     if (!entry) {
       const texture = gl.createTexture()
@@ -225,13 +329,12 @@ export function createCompositor(
     return false
   }
 
-  const textTexture = (lines: string[], style: ResolvedStyle, width: number, height: number): WebGLTexture => {
-    const key = `${width}x${height}|${JSON.stringify(style)}|${lines.join('\n')}`
+  const textureFor = (key: string, draw: () => HTMLCanvasElement): WebGLTexture => {
     const cached = textures.get(key)
     if (cached) return cached
     const texture = gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D, texture)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, textCanvas(lines, style, width, height))
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, draw())
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
@@ -244,9 +347,39 @@ export function createCompositor(
     return texture
   }
 
+  // A single clock strip shared by Stage previews. Grow to the largest width and upload at most once per tick.
+  const clock = { source: document.createElement('canvas'), version: 0 }
+  let lastSecond = -1
+  const clockTexture = (width: number) => {
+    const second = Math.floor(Date.now() / 1000)
+    const surface = clock.source
+    if (lastSecond !== second || width > surface.width) {
+      lastSecond = second
+      clock.version++
+      if (clock.version === 1 || width > surface.width) {
+        surface.width = width
+        surface.height = Math.ceil(width * 0.15 * 9 / 16)
+      }
+      const ctx = surface.getContext('2d')
+      if (ctx) {
+        ctx.clearRect(0, 0, surface.width, surface.height)
+        ctx.font = '600 ' + surface.width * 0.037 + 'px "Geist Mono Variable", monospace'
+        ctx.fillStyle = '#FFFFFF'
+        const time = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+        ctx.fillText(time, surface.width * 0.05, surface.height * 2 / 3)
+      } else console.warn('[screen-buddy] stage failed code=NO_2D_CONTEXT')
+    }
+    return mediaTexture(clock)
+  }
+
   return {
     canvas,
     draw(snapshot, width, height, seconds) {
+      const now = Date.now()
+      const overlayTexture = (layer: Extract<SnapshotLayer, { kind: 'overlay' }>, w: number, h: number, strip: boolean) => {
+        const text = overlayText(layer.overlay, now)
+        return textureFor(JSON.stringify([w, h, strip, layer.overlay, text]), () => overlayCanvas(layer.overlay, text, w, h, strip))
+      }
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width
         canvas.height = height
@@ -254,6 +387,42 @@ export function createCompositor(
       gl.viewport(0, 0, width, height)
       gl.clearColor(0, 0, 0, 1)
       gl.clear(gl.COLOR_BUFFER_BIT)
+      if (snapshot.stage) {
+        const stage = snapshot.stage
+        const opacity = stage.opacity ?? 1
+        const clockHeight = Math.round(height * 0.15)
+        const currentHeight = Math.round(height * 0.5)
+        const nextHeight = height - currentHeight - clockHeight
+        const words = (lines: string[], size: number, color: string, h: number, alpha: number) => {
+          if (!lines.length || !alpha) return
+          const style = { ...BUILT_IN_STYLE, size, color, align: 'left' as const }
+          const key = JSON.stringify([width, h, style, lines])
+          const texture = textureFor(key, () => textCanvas(lines, style, width, h))
+          drawTexture(texture, alpha, 0, { x: 1, y: 1 })
+          gl.drawArrays(gl.TRIANGLES, 0, 3)
+        }
+        gl.viewport(0, height - currentHeight, width, currentHeight)
+        let hasCurrent = false
+        for (const layer of snapshot.layers) {
+          if (layer.kind !== 'slide') continue
+          if (layer.lines.length === stage.current.length && layer.lines.every((line, i) => line === stage.current[i])) hasCurrent = true
+          words(layer.lines, 5, '#FFFFFF', currentHeight, layer.opacity)
+        }
+        if (!hasCurrent) words(stage.current, 5, '#FFFFFF', currentHeight, opacity)
+        gl.viewport(0, clockHeight, width, nextHeight)
+        drawSolid('#16161d', opacity, 0)
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+        words(stage.next, 3.6, '#A5B4FC', nextHeight, opacity)
+        gl.viewport(0, 0, width, clockHeight)
+        drawTexture(clockTexture(width), opacity, 0, { x: 1, y: 1 })
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+        for (const layer of snapshot.layers) {
+          if (layer.kind !== 'overlay') continue
+          drawTexture(overlayTexture(layer, width, clockHeight, true), layer.opacity, 0, { x: 1, y: 1 })
+          gl.drawArrays(gl.TRIANGLES, 0, 3)
+        }
+        return { layers: snapshot.layers.map(report(now)) }
+      }
       const frameSize = { width, height }
       for (const layer of snapshot.layers) {
         if (layer.kind === 'background') {
@@ -276,13 +445,20 @@ export function createCompositor(
           const frame = media?.frame(layer.media)
           if (!frame) continue
           drawTexture(mediaTexture(frame), layer.opacity, 0, fitScale(frame, frameSize, layer.fit ?? 'fit'))
+        } else if (layer.kind === 'lowerThird') {
+          const { title, subtitle } = layer
+          drawTexture(textureFor(JSON.stringify([width, height, 'lowerThird', title, subtitle]), () => lowerThirdCanvas(title, subtitle, width, height)), layer.opacity, 0, { x: 1, y: 1 })
+        } else if (layer.kind === 'overlay') {
+          drawTexture(overlayTexture(layer, width, height, false), layer.opacity, 0, { x: 1, y: 1 })
         } else {
           if (!fontReady(layer.style.font)) continue
-          drawTexture(textTexture(layer.lines, layer.style, width, height), layer.opacity, 0, { x: 1, y: 1 })
+          const key = JSON.stringify([width, height, layer.style, layer.lines])
+          const texture = textureFor(key, () => textCanvas(layer.lines, layer.style, width, height))
+          drawTexture(texture, layer.opacity, 0, { x: 1, y: 1 })
         }
         gl.drawArrays(gl.TRIANGLES, 0, 3)
       }
-      return { layers: snapshot.layers.map(report) }
+      return { layers: snapshot.layers.map(report(now)) }
     },
   }
 }

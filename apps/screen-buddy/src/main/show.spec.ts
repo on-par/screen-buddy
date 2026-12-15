@@ -42,6 +42,8 @@ const showing = (output: Output | undefined): string[] =>
   (output?.shown.at(-1)?.layers ?? []).map((l) => {
     if (l.kind === 'slide') return l.lines.join(' / ')
     if (l.kind === 'media') return `media:${l.media.name}`
+    if (l.kind === 'lowerThird') return `lowerThird:${l.title} / ${l.subtitle}`
+    if (l.kind === 'overlay') return `overlay:${l.overlay.type}`
     return `background:${l.media.type === 'color' ? l.media.value : l.media.ref.type === 'builtin' ? l.media.ref.id : l.media.ref.name}`
   })
 
@@ -581,14 +583,16 @@ describe('a display that goes away mid-show', () => {
     expect(show.view().notice).toEqual({ id: 2, text: 'Lobby is back.' })
   })
 
-  it('does not come back on a different display, even one with the same label and size (42, 44)', () => {
+  it('matches only a unique free display by name and native dimensions (41, 42, 44)', () => {
     const { displays, windows, screen } = liveWithThree()
     displays.unplug(tv.id)
 
-    displays.plug({ ...tv, id: '7' })
-
+    displays.plug({ ...tv, id: '6', scaleFactor: 2 })
     expect(windows.opened.map((o) => o.placement.displayId)).toEqual(['2', null])
     expect(screen('Lobby')?.status).toBe('lost')
+    displays.plug({ ...tv, id: '7' })
+    expect(screen('Lobby')?.status).toBe('live')
+    expect(windows.opened.map(o => o.placement.displayId)).toContain('7')
   })
 
   it('Reconnect with no display says it still cannot find it; once back, Reconnect is quiet (42)', () => {
@@ -776,4 +780,116 @@ describe('the operator display is the one the control window is on', () => {
 
     expect(screen('Main')?.status).toBe('lost')
   })
+})
+
+it('a missing projector stays off the operator display and never chooses between two matches (42–45)', () => {
+  const { show, ok } = setUp()
+  ok(addMain, addBooth)
+  const displays = new FakeDisplays([laptop])
+  const windows = recorder()
+  const control = { getBounds: () => over(laptop), setBounds: () => undefined }
+  const restored = runShow(displays, windows, control, amazingGraceService(), Date.now, {}, show.state().screens)
+  restored.act({ type: 'go_live' })
+  expect(restored.view().screens[0]?.subtitle).toBe('Display not found')
+  displays.plug({ ...projector, id: '5' }, { ...projector, id: '6' })
+  expect(windows.opened.map(w => w.placement.displayId)).toEqual([null])
+  restored.act({ type: 'assign_display', screenId: 'screen-1', displayId: '5' })
+  expect(windows.opened.map(w => w.placement.displayId)).toContain('5')
+})
+
+it('Stage follows the current and next lyrics without the background (38)', () => {
+  const { ok, outputOf, screen } = setUp()
+  ok(addMain, { type: 'add_screen', layout: 'stage', name: 'Stage', target: { type: 'window' } }, cue(0), { type: 'go_live' })
+  expect(showing(outputOf(null))).toEqual([VERSE_1.join(' / ')])
+  expect(screen('Stage')?.snapshot.stage).toMatchObject({ current: VERSE_1, next: VERSE_1B })
+  expect(outputOf(null)?.shown.at(-1)?.stage).toEqual(screen('Stage')?.snapshot.stage)
+  ok(cue(7))
+  expect(outputOf(null)?.shown.at(-1)?.stage?.next).toEqual(['End of service'])
+})
+
+it('Fade carries the chosen duration to every output and Cut removes it (35)', () => {
+  const { ok, act, outputOf } = setUp()
+  ok(addMain, { type: 'go_live' }, { type: 'set_transition', kind: 'fade' }, cue(0))
+  expect(outputOf('2')?.shown.at(-1)?.transition).toEqual({ kind: 'fade', seconds: 0.4 })
+  expect(act({ type: 'set_transition', kind: 'fade', seconds: 2.1 }).ok).toBe(false)
+  ok({ type: 'set_transition', kind: 'fade', seconds: 1 }, cue(1))
+  expect(outputOf('2')?.shown.at(-1)?.transition).toEqual({ kind: 'fade', seconds: 1 })
+  ok({ type: 'set_transition', kind: 'cut' })
+  expect(outputOf('2')?.shown.at(-1)?.transition).toEqual({ kind: 'cut' })
+})
+
+it('a half-complete fade blends the two slides and leaves an unchanged background alone (35)', async () => {
+  const { blend } = await import('../shared/transition')
+  const { ok, tick, outputOf } = setUp()
+  ok(addMain, { type: 'set_transition', kind: 'fade' }, { type: 'go_live' }, cue(0))
+  tick(500)
+  ok(cue(1))
+  const frames = outputOf('2')?.shown
+  const old = frames?.at(-2)
+  const next = frames?.at(-1)
+  if (!old || !next) throw new Error('Expected two cues')
+  expect(blend(old, next, next.at + 200).layers.map(l => l.opacity)).toEqual([1, 0.5, 0.5])
+  expect(blend(old, next, next.at + 400)).toEqual(next)
+})
+
+it('assigns a lost screen to a window and changes layout without moving the cue (38, 43)', () => {
+  const { ok, displays, outputOf, screen } = setUp()
+  ok(addMain, cue(1), { type: 'go_live' })
+  displays.unplug(projector.id)
+  ok({ type: 'assign_display', screenId: 'screen-1', displayId: null },
+    { type: 'set_screen_layout', screenId: 'screen-1', layout: 'stage' })
+  expect(outputOf(null)?.shown.at(-1)?.stage?.current).toEqual(VERSE_1B)
+  expect(screen('Main')?.layout).toBe('stage')
+  ok({ type: 'set_screen_layout', screenId: 'screen-1', layout: 'full' })
+  expect(showing(outputOf(null))).toEqual(['background:aurora', VERSE_1B.join(' / ')])
+})
+
+it('Undo restores cleared layers, and never brings an earlier cue back (33, 13.9)', () => {
+  const { ok, outputOf } = setUp()
+  ok(addMain, cue(0), { type: 'go_live' }, { type: 'clear_all' }, { type: 'undo' })
+  expect(showing(outputOf('2'))).toEqual(['background:aurora', VERSE_1.join(' / ')])
+  ok({ type: 'redo' })
+  expect(showing(outputOf('2'))).toEqual([])
+  ok(cue(1), { type: 'undo' })
+  expect(showing(outputOf('2'))).toEqual(['background:aurora', VERSE_1B.join(' / ')])
+})
+
+it('Go Live starts the selected fade now and clearing mid-fade never flashes a full-strength cue', async () => {
+  const { transitionFrame } = await import('../shared/transition')
+  const { ok, tick, outputOf } = setUp()
+  ok(addMain, cue(0), { type: 'set_transition', kind: 'fade' })
+  tick(1000)
+  ok({ type: 'go_live' })
+  const first = outputOf('2')?.shown.at(-1)
+  if (!first) throw new Error('Expected a live picture')
+  expect(first.at).toBe(2000)
+  const frame = transitionFrame()
+  frame(first, first.at + 500)
+  tick(1000)
+  ok(cue(1))
+  const second = outputOf('2')?.shown.at(-1)
+  if (!second) throw new Error('Expected the next cue')
+  const before = frame(second, second.at + 100)
+  expect(before.layers.map(l => l.opacity)).toEqual([1, 0.75, 0.25])
+  tick(100)
+  ok({ type: 'clear_all' })
+  const cleared = outputOf('2')?.shown.at(-1)
+  if (!cleared) throw new Error('Expected clear')
+  expect(frame(cleared, cleared.at).layers).toEqual(before.layers)
+  expect(frame(cleared, cleared.at + 400).layers).toEqual([])
+})
+
+it('undoes screen setup off air without shutting down live outputs (13.9)', () => {
+  const { ok, act, screen, outputOf } = setUp()
+  ok(addMain, { type: 'undo' })
+  expect(screen('Main')).toBeUndefined()
+  ok({ type: 'redo' }, { type: 'go_live' })
+  expect(act({ type: 'undo' }).ok).toBe(false)
+  expect(act({ type: 'remove_screen', screenId: 'screen-1' }).ok).toBe(false)
+  expect(outputOf('2')).toBeDefined()
+  ok({ type: 'end_show' })
+  expect(act({ type: 'remove_screen', screenId: 'screen-1' }).ok).toBe(true)
+  expect(screen('Main')).toBeUndefined()
+  ok({ type: 'undo' })
+  expect(screen('Main')?.status).toBe('ready')
 })

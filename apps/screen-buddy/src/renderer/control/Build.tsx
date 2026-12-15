@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { splitLyrics, type LinesPerSlide } from '../../shared/lyrics'
 import type { Snapshot } from '../../shared/model'
 import type { ControlView, ItemView } from '../../shared/view'
+import { SongScope, type SongEdit } from './SongScope'
 import { MusicIcon } from './icons'
 import { act, Popover } from './parts'
 import { Preview } from './Preview'
@@ -18,7 +19,7 @@ interface Cluster {
 }
 
 /** One section: its chip and its slide cards. Item slides can be edited in place (AC 12). */
-function SectionCluster({ cluster, color, itemId, onScreen }: { onScreen: boolean; cluster: Cluster; color: string; itemId: string | null }) {
+function SectionCluster({ cluster, color, itemId, onScreen, edit }: { edit: (change: SongEdit) => void; onScreen: boolean; cluster: Cluster; color: string; itemId: string | null }) {
   const [editing, setEditing] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [pending, setPending] = useState<string | null>(null)
@@ -35,9 +36,9 @@ function SectionCluster({ cluster, color, itemId, onScreen }: { onScreen: boolea
       return
     }
     setPending(null)
-    void act({ type: 'update_slide', itemId, slideId, lines: text.split('\n') }).then(result => {
-      if (result && !result.ok) setError(result.error)
-    })
+    if (cluster.slides.find(slide => slide.id === slideId)?.lines.join('\n') !== text) {
+      edit({ type: 'update_slide', itemId, slideId, lines: text.split('\n') })
+    }
   }
   return (
     <section className="cluster" aria-label={`${cluster.name} section`}>
@@ -93,9 +94,9 @@ function SectionCluster({ cluster, color, itemId, onScreen }: { onScreen: boolea
 }
 
 /** Arrangement strip (spec 8.5): play order; for a song in the service, remove an entry or add a section again. */
-function Arrangement({ names, item }: { names: { key: string; name: string; color: string }[]; item: ItemView | null }) {
+function Arrangement({ names, item, edit }: { edit: (change: SongEdit) => void; names: { key: string; name: string; color: string }[]; item: ItemView | null }) {
   const [adding, setAdding] = useState(false)
-  const set = (sectionIds: string[]) => item && void act({ type: 'set_arrangement', itemId: item.id, sectionIds })
+  const set = (sectionIds: string[]) => item && edit({ type: 'set_arrangement', itemId: item.id, sectionIds })
   return (
     <div className="arrangement glass" aria-label="Arrangement">
       <h3>Arrangement</h3>
@@ -187,6 +188,13 @@ export function Build({
 }) {
   const [error, setError] = useState<string | null>(null)
   const item = mode === 'item' ? (view.items.find((i) => i.id === view.selectedItemId) ?? null) : null
+  const [pending, setPending] = useState<SongEdit | null>(null)
+  const applyEdit = (change: SongEdit) => {
+    void act(change).then(result => {
+      if (result && !result.ok) setError(result.error)
+    })
+  }
+  const edit = (change: SongEdit) => item?.kind === 'song' ? setPending(change) : applyEdit(change)
   const split = useMemo(() => splitLyrics(draft.lyrics, lines), [draft.lyrics, lines])
 
   const clusters: Cluster[] = item
@@ -260,13 +268,18 @@ export function Build({
         </div>
       )}
 
+      {pending && <SongScope title={item?.title ?? ''} onChoose={scope => {
+        setPending(null)
+        if (scope) applyEdit({ ...pending, scope })
+      }} />}
+      {item && error && <div role="alert" className="warn-text">{error}</div>}
       <div className="clusters" aria-label="Sections">
         {clusters.length ? (
-          clusters.map((cluster) => <SectionCluster onScreen={view.onAir && view.onScreenItem === item?.id} key={`${item?.id ?? 'draft'}-${cluster.key}`} cluster={cluster} color={colorOf(cluster.key) ?? ''} itemId={item?.id ?? null} />)
+          clusters.map((cluster) => <SectionCluster edit={edit} onScreen={view.onAir && view.onScreenItem === item?.id} key={`${item?.id ?? 'draft'}-${cluster.key}`} cluster={cluster} color={colorOf(cluster.key) ?? ''} itemId={item?.id ?? null} />)
         ) : (
           <div className="ghost-cluster">Slides appear here</div>
         )}
-        {item?.kind !== 'text' && clusters.length > 0 && <Arrangement names={names} item={item} />}
+        {item?.kind !== 'text' && clusters.length > 0 && <Arrangement edit={edit} names={names} item={item} />}
       </div>
 
       {mode === 'new' && (

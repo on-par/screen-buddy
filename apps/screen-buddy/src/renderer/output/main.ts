@@ -2,6 +2,7 @@
 import '@fontsource-variable/inter'
 import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/geist-mono'
+import { transitionFrame } from '../../shared/transition'
 import type { Snapshot } from '../../shared/model'
 import { createCompositor } from '../compositor'
 import { mediaPool } from '../media-pool'
@@ -14,6 +15,7 @@ const compositor = createCompositor(canvas, false, media)
 if (compositor) {
   let snapshot: Snapshot = { layers: [], transition: { kind: 'cut' }, at: 0 }
   // What is on screen: the latest snapshot, or the one before while a taken video is still loading (Q-X 5).
+  const picture = transitionFrame()
   let shown = snapshot
   let reported = ''
   window.output.onSnapshot((next) => {
@@ -21,9 +23,10 @@ if (compositor) {
   })
   const frame = (ms: number): void => {
     const now = Date.now()
-    media.update(snapshot, now)
+    const visible = picture(snapshot, now)
+    media.update(visible, now)
     const step = media.loadStep(snapshot, now)
-    if (step !== 'hold') shown = snapshot
+    if (step !== 'hold') shown = visible
     const width = Math.round(canvas.clientWidth * devicePixelRatio)
     const height = Math.round(canvas.clientHeight * devicePixelRatio)
     const drawn = compositor.draw(shown, width, height, ms / 1000)

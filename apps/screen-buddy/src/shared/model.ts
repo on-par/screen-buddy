@@ -12,6 +12,7 @@ export interface Rect {
 }
 
 export interface DisplayInfo {
+  scaleFactor?: number
   id: string
   label: string
   bounds: Rect
@@ -37,6 +38,7 @@ export interface Section {
 
 export interface SongItem {
   kind: 'song'
+  libraryId?: string
   id: string
   title: string
   credit?: { title: string; subtitle: string }
@@ -66,13 +68,36 @@ export type Item = SongItem | TextItem | MediaItem | CountdownItem
 export type Layer =
   | { kind: 'background'; content: BackgroundSpec | null; cleared: boolean; opacity: number }
   | { kind: 'slide'; content: { itemId: string; slideId: string } | null; cleared: boolean; opacity: number }
-  | { kind: 'lowerThird' | 'overlay'; content: null; cleared: boolean; opacity: number }
+  | { kind: 'lowerThird'; content: LowerThird | null; cleared: boolean; opacity: number }
+  | { kind: 'overlay'; content: Overlay | null; cleared: boolean; opacity: number }
+
+/** Lower third content (spec 13.7): a name and a line under it. */
+export interface LowerThird {
+  title: string
+  subtitle: string
+}
+
+/** Overlay content (spec 13.7, 16). A countdown keeps when it ends, so every screen counts to the same moment. */
+export type Overlay =
+  | { type: 'countdown'; itemId: string; endsAt: number }
+  | { type: 'clock'; hour24: boolean }
+  | { type: 'message'; text: string; placement: 'chip' | 'banner' }
+
+/** What the operator puts on Lower third or Overlay. A countdown is named by its item; Start works out when it ends. */
+export type LayerContentInput =
+  | { layer: 'lowerThird'; content: LowerThird }
+  | { layer: 'overlay'; content: { type: 'countdown'; itemId: string } | Extract<Overlay, { type: 'clock' | 'message' }> }
+
+/** An overlay as an output draws it: a countdown carries its end and title, the clock its hour format. */
+export type OverlayPicture =
+  | { type: 'countdown'; endsAt: number; title: string }
+  | Extract<Overlay, { type: 'clock' | 'message' }>
 
 export interface Service {
   id: string
   name: string
   items: Item[]
-  transition: { kind: 'cut'; seconds: number }
+  transition: { kind: 'cut' | 'fade'; seconds: number }
   /** Fixed order: background, slide, lowerThird, overlay. */
   layers: Layer[]
   /** The last live cue. */
@@ -95,12 +120,19 @@ export type ScreenTarget = { type: 'display'; displayKey: DisplayKey } | { type:
 export interface Screen {
   id: string
   name: string
-  layout: 'full'
+  layout: 'full' | 'stage'
   target: ScreenTarget
 }
 
+export function screenNameError(screens: Pick<Screen, 'id' | 'name'>[], name: string, exceptId?: string): string | null {
+  const trimmed = name.trim()
+  if (!trimmed) return 'Name the screen.'
+  if (screens.some(s => s.id !== exceptId && s.name.toLowerCase() === trimmed.toLowerCase())) return 'That name is taken.'
+  return null
+}
+
 /** Spec 14.1, the states this slice has. */
-export type ScreenStatus = 'ready' | 'live' | 'lost'
+export type ScreenStatus = 'opening' | 'error' | 'missing' | 'ready' | 'live' | 'lost'
 
 /** One cue: a slide at a position in an item's arrangement. */
 export interface CueRef {
@@ -110,9 +142,13 @@ export interface CueRef {
 
 /** Everything the operator (or a later API) can ask the show to do. Names follow spec 10.6. */
 export type Action =
-  | { type: 'add_screen'; name: string; target: { type: 'display'; displayId: string } | { type: 'window' } }
-  | { type: 'assign_display'; screenId: string; displayId: string }
+  | { type: 'add_screen'; layout?: Screen['layout']; name: string; target: { type: 'display'; displayId: string } | { type: 'window' } }
+  | { type: 'assign_display'; screenId: string; displayId: string | null }
+  | { type: 'remove_screen'; screenId: string }
+  | { type: 'rename_screen'; screenId: string; name: string }
+  | { type: 'set_screen_layout'; screenId: string; layout: Screen['layout'] }
   | { type: 'reconnect'; screenId: string }
+  | { type: 'set_transition'; kind: 'cut' | 'fade'; seconds?: number }
   | { type: 'go_live' }
   | { type: 'end_show' }
   | { type: 'select_item'; itemId: string }
@@ -122,15 +158,17 @@ export type Action =
   | { type: 'clear_layer'; layer: LayerKind }
   | { type: 'restore_layer'; layer: LayerKind }
   | { type: 'clear_all' }
+  | ({ type: 'set_layer_content' } & LayerContentInput)
+  | { type: 'add_library_song'; libraryId: string }
   | { type: 'add_song_from_lyrics'; title: string; lyrics: string; linesPerSlide?: 1 | 2 | 3 | 4; after?: string }
   | { type: 'add_countdown'; title: string; seconds?: number; until?: string; after?: string }
   | { type: 'add_text_item'; title: string; text: string; after?: string }
   | { type: 'import_notes'; name: string; text?: string; format?: 'txt' | 'md' | 'pdf' | 'paste'; paragraphs?: DocxParagraph[]; skipped?: Partial<Skipped> }
   | { type: 'close_notes' }
   | { type: 'add_notes'; items: NotesItemInput[]; after?: string }
-  | { type: 'update_slide'; itemId: string; slideId: string; lines: string[] }
-  | { type: 'set_arrangement'; itemId: string; sectionIds: string[] }
-  | { type: 'rename_item'; itemId: string; title: string }
+  | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[] }
+  | { type: 'set_arrangement'; scope?: 'service' | 'library'; itemId: string; sectionIds: string[] }
+  | { type: 'rename_item'; scope?: 'service' | 'library'; itemId: string; title: string }
   | { type: 'move_item'; itemId: string; before: string | null }
   | { type: 'undo' }
   | { type: 'redo' }
@@ -149,11 +187,14 @@ export type ActionResult = { ok: true } | { ok: false; error: string }
 export type SnapshotLayer =
   | { kind: 'background'; media: BackgroundSpec['media']; dim: number; opacity: number }
   | { kind: 'slide'; lines: string[]; opacity: number; style: ResolvedStyle }
+  | { kind: 'lowerThird'; title: string; subtitle: string; opacity: number }
+  | { kind: 'overlay'; overlay: OverlayPicture; opacity: number }
   | MediaSnapshotLayer
 
 export interface Snapshot {
+  stage?: { opacity?: number; current: string[]; next: string[] }
   layers: SnapshotLayer[]
-  transition: { kind: 'cut' }
+  transition: { kind: 'cut' } | { kind: 'fade'; seconds: number }
   /** When this content takes effect (ms since epoch). */
   at: number
   /** Media URLs to load ahead: the next cue's video (Q-X 5). */

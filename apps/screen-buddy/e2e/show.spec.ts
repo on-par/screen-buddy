@@ -151,8 +151,8 @@ test('a display unplugged mid-show, Reconnect, return and Pick another display (
   await control.keyboard.press('Space')
   await expect.poll(() => slides(launched)).toEqual({ '2': VERSE_2, window: VERSE_2 })
 
-  // 42, 44: a different display, even with the same label and size, does not bring it back.
-  launched.displays([laptop, projector, side, { ...tv, id: '7' }])
+  // 42, 44: two identical candidates cannot be safely matched.
+  launched.displays([laptop, projector, side, { ...tv, id: '7' }, { ...tv, id: '8' }])
   await expect(card(control, 'Lobby')).toContainText('Display unplugged')
   await control.getByRole('button', { name: 'Reconnect' }).click()
   await expect(control.getByRole('alert')).toContainText("Still can't find Lobby's display.")
@@ -171,6 +171,7 @@ test('a display unplugged mid-show, Reconnect, return and Pick another display (
   const picker = control.getByRole('dialog', { name: 'Pick a display' })
   await expect(picker.getByRole('button', { name: /Projector/ })).toBeDisabled()
   await picker.getByRole('button', { name: /Side TV/ }).click()
+  await picker.getByRole('button', { name: 'Apply live' }).click()
   await expect.poll(() => slides(launched)).toEqual({ '2': VERSE_2, '4': VERSE_2, window: VERSE_2 })
   await expect(card(control, 'Lobby')).toContainText('Side TV')
 

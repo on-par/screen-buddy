@@ -10,12 +10,12 @@ import { MonitorIcon } from './icons'
 import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
 import { MediaControls, useAudioView } from './MediaControls'
-import { act, DisplayRows, Popover, useShake } from './parts'
+import { act, Popover, useShake } from './parts'
 import { warn } from '../../shared/warn'
-import { Canvas } from './Screens'
+import { Canvas, ScreenMenu } from './Screens'
 import { ImportBox, ReviewSheet, useNotesReader } from './NotesSheet'
 
-type Tab = 'build' | 'show'
+type Tab = 'build' | 'show' | 'screens'
 const LINE_CHOICES: LinesPerSlide[] = [1, 2, 3, 4]
 
 /** The Build view's lines-per-slide control (spec 4.3), in the toolbar. */
@@ -44,12 +44,20 @@ function Toolbar({ view, soundMissing, tab, setTab, lines, setLines, onStyle }: 
       <nav className="tabs" aria-label="Views">
         <button type="button" className="tab" aria-current={tab === 'build' ? 'page' : undefined} onClick={() => setTab('build')}>Build</button>
         <button type="button" className="tab" aria-current={tab === 'show' ? 'page' : undefined} onClick={() => setTab('show')}>Show</button>
-        <button type="button" className="tab" aria-disabled="true">Screens</button>
+        <button type="button" className="tab" aria-current={tab === 'screens' ? 'page' : undefined} onClick={() => setTab('screens')}>Screens</button>
       </nav>
       {tab === 'build' && <Lines lines={lines} setLines={setLines} />}
       <button type="button" className="btn style-button" title="Lyric style (T)" onClick={onStyle}>
         Style
       </button>
+      {tab === 'show' && <select className="btn transition" aria-label="Transition"
+        value={view.transition.seconds} onChange={event => {
+          const seconds = Number(event.target.value)
+          void act({ type: 'set_transition', kind: seconds ? 'fade' : 'cut', seconds })
+        }}>
+        <option value="0">Cut</option>
+        {[0.4, 0.2, 0.6, 0.8, 1, 1.5, 2].map(s => <option key={s} value={s}>Fade {s}s</option>)}
+      </select>}
       {soundMissing && <span className="chip-warn">Sound output not found</span>}
       {view.lostChip && (
         <span className="chip-warn" role="status">
@@ -98,13 +106,16 @@ function Toolbar({ view, soundMissing, tab, setTab, lines, setLines, onStyle }: 
 }
 
 /** Lost-display banner (spec 14.2): Reconnect, Pick another display, close. */
-function Banner({ view, banner }: { view: ControlView; banner: NonNullable<ControlView['banner']> }) {
+function Banner({ view, banner, review }: { review: () => void; view: ControlView; banner: NonNullable<ControlView['banner']> }) {
   const [missing, setMissing] = useState<{ key: string; text: string } | null>(null)
   const [picking, setPicking] = useState(false)
   const [closed, setClosed] = useState<string | null>(null)
   const [shaking, shake] = useShake()
   const key = `${banner.title}|${banner.screenId}`
   if (closed === key) return null
+  const screen = view.screens.find(s => s.id === banner.screenId)
+  const absent = screen?.status === 'missing'
+  const multiple = view.screens.filter(s => s.status === 'lost').length > 1
   const reconnect = async () => {
     const result = await act({ type: 'reconnect', screenId: banner.screenId })
     if (result && !result.ok) {
@@ -118,28 +129,15 @@ function Banner({ view, banner }: { view: ControlView; banner: NonNullable<Contr
       <div className="text">
         <strong>{missing?.key === key ? missing.text : banner.title}</strong> <span className="mute">{banner.detail}</span>
       </div>
-      <button type="button" className={`btn warn${shaking ? ' shake' : ''}`} onClick={() => void reconnect()}>
-        Reconnect
-      </button>
-      <div className="anchor">
-        <button type="button" className="btn" onClick={() => setPicking(true)}>Pick another display</button>
-        {picking && (
-          <Popover onClose={() => setPicking(false)} label="Pick a display" className="right">
-            <h3>Pick a display</h3>
-            {view.displays.length ? (
-              <DisplayRows
-                displays={view.displays}
-                onPick={(displayId) => {
-                  setPicking(false)
-                  void act({ type: 'assign_display', screenId: banner.screenId, displayId })
-                }}
-              />
-            ) : (
-              <span className="mute">No other display is connected.</span>
-            )}
-          </Popover>
-        )}
-      </div>
+      {multiple ? <button type="button" className="btn warn" onClick={review}>Review</button> : (
+        <>
+          {!absent && <button type="button" className={`btn warn${shaking ? ' shake' : ''}`} onClick={() => void reconnect()}>
+            Reconnect
+          </button>}
+          <button type="button" className="btn" onClick={() => setPicking(true)}>{absent ? 'Choose display' : 'Pick another display'}</button>
+          {picking && screen && <ScreenMenu view={view} screen={screen} displayOnly onClose={() => setPicking(false)} />}
+        </>
+      )}
       <button type="button" className="close" aria-label="Close" onClick={() => setClosed(key)}>×</button>
     </div>
   )
@@ -242,7 +240,7 @@ export function App() {
         if (!view.review) setImporting(true)
         return
       }
-      if (document.querySelector('[role="dialog"]')) return
+      if (document.querySelector('[role="dialog"], dialog[open]')) return
       // Typing never moves a cue (spec 15).
       const target = event.target
       if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return
@@ -292,8 +290,8 @@ export function App() {
           }}>Choose output</button>
         </div>
       )}
-      {view.banner && <Banner view={view} banner={view.banner} />}
-      {tab === 'build' ? (
+      {view.banner && <Banner key={view.banner.screenId} view={view} banner={view.banner} review={() => setTab('screens')} />}
+      {tab === 'screens' ? <Canvas view={view} managing /> : tab === 'build' ? (
         <Build
           styling={styling}
           view={view}

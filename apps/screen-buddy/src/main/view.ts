@@ -3,10 +3,11 @@ import type { Item, Layer, LayerKind, Snapshot, SnapshotLayer, SongItem, TextIte
 import type { ControlView, ItemView, LayerView, ScreenView } from '../shared/view'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { joinNames, statusOf, type ShowState } from './show'
-import { snapshotOf, visibleLayers } from './snapshot'
+import { forScreen, snapshotOf, visibleLayers } from './snapshot'
 import { backgroundFor, mediaLayer, slideLines } from './media/media-show'
 import { mediaLayerText, videoView } from './media/media-view'
 import { styleOf } from './styling'
+import { overlayPuck } from './overlays'
 
 const LAYER_TEXT: Record<LayerKind, { name: string; key: string; hint: string }> = {
   overlay: { name: 'Overlay', key: 'F4', hint: 'Clock, bug, countdown' },
@@ -31,8 +32,11 @@ function layerView(state: ShowState, layer: Layer): LayerView {
   const { kind } = layer
   const text = LAYER_TEXT[kind]
   const shown = visibleLayers({ ...state.service, layers: [{ ...layer, cleared: false }] }, state.appStyle)
-  const base = { kind, key: text.key, cleared: layer.cleared }
+  const content = layer.kind === 'lowerThird' || layer.kind === 'overlay' ? layer.content : null
+  const base = { kind, key: text.key, cleared: layer.cleared, ...(content && { content }) }
   if (!shown.length) return { ...base, name: text.name, detail: text.hint, empty: true, thumb: null }
+  const puck = overlayPuck(state.service, layer)
+  if (puck) return { ...base, name: puck.name, detail: base.cleared ? 'Cleared' : puck.detail, empty: false, thumb: still(shown) }
   const { itemId, cueIndex } = state.service.live
   const item = state.service.items.find((i) => i.id === itemId)
   const media = mediaLayerText(state, layer)
@@ -61,8 +65,10 @@ function screenView(state: ShowState, snapshot: Snapshot, screen: ShowState['scr
     id: screen.id,
     name: screen.name,
     kind: target.type,
+    layout: screen.layout,
+    carries: screen.layout === 'stage' ? ['slide', 'overlay'] : ['background', 'slide', 'lowerThird', 'overlay'],
     status,
-    subtitle: { ready: 'Ready', live: 'Live', lost: 'Display unplugged' }[status],
+    subtitle: { opening: 'Opening…', error: "Couldn't open output", missing: 'Display not found', ready: 'Ready', live: 'Live', lost: 'Display unplugged' }[status],
     port,
     lastSeenAt: state.lostSince[screen.id] ?? null,
     snapshot,
@@ -74,7 +80,10 @@ function screenView(state: ShowState, snapshot: Snapshot, screen: ShowState['scr
 function banner(screens: ScreenView[]): ControlView['banner'] {
   const lost = screens.filter((s) => s.status === 'lost')
   const first = lost[0]
-  if (!first) return null
+  if (!first) {
+    const missing = screens.find(s => s.status === 'missing')
+    return missing ? { screenId: missing.id, title: missing.name + ' has no display right now.', detail: 'Choose a display to bring it back.' } : null
+  }
   const live = screens.filter((s) => s.status === 'live').map((s) => s.name)
   const stillLive = live.length ? `${joinNames(live)} ${live.length === 1 ? 'is' : 'are'} still live. ` : ''
   return {
@@ -112,17 +121,21 @@ const songParts = (state: ShowState, item: SongItem | TextItem): Pick<ItemView, 
 export function buildView(state: ShowState): ControlView {
   const { service } = state
   const snapshot = snapshotOf(service, state.changedAt, state.appStyle, state.video)
-  const screens = state.screens.map((s) => screenView(state, snapshot, s))
+  const next = stepCue(service, state.selectedItemId, 1)
+  const screens = state.screens.map((s) => screenView(state, forScreen(snapshot, next, s.layout), s))
   const lostCount = screens.filter((s) => s.status === 'lost').length
   const { itemId, cueIndex } = service.live
   const liveItem = service.items.find(i => i.id === itemId)
   const media = liveItem?.kind === 'media' && cueIndex !== null ? liveItem.slides[cueIndex] : null
-  const next = stepCue(service, state.selectedItemId, 1)
   const nextItem = service.items.find((i) => i.id === next?.itemId)
   return {
     onScreenItem: service.layers.find(l => l.kind === 'slide')?.content?.itemId ?? null,
     canUndo: state.undo.length > 0,
     canRedo: state.redo.length > 0,
+    library: state.library.map(song => ({
+      id: song.id, title: song.title,
+      firstLine: song.sections[0]?.slides[0]?.content.lines[0] ?? '',
+    })),
     items: service.items.map((item) => ({
       id: item.id,
       title: item.title,
@@ -150,6 +163,7 @@ export function buildView(state: ShowState): ControlView {
             thumb: cueThumb(state, nextItem, next),
           }
         : null,
+    transition: service.transition,
     onAir: state.onAir,
     layers: DOCK_ORDER.flatMap((kind) => service.layers.filter((l) => l.kind === kind)).map((l) => layerView(state, l)),
     screens,
