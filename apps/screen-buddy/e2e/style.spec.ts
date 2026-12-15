@@ -4,7 +4,7 @@ import { addScreen, addSong, launch, type Launched } from './app'
 
 let launched: Launched
 test.afterEach(async () => {
-  await launched.app.close()
+  await launched.close()
 })
 
 // A font installed on the machine running the test: macOS has Georgia, Ubuntu (CI) has DejaVu Serif.

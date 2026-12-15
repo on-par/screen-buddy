@@ -20,6 +20,8 @@
     "src/main/songs.ts",
     "src/main/styling.ts",
     "src/main/saved.ts",
+    "src/main/service-file.ts",
+    "src/main/service-session.ts",
     "src/shared/lyrics.ts",
     "src/shared/style.ts",
     "src/main/media/media-show.ts",

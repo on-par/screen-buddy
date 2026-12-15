@@ -1,8 +1,9 @@
-// Saving (spec 13.11, slice 2): the service and the all-songs style, kept in one JSON file in the app's data folder.
-// It is written after every change and read at start. Nothing in it is trusted: a file that does not check out is
-// set aside as `<file>.bad` and the app starts empty.
+// The app's data folder (spec 1.1 Q-G): the song library (songs.json) and the workspace (workspace.json: screens, the
+// all-songs style, recent services). The service itself is a `.screenbuddy` file (service-file.ts). Nothing read here is
+// trusted: what does not check out is dropped with one warn line, or set aside as `<file>.bad`.
+// It also holds the item checks the service file uses, and reads service.json, where builds before slice 2 kept the service.
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import type { Item, MediaRef, Screen, Service, SongItem } from '../shared/model'
 import type { MediaItem } from '../shared/media'
 import { parseStyle, type LyricStyle } from '../shared/style'
@@ -18,12 +19,6 @@ export interface Saved {
   appStyle: LyricStyle
 }
 
-/** The file's text. Only what the operator built is kept: nothing is live after a relaunch. */
-export function savedText(state: Pick<ShowState, 'service' | 'appStyle'>): string {
-  const { name, items, style, defaultBackground, transition } = state.service
-  return JSON.stringify({ version: VERSION, service: { name, items, style, defaultBackground, transition }, appStyle: state.appStyle })
-}
-
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const isText = (value: unknown): value is string => typeof value === 'string'
 const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText)
@@ -37,6 +32,7 @@ const isTextSlide = (value: unknown): boolean =>
   isRecord(value) &&
   isText(value['id']) &&
   typeof value['edited'] === 'boolean' &&
+  (value['reference'] === undefined || isText(value['reference'])) &&
   isRecord(value['content']) &&
   value['content']['type'] === 'text' &&
   isTextList(value['content']['lines'])
@@ -47,6 +43,7 @@ const isSection = (value: unknown): value is { id: string } =>
 function isSong(value: Record<string, unknown>): boolean {
   const { title, linesPerSlide, sections, arrangement, themeId, background, style } = value
   if (value['libraryId'] !== undefined && !isText(value['libraryId'])) return false
+  if (value['notes'] !== undefined && (value['kind'] !== 'text' || !isTextList(value['notes']))) return false
   if (!isText(title) || !isText(themeId) || (value['kind'] === 'song' && !LINES.includes(linesPerSlide))) return false
   if (!listOf(sections, isSection) || !isTextList(arrangement)) return false
   const ids = new Set(sections.map((s) => s.id))
@@ -89,6 +86,11 @@ export function parseSaved(text: string): Saved | string {
   } catch {
     return 'BAD_JSON'
   }
+  return savedFrom(data)
+}
+
+/** The checks of `parseSaved` on data already read; the `.screenbuddy` file uses them for its service (service-file.ts). */
+export function savedFrom(data: unknown): Saved | string {
   if (!isRecord(data) || data['version'] !== VERSION) return 'BAD_VERSION'
   const { service, appStyle } = data
   if (!isRecord(service) || !isText(service['name']) || !listOf(service['items'], isItem)) return 'BAD_SERVICE'
@@ -114,28 +116,43 @@ function isScreen(value: unknown): value is Screen {
     typeof key['width'] === 'number' && typeof key['height'] === 'number'
 }
 
-function readScreens(path: string): Screen[] {
-  if (!existsSync(path)) return []
+function readScreens(data: Record<string, unknown>): Screen[] {
+  const screens = data['screens']
+  if (screens === undefined) return []
+  const names = new Set<string>()
+  const displays = new Set<string>()
+  if (listOf(screens, isScreen) && screens.every((screen, i) => {
+    const name = screen.name.toLowerCase()
+    if (screen.id !== `screen-${i + 1}` || names.has(name)) return false
+    names.add(name)
+    if (screen.target.type === 'window') return true
+    const { id } = screen.target.displayKey
+    if (displays.has(id)) return false
+    displays.add(id)
+    return true
+  })) return screens
+  console.warn('[screen-buddy] workspace-read failed code=BAD_SCREENS')
+  return []
+}
+
+/** workspace.json: the screens, the all-songs style and the recent service files. A part that does not check out is dropped. */
+function readWorkspace(path: string): { screens: Screen[]; appStyle: LyricStyle | null; recent: string[] } {
+  const empty = { screens: [], appStyle: null, recent: [] }
+  if (!existsSync(path)) return empty
   try {
     const data: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    const screens = isRecord(data) && data['screens']
-    const names = new Set<string>()
-    const displays = new Set<string>()
-    if (listOf(screens, isScreen) && screens.every((screen, i) => {
-      const name = screen.name.toLowerCase()
-      if (screen.id !== `screen-${i + 1}` || names.has(name)) return false
-      names.add(name)
-      if (screen.target.type === 'window') return true
-      const { id } = screen.target.displayKey
-      if (displays.has(id)) return false
-      displays.add(id)
-      return true
-    })) return screens
-    console.warn('[screen-buddy] workspace-read failed code=BAD_SCREENS')
+    if (!isRecord(data)) return empty
+    const { appStyle, recentServices } = data
+    if (!isStyle(appStyle)) console.warn('[screen-buddy] workspace-read failed code=BAD_STYLE')
+    return {
+      screens: readScreens(data),
+      appStyle: appStyle !== undefined && isStyle(appStyle) ? appStyle : null,
+      recent: isTextList(recentServices) ? recentServices : [],
+    }
   } catch (error) {
     warn('workspace-read', error)
   }
-  return []
+  return empty
 }
 
 export function writeAtomic(path: string, text: string): void {
@@ -164,47 +181,52 @@ function readLibrary(path: string): SongItem[] | null {
   }
 }
 
-export interface ServiceFile {
+export interface Workspace {
   library: SongItem[]
   screens: Screen[]
-  /** The saved service, or null for none (first start) or one that could not be used. */
-  load(): Saved | null
-  /** Writes the service if it changed since the last write. */
+  appStyle: LyricStyle
+  /** Service files opened or saved, newest first (spec 16 `recentServices`). */
+  recent: string[]
+  /**
+   * The service an older build kept in service.json, read once: the file is then renamed `service.json.old`
+   * (or `.bad` if it does not check out), so it is offered as the last session one time only.
+   */
+  legacy(): Service | null
+  /** Writes the library and workspace.json if they changed since the last write. */
   save(state: ShowState): void
 }
 
-export function serviceFile(path: string): ServiceFile {
-  const songs = join(dirname(path), 'songs.json')
+/** The files in the app's data folder: songs.json (the library) and workspace.json. The service lives in its own file. */
+export function workspaceFiles(folder: string): Workspace {
+  const songs = join(folder, 'songs.json')
   const library = readLibrary(songs)
   let previousLibrary = library
-  const workspace = join(dirname(path), 'workspace.json')
-  const screens = readScreens(workspace)
-  let previous = screens
-  let written: string | null = null
+  const workspace = join(folder, 'workspace.json')
+  const read = readWorkspace(workspace)
+  const legacyPath = join(folder, 'service.json')
+  let legacy: Saved | null | undefined
+  const readLegacy = (): Saved | null => {
+    if (legacy !== undefined) return legacy
+    legacy = null
+    if (!existsSync(legacyPath)) return null
+    try {
+      const saved = parseSaved(readFileSync(legacyPath, 'utf8'))
+      if (typeof saved === 'string') console.warn(`[screen-buddy] service-read failed code=${saved}`)
+      else legacy = saved
+      renameSync(legacyPath, legacyPath + (legacy ? '.old' : '.bad'))
+    } catch (error) {
+      warn('service-read', error)
+    }
+    return legacy
+  }
+  const appStyle = read.appStyle ?? readLegacy()?.appStyle ?? {}
+  let previous = { screens: read.screens, appStyle, recent: read.recent }
   return {
-    screens,
+    screens: read.screens,
+    appStyle,
+    recent: read.recent,
     library: library ?? [],
-    load() {
-      if (!existsSync(path)) return null
-      let saved: Saved | string
-      try {
-        saved = parseSaved(readFileSync(path, 'utf8'))
-      } catch (error) {
-        warn('service-read', error)
-        return null
-      }
-      if (typeof saved !== 'string') {
-        written = savedText(saved)
-        return saved
-      }
-      console.warn(`[screen-buddy] service-read failed code=${saved}`)
-      try {
-        renameSync(path, `${path}.bad`)
-      } catch (error) {
-        warn('service-set-aside', error)
-      }
-      return null
-    },
+    legacy: () => readLegacy()?.service ?? null,
     save(state) {
       if (library && state.library !== previousLibrary) {
         try {
@@ -214,22 +236,13 @@ export function serviceFile(path: string): ServiceFile {
           warn('library-write', error)
         }
       }
-      if (state.screens !== previous) {
-        try {
-          writeAtomic(workspace, JSON.stringify({ screens: state.screens }, null, 2))
-          previous = state.screens
-        } catch (error) {
-          warn('workspace-write', error)
-        }
-      }
-      const text = savedText(state)
-      if (text === written) return
+      const next = { screens: state.screens, appStyle: state.appStyle, recent: state.recent }
+      if (next.screens === previous.screens && next.appStyle === previous.appStyle && next.recent === previous.recent) return
       try {
-        // Write next to it, then swap, so a crash mid-write never leaves half a file.
-        writeAtomic(path, text)
-        written = text
+        writeAtomic(workspace, JSON.stringify({ screens: next.screens, appStyle: next.appStyle, recentServices: next.recent }, null, 2))
+        previous = next
       } catch (error) {
-        warn('service-write', error)
+        warn('workspace-write', error)
       }
     },
   }

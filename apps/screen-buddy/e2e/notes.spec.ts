@@ -7,7 +7,7 @@ import { addScreen, launch, slides, type Launched } from './app'
 
 let launched: Launched
 test.afterEach(async () => {
-  await launched.app.close()
+  await launched.close()
 })
 
 const dir = mkdtempSync(join(tmpdir(), 'screen-buddy-notes-'))

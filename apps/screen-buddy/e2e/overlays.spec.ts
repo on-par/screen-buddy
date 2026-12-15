@@ -3,7 +3,7 @@ import { addScreen, launch, type Launched } from './app'
 
 let launched: Launched
 test.afterEach(async () => {
-  await launched.app.close()
+  await launched.close()
 })
 
 /** What each output drew on a layer, by display. */
