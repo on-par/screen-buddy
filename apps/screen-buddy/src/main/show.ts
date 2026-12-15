@@ -570,9 +570,12 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       const at = items.indexOf(item)
       const selectedItemId =
         state.selectedItemId === item.id ? (items[at + 1] ?? items[at - 1] ?? null)?.id ?? null : state.selectedItemId
-      const service = isLive
+      const shown = isLive
         ? setLayer(deleted.service, 'slide', (l) => ({ kind: 'slide', content: null, cleared: l.cleared, opacity: l.opacity }))
         : deleted.service
+      // A deleted countdown leaves the Overlay, so a later item can never take over its place on screen.
+      const service = setLayer(shown, 'overlay', l => l.kind === 'overlay' && l.content?.type === 'countdown' && l.content.itemId === item.id
+        ? { ...l, content: null } : l)
       return { ok: true, state: { ...deleted, service, selectedItemId, video: isLive ? null : deleted.video } }
     }
   }

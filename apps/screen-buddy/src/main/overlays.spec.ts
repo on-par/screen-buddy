@@ -125,6 +125,9 @@ describe('countdown overlay', () => {
     ok(start(itemId), { type: 'delete_item', itemId })
     expect(layer('main', 'overlay')).toBeUndefined()
     expect(puck('overlay')).toEqual(['Overlay', 'Clock, bug, countdown', true])
+    ok({ type: 'add_countdown', title: 'Later', seconds: 600 })
+    expect(show.view().selectedItemId).toBe(itemId)
+    expect(layer('main', 'overlay')).toBeUndefined()
   })
 })
 
