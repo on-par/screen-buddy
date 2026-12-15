@@ -43,4 +43,6 @@ jobs:
       - run: npm ci
       # Ubuntu 24.04 blocks the unprivileged user namespaces Chromium's sandbox needs; allow them for this runner.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The lyric style test picks DejaVu Serif from the machine's fonts.
+      - run: sudo apt-get install -y --no-install-recommends fonts-dejavu-core
       - run: xvfb-run --auto-servernum scripts/verify e2e
