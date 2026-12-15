@@ -6,7 +6,7 @@ import { addScreen, launch, slides, type Launched } from './app'
 
 let launched: Launched
 test.afterEach(async () => {
-  await launched.app.close()
+  await launched.close()
 })
 
 test('first launch previews Amazing Grace and waits for Go Live', async () => {

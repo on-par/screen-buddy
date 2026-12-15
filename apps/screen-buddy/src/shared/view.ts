@@ -71,7 +71,16 @@ export interface ItemView {
   style: LyricStyle | null
 }
 
+/** A question for the operator, shown as a dialog in the control window (13.4, 13.11, 14.6). The answer goes back by id. */
+export interface AskView {
+  id: number
+  title: string
+  detail: string
+  answers: { id: string; label: string; tone: 'primary' | 'destructive' | 'plain' }[]
+}
+
 export interface ControlView {
+  ask: AskView | null
   onScreenItem: string | null
   canUndo: boolean
   canRedo: boolean

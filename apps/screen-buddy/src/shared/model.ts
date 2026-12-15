@@ -25,6 +25,8 @@ export interface Slide {
   id: string
   content: { type: 'text'; lines: string[] }
   edited: boolean
+  /** A scripture slide's canonical reference, shown as its last line (spec 9.4, 16). */
+  reference?: string
 }
 
 export interface Section {
@@ -51,6 +53,8 @@ export interface SongItem {
 
 export interface TextItem extends Omit<SongItem, 'kind' | 'linesPerSlide' | 'credit'> {
   kind: 'text'
+  /** Speaker notes from notes import: shown in Build, never on screens (spec 9.3). */
+  notes?: string[]
 }
 
 export type CountdownItem = { kind: 'countdown'; id: string; title: string } & (
@@ -168,12 +172,15 @@ export type Action =
   | { type: 'set_lyric_style'; scope: StyleScope; itemId?: string; style: LyricStyle }
   | { type: 'reset_lyric_style'; scope: StyleScope; itemId?: string; fields?: (keyof LyricStyle)[] }
   | { type: 'apply_style_to_all_songs'; from: StyleScope; itemId?: string }
+  /** Spec 10.6: refused while on air, and with unsaved changes unless `discard` is true. */
+  | { type: 'create_service'; name: string; discard?: boolean }
+  | { type: 'open_service'; path: string; discard?: boolean }
   | MediaAction
 
 /** Where a style edit is written (A1 5, Q-V): a song, the service, or all songs on this Mac. */
 export type StyleScope = 'item' | 'service' | 'app'
 
-export type ActionResult = { ok: true } | { ok: false; error: string }
+export type ActionResult = { ok: true } | { ok: false; error: string; detail?: string }
 
 /** What one output (or a preview) draws, bottom to top. Only visible layers are listed. */
 export type SnapshotLayer =

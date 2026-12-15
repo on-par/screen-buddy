@@ -1,0 +1,237 @@
+// Save, reopen, recover (spec 13.11, 14.6, slice 2). ⌘S writes the `.screenbuddy` file. Unsaved work goes to a
+// recovery file 2 seconds after it changes; a clean quit, or a save with no later changes, removes it. A relaunch
+// after a crash asks "Restore last session?" once. Quitting while live or with unsaved work asks first (13.4).
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import type { Action, Service } from '../shared/model'
+import type { AskView } from '../shared/view'
+import { warn } from '../shared/warn'
+import type { Show } from './outputs'
+import { writeAtomic } from './saved'
+import { EXTENSION, fileText, openError, parseFile, type OpenError, type Opened } from './service-file'
+import { isDirty } from './show'
+
+/** How long after a change unsaved work reaches the recovery file (AC 49: work at most 2 seconds old). */
+export const RECOVERY_DELAY_MS = 2000
+const SAVE_FAILED = "Couldn't save. Your work is still open."
+/** The recovery file's own field: the service file the work belongs to (null: never saved). */
+const BELONGS_TO = 'recoveryFor'
+
+/** Reads and checks a service file; the door `open_service` reads through. */
+export function readServiceFile(path: string): Opened | OpenError {
+  let text: string
+  try {
+    text = readFileSync(path, 'utf8')
+  } catch (error) {
+    warn('service-open', error)
+    return openError('READ_FAILED')
+  }
+  const opened = parseFile(text, path)
+  if ('code' in opened) console.warn(`[screen-buddy] service-open failed code=${opened.code}`)
+  return opened
+}
+
+export interface Session {
+  /** At launch: offers the last session after a crash, else reopens the last service file. */
+  start(): void
+  /** ⌘S, or Save as with a path. False when the service has no file yet (main asks where) or the write failed. */
+  save(path?: string): boolean
+  /** ⌘O: opens a service file, asking first if this one has unsaved changes. */
+  open(path: string): void
+  /** ⌘N: a new empty service, asking first if this one has unsaved changes. */
+  create(): void
+  /** The operator's answer to the open question. */
+  answer(askId: number, answer: string): void
+  /** True when the app may quit now; otherwise it asks (live, or unsaved work) and quits on Quit. */
+  mayQuit(): boolean
+  /** A clean quit: the recovery file goes. */
+  ended(): void
+  /** The service's name: its file's name once saved. */
+  name(): string
+  /** Unsaved changes. */
+  dirty(): boolean
+  /** The window title: the service name, with a dot for unsaved changes (13.11). */
+  title(): string
+  stop(): void
+}
+
+type Pending = { kind: 'restore'; belongsTo: string | null; extra: Opened['extra'] } | { kind: 'quit' } | { kind: 'discard'; action: Action } | { kind: 'info' }
+
+/**
+ * `folder` is the app's data folder: the recovery file is `recovery/session.json` there (Q-G). `legacy` is a service an
+ * older build left in service.json, offered once as the last session. `quit` really quits, after the operator said so.
+ */
+export function serviceSession(show: Show, folder: string, legacy: Service | null, quit: () => void): Session {
+  const recovery = join(folder, 'recovery', 'session.json')
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let pending: Pending | null = null
+  let quitting = false
+  let warnedRecovery = false
+
+  const notice = (text: string) => show.setFile({ notice: { id: (show.state().notice?.id ?? 0) + 1, text } })
+
+  const ask = (next: Pending, view: Omit<AskView, 'id'>) => {
+    pending = next
+    show.setFile({ ask: { id: (show.state().ask?.id ?? 0) + 1, ...view } })
+  }
+
+  const removeRecovery = () => {
+    try {
+      rmSync(recovery, { force: true })
+    } catch (error) {
+      warn('recovery-remove', error)
+    }
+  }
+
+  const writeRecovery = () => {
+    timer = undefined
+    const { service, file } = show.state()
+    try {
+      mkdirSync(join(folder, 'recovery'), { recursive: true })
+      writeAtomic(recovery, fileText(service, recovery, { ...file.extra, [BELONGS_TO]: file.path }))
+    } catch (error) {
+      warn('recovery-write', error)
+      // Spec 14.6: an autosave failure shows the save toast once.
+      if (!warnedRecovery) notice(SAVE_FAILED)
+      warnedRecovery = true
+    }
+  }
+
+  const name = () => {
+    const { file, service } = show.state()
+    return file.path ? basename(file.path, '.' + EXTENSION) : service.name
+  }
+
+  /** Runs a create or open; a file that can't be opened is said in a dialog and left as it is (AC 50, 51). */
+  const run = (action: Action) => {
+    const result = show.act(action)
+    if (result.ok) return
+    if (result.detail === undefined) notice(result.error)
+    else ask({ kind: 'info' }, { title: result.error, detail: result.detail, answers: [{ id: 'ok', label: 'OK', tone: 'primary' }] })
+  }
+
+  const request = (action: Extract<Action, { type: 'create_service' | 'open_service' }>) => {
+    const state = show.state()
+    if (state.onAir || !isDirty(state)) return run(action)
+    ask({ kind: 'discard', action: { ...action, discard: true } }, {
+      title: 'Discard unsaved changes?',
+      detail: `Changes to ${name()} are not saved.`,
+      answers: [{ id: 'stay', label: 'Cancel', tone: 'plain' }, { id: 'discard', label: 'Discard changes', tone: 'destructive' }],
+    })
+  }
+
+  const openLast = () => {
+    const last = show.state().recent[0]
+    if (last && existsSync(last)) run({ type: 'open_service', path: last })
+  }
+
+  const restore = (belongsTo: string | null, extra: Opened['extra']) => {
+    const { recent } = show.state()
+    const result = show.act({ type: 'open_service', path: recovery, discard: true })
+    if (!result.ok) {
+      notice(result.error)
+      return
+    }
+    // The restored work is unsaved: it belongs to its own file (or none), not to the recovery file.
+    show.setFile({ file: { path: belongsTo, saved: '', extra }, recent })
+  }
+
+  /** After every change: unsaved work reaches the recovery file within 2 s; with nothing unsaved there is none. */
+  const changed = () => {
+    if (pending?.kind === 'restore') return // the recovery file waits for the operator's answer
+    if (!isDirty(show.state())) {
+      clearTimeout(timer)
+      timer = undefined
+      removeRecovery()
+      return
+    }
+    timer ??= setTimeout(writeRecovery, RECOVERY_DELAY_MS)
+  }
+  const unsubscribe = show.onChange(changed)
+
+  return {
+    start() {
+      if (legacy && !existsSync(recovery)) {
+        try {
+          mkdirSync(join(folder, 'recovery'), { recursive: true })
+          writeAtomic(recovery, fileText(legacy, recovery, { [BELONGS_TO]: null }))
+        } catch (error) {
+          warn('recovery-write', error)
+        }
+      }
+      if (!existsSync(recovery)) return openLast()
+      const found = readServiceFile(recovery)
+      if ('code' in found) {
+        try {
+          renameSync(recovery, recovery + '.bad')
+        } catch (error) {
+          warn('recovery-set-aside', error)
+        }
+        return openLast()
+      }
+      const { [BELONGS_TO]: belongsTo, ...extra } = found.extra
+      ask({ kind: 'restore', belongsTo: typeof belongsTo === 'string' ? belongsTo : null, extra }, {
+        title: 'Restore last session?',
+        detail: 'Screen Buddy did not quit normally. Restore brings back the work you had not saved.',
+        answers: [{ id: 'discard', label: "Don't restore", tone: 'plain' }, { id: 'restore', label: 'Restore', tone: 'primary' }],
+      })
+    },
+    save(path = show.state().file.path ?? undefined) {
+      if (!path) return false
+      const target = path.endsWith('.' + EXTENSION) ? path : `${path}.${EXTENSION}`
+      const { service, file, recent } = show.state()
+      const text = fileText(service, target, file.extra)
+      try {
+        writeAtomic(target, text)
+      } catch (error) {
+        warn('service-save', error)
+        notice(SAVE_FAILED)
+        return false
+      }
+      show.setFile({ file: { path: target, saved: text, extra: file.extra }, recent: [target, ...recent.filter((p) => p !== target)].slice(0, 10) })
+      return true
+    },
+    open: (path) => request({ type: 'open_service', path }),
+    create: () => request({ type: 'create_service', name: 'Untitled service' }),
+    answer(askId, answer) {
+      const asked = pending
+      if (!asked || show.state().ask?.id !== askId) return
+      show.setFile({ ask: null })
+      if (asked.kind === 'restore') {
+        if (answer === 'restore') restore(asked.belongsTo, asked.extra)
+        else removeRecovery()
+        pending = null
+        if (answer !== 'restore') openLast()
+        changed()
+        return
+      }
+      pending = null
+      if (asked.kind === 'quit' && answer === 'quit') {
+        quitting = true
+        // 13.4: every screen goes black before the app quits.
+        if (show.state().onAir) show.act({ type: 'end_show' })
+        quit()
+      } else if (asked.kind === 'discard' && answer === 'discard') run(asked.action)
+    },
+    mayQuit() {
+      if (quitting) return true
+      const state = show.state()
+      const answers: AskView['answers'] = [{ id: 'stay', label: 'Stay', tone: 'plain' }, { id: 'quit', label: 'Quit', tone: 'destructive' }]
+      if (state.onAir) ask({ kind: 'quit' }, { title: "You're live. Quit and black out every screen?", detail: '', answers })
+      else if (isDirty(state)) ask({ kind: 'quit' }, { title: 'Quit without saving?', detail: `Changes to ${name()} are not saved.`, answers })
+      else return true
+      return false
+    },
+    ended() {
+      clearTimeout(timer)
+      removeRecovery()
+    },
+    name,
+    dirty: () => isDirty(show.state()),
+    title: () => name() + (isDirty(show.state()) ? ' •' : ''),
+    stop() {
+      clearTimeout(timer)
+      unsubscribe()
+    },
+  }
+}

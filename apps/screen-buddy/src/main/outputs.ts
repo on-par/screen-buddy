@@ -4,7 +4,7 @@ import type { ControlView } from '../shared/view'
 import { warn } from '../shared/warn'
 import { stepCue } from './cues'
 import type { DisplayProvider } from './displays'
-import { apply, initialState, statusOf, syncWorld, withNotice, type ShowState, type World } from './show'
+import { apply, initialState, statusOf, syncWorld, withNotice, type OpenFile, type ShowState, type World } from './show'
 import { forScreen, snapshotOf } from './snapshot'
 import { buildView } from './view'
 
@@ -45,6 +45,11 @@ export interface Show {
    * to where it last was; any other move makes its new display the operator display.
    */
   controlMoved(): void
+  /**
+   * File bookkeeping only, never show content: which file the service belongs to, the recent list, the question the control
+   * window asks and a toast about saving (service-session.ts). Content changes go through `act`.
+   */
+  setFile(patch: Partial<Pick<ShowState, 'file' | 'recent' | 'ask' | 'notice'>>): void
   /** Calls `listener` after every change. Returns an unsubscribe. */
   onChange(listener: () => void): () => void
   stop(): void
@@ -94,6 +99,7 @@ export function runShow(
   appStyle: LyricStyle = {},
   screens: ShowState['screens'] = [],
   library: ShowState['library'] = [],
+  openFile?: OpenFile,
 ): Show {
   const world = (): World => ({ displays: displays.list(), operatorId: displays.displayAt(control.getBounds()) })
   const current = world()
@@ -183,10 +189,15 @@ export function runShow(
   return {
     act(action) {
       state = syncWorld(state, world(), now()) // a Reconnect looks at the displays as they are now
-      const result = apply(state, action, now())
+      const result = apply(state, action, now(), openFile)
       if (result.ok) state = result.state
       render()
-      return result.ok ? { ok: true } : { ok: false, error: result.error }
+      if (result.ok) return { ok: true }
+      return result.detail !== undefined ? { ok: false, error: result.error, detail: result.detail } : { ok: false, error: result.error }
+    },
+    setFile(patch) {
+      state = { ...state, ...patch }
+      render()
     },
     view: () => buildView(state),
     state: () => state,

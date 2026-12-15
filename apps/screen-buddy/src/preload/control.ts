@@ -30,3 +30,9 @@ contextBridge.exposeInMainWorld('media', {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   chooseAudio: (deviceId: string): Promise<ActionResult> => ipcRenderer.invoke('audio:choose', deviceId) as Promise<ActionResult>,
 })
+
+// The service file: the page asks, main shows the native pickers and writes (13.11). Answers to the control window's questions go back by id.
+contextBridge.exposeInMainWorld('files', {
+  command: (command: 'save' | 'saveAs' | 'open' | 'create'): Promise<void> => ipcRenderer.invoke('file:command', command).then(() => undefined),
+  answer: (askId: number, answer: string): Promise<void> => ipcRenderer.invoke('file:answer', askId, answer).then(() => undefined),
+})

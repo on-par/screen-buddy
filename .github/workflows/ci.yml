@@ -27,7 +27,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: npm ci
-      - run: scripts/verify typecheck lint test mutation
+      - run: scripts/verify typecheck lint schema test mutation
 
   # The Electron smoke tests, headless under a virtual display. Packaging runs on the Mac Mini, not here.
   e2e-linux:
