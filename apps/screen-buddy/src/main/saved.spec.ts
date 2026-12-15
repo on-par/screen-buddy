@@ -22,7 +22,7 @@ function start(path: string) {
   const shown: Snapshot[] = []
   const windows = { open: () => ({ show: (s: Snapshot) => shown.push(s), close: () => undefined }) }
   const control = { getBounds: () => ({ x: 10, y: 10, width: 1440, height: 900 }), setBounds: () => undefined }
-  const show: Show = runShow(new FakeDisplays([laptop, projector]), windows, control, saved?.service ?? emptyService(), () => 1_000, saved?.appStyle, file.screens)
+  const show: Show = runShow(new FakeDisplays([laptop, projector]), windows, control, saved?.service ?? emptyService(), () => 1_000, saved?.appStyle, file.screens, file.library)
   show.onChange(() => file.save(show.state()))
   const ok = (...actions: Action[]) => {
     for (const action of actions) expect(show.act(action)).toEqual({ ok: true })
@@ -137,7 +137,8 @@ describe('saving the service (13.11)', () => {
     const { show, ok } = start(path)
     ok({ type: 'add_song_from_lyrics', title: 'A', lyrics: 'a\nb', linesPerSlide: 2 })
     expect(show.view().items).toHaveLength(1)
-    expect(warn.mock.calls[0]).toEqual(['[screen-buddy] service-write failed code=ENOENT'])
+    expect(warn).toHaveBeenCalledWith('[screen-buddy] service-write failed code=ENOENT')
+    expect(warn).toHaveBeenCalledWith('[screen-buddy] library-write failed code=ENOENT')
     expect(existsSync(path)).toBe(false)
     warn.mockRestore()
   })
@@ -280,4 +281,84 @@ describe('screen workspace (24, 25, 27)', () => {
     }
     warn.mockRestore()
   })
+})
+
+it('a local library song survives removal from a service, relaunch and repeat adds', () => {
+  const path = join(folder(), 'service.json')
+  const first = start(path)
+  const song = { type: 'add_song_from_lyrics' as const, title: 'Grace', lyrics: AMAZING_GRACE }
+  first.ok(song, song)
+  expect(first.show.view().library).toMatchObject([{ title: 'Grace', firstLine: 'Amazing grace! How sweet the sound' }])
+  first.ok({ type: 'delete_item', itemId: 'song-1' }, { type: 'delete_item', itemId: 'song-2' })
+  first.show.stop()
+  const again = start(path)
+  const libraryId = String(again.show.view().library[0]?.id)
+  again.ok({ type: 'add_library_song', libraryId }, { type: 'add_library_song', libraryId })
+  expect(again.show.view().items.map(i => i.title)).toEqual(['Grace', 'Grace'])
+  expect(again.show.view().items[0]?.id).not.toEqual(again.show.view().items[1]?.id)
+})
+
+it('service-only edits stay local while a library edit changes future copies and can be undone', () => {
+  const path = join(folder(), 'service.json')
+  const { show, ok } = start(path)
+  ok({ type: 'add_song_from_lyrics', title: 'Grace', lyrics: 'One\nTwo\nThree\nFour' })
+  const libraryId = String(show.view().library[0]?.id)
+  const copy = { type: 'add_library_song' as const, libraryId }
+  const edit = { type: 'update_slide' as const, itemId: 'song-1', slideId: 'song-1-s1-1', lines: ['Local'] }
+  ok(edit, copy)
+  expect(show.view().items[1]?.cues[0]?.lines).toEqual(['One', 'Two'])
+  ok({ ...edit, lines: ['Shared'], scope: 'library' })
+  expect(show.view().library[0]?.firstLine).toBe('Shared')
+  ok({ type: 'undo' })
+  expect(show.view().library[0]?.firstLine).toBe('One')
+  ok({ type: 'redo' })
+  const again = start(path)
+  again.ok(copy)
+  expect(again.show.view().items.find(i => i.id === 'song-3')?.cues[0]?.lines).toEqual(['Shared'])
+  expect(again.show.view().items.find(i => i.id === 'song-2')?.cues[0]?.lines).toEqual(['One', 'Two'])
+})
+
+it('a damaged library is preserved before saving any new song', () => {
+  const dir = folder()
+  const path = join(dir, 'songs.json')
+  writeFileSync(path, '[broken')
+  const log = quiet()
+  const session = start(join(dir, 'service.json'))
+  session.ok({ type: 'add_song_from_lyrics', title: 'Grace', lyrics: AMAZING_GRACE })
+  log.mockRestore()
+  expect(readFileSync(path + '.bad', 'utf8')).toBe('[broken')
+  expect(start(join(dir, 'service.json')).show.view().library).toMatchObject([{ title: 'Grace' }])
+})
+
+it('does not replace unrelated library lines when another service has split slides differently', () => {
+  const { show, ok } = start(join(folder(), 'service.json'))
+  const song = { type: 'add_song_from_lyrics' as const, title: 'Grace', lyrics: 'A\nB\nC\nD' }
+  ok({ ...song, linesPerSlide: 2 }, { ...song, linesPerSlide: 1 })
+  expect(show.view().library).toHaveLength(1)
+  const edit = { type: 'update_slide' as const, itemId: 'song-2', slideId: 'song-2-s1-2', lines: ['X'], scope: 'library' as const }
+  expect(show.act(edit)).toMatchObject({ ok: false })
+  ok({ ...edit, scope: 'service' }, { type: 'add_library_song', libraryId: String(show.view().library[0]?.id) })
+  expect(show.view().items[2]?.cues.map(cue => cue.lines)).toEqual([['A', 'B'], ['C', 'D']])
+})
+
+it('rebuilds a missing library from a reordered service without crossing song links', () => {
+  const path = join(folder(), 'service.json')
+  const first = start(path)
+  first.ok({ type: 'add_song_from_lyrics', title: 'One', lyrics: 'First' },
+    { type: 'add_song_from_lyrics', title: 'Two', lyrics: 'Second' },
+    { type: 'move_item', itemId: 'song-2', before: 'song-1' })
+  const moved = join(folder(), 'service.json')
+  writeFileSync(moved, readFileSync(path))
+  const again = start(moved)
+  expect(again.show.view().library.map(s => s.title).toSorted()).toEqual(['One', 'Two'])
+  again.ok({ type: 'rename_item', itemId: 'song-1', title: 'First song', scope: 'library' })
+  expect(again.show.view().library).toContainEqual(expect.objectContaining({ title: 'First song', firstLine: 'First' }))
+})
+
+it('refuses a library edit that would duplicate an existing title and lyrics', () => {
+  const { show, ok } = start(join(folder(), 'service.json'))
+  ok({ type: 'add_song_from_lyrics', title: 'One', lyrics: 'Same' },
+    { type: 'add_song_from_lyrics', title: 'Two', lyrics: 'Same' })
+  expect(show.act({ type: 'rename_item', itemId: 'song-2', title: 'One', scope: 'library' }).ok).toBe(false)
+  expect(show.view().library.map(s => s.title)).toEqual(['One', 'Two'])
 })

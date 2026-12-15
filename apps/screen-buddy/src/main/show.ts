@@ -1,6 +1,6 @@
-import type { Action, DisplayInfo, Item, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
+import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
-import { countdownTime, insertAfter, songFromLyrics, withSlideLines } from './songs'
+import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, songFromLyrics, withSlideLines } from './songs'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
 import type { VideoPlayback } from '../shared/media'
@@ -17,6 +17,7 @@ export interface ShowState {
   undo: ItemEditState[]
   redo: ItemEditState[]
   service: Service
+  library: SongItem[]
   screens: Screen[]
   /** When each lost screen lost its display (runtime only, spec 16). */
   lostSince: Record<string, number>
@@ -42,9 +43,20 @@ export type Applied = { ok: true; state: ShowState } | { ok: false; error: strin
 const nextSongNumber = (service: Service): number =>
   1 + Math.max(0, ...service.items.map((i) => Number(/^song-(\d+)$/.exec(i.id)?.[1] ?? 0)))
 
-export function initialState(service: Service, world: World, now: number, appStyle: LyricStyle = {}, screens: Screen[] = []): ShowState {
+export function initialState(service: Service, world: World, now: number, appStyle: LyricStyle = {}, screens: Screen[] = [], library: SongItem[] = []): ShowState {
+  const links = new Map(library.map(song => [song.id, song.id]))
+  const items = service.items.map(item => {
+    if (item.kind !== 'song') return item
+    const known = item.libraryId && links.get(item.libraryId)
+    if (known) return { ...item, libraryId: known }
+    const entry = catalogSong(library, item)
+    if (item.libraryId) links.set(item.libraryId, entry.song.libraryId)
+    library = entry.library
+    return entry.song
+  })
   return {
-    service,
+    service: { ...service, items },
+    library,
     screens,
     undo: [],
     redo: [],
@@ -156,6 +168,7 @@ function isTarget(target: unknown): boolean {
 }
 
 /** The fields each action needs. Actions arrive over IPC (and later the API), so none is trusted before it is checked. */
+const validSongScope = (value: unknown) => value === undefined || value === 'service' || value === 'library'
 const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolean> = {
   add_screen: (a) => isText(a['name']) && isTarget(a['target']),
   assign_display: (a) => isText(a['screenId']) && isText(a['displayId']),
@@ -171,16 +184,17 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   clear_all: () => true,
   add_countdown: (a) => isText(a['title']) && (a['after'] === undefined || isText(a['after'])),
   add_text_item: (a) => isText(a['title']) && isText(a['text']) && (a['after'] === undefined || isText(a['after'])),
+  add_library_song: (a) => isText(a['libraryId']),
   add_song_from_lyrics: (a) =>
     isText(a['title']) &&
     isText(a['lyrics']) &&
     (a['linesPerSlide'] === undefined || LINES.includes(a['linesPerSlide'])) &&
     (a['after'] === undefined || isText(a['after'])),
-  update_slide: (a) => isText(a['itemId']) && isText(a['slideId']) && isTextList(a['lines']),
-  set_arrangement: (a) => isText(a['itemId']) && isTextList(a['sectionIds']),
+  update_slide: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isText(a['slideId']) && isTextList(a['lines']),
+  set_arrangement: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isTextList(a['sectionIds']),
   undo: () => true,
   redo: () => true,
-  rename_item: (a) => isText(a['itemId']) && isText(a['title']),
+  rename_item: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isText(a['title']),
   move_item: (a) => isText(a['itemId']) && (a['before'] === null || isText(a['before'])),
   delete_item: (a) => isText(a['itemId']),
   set_lyric_style: isStyleAction,
@@ -198,16 +212,21 @@ export function apply(state: ShowState, input: unknown, now: number): Applied {
   if (action?.type === 'undo' || action?.type === 'redo') return travel(state, action.type, now)
   const result = perform(state, action, now)
   if (!result.ok || result.state.service.items === state.service.items) return result
+  if (result.state.library !== state.library && result.state.library.length === state.library.length) {
+    const identities = result.state.library.map(songIdentity)
+    if (new Set(identities).size !== identities.length) return fail('That song is already in the library. Choose This service only.')
+  }
   return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), checkpoint(state)], redo: [] } }
 }
 
 interface ItemEditState {
+  library: SongItem[]
   items: Item[]
   selectedItemId: string | null
 }
 
 function checkpoint(state: ShowState): ItemEditState {
-  return { items: state.service.items, selectedItemId: state.selectedItemId }
+  return { library: state.library, items: state.service.items, selectedItemId: state.selectedItemId }
 }
 
 function samePicture(current: Item, restored: Item | undefined): boolean {
@@ -232,6 +251,7 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
     [other]: [...state[other], checkpoint(state)],
     service: { ...service, items: target.items, live },
     selectedItemId: target.selectedItemId,
+    library: state.library.map((song, index) => target.library[index] ?? song),
     changedAt: now,
   }
   if (current && !restored) {
@@ -306,6 +326,11 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
         sections: [{ id, name: 'Text', slides }], arrangement: [id], themeId: 'deep',
       }, action.after)
     }
+    case 'add_library_song': {
+      const song = state.library.find(entry => entry.id === action.libraryId)
+      if (!song) return fail('Song not found.')
+      return addItem(state, { ...copySong(song, 'song-' + state.nextItem), libraryId: song.id })
+    }
     case 'add_song_from_lyrics':
       return addSong(state, action)
     case 'update_slide':
@@ -340,7 +365,8 @@ function addSong(state: ShowState, action: Extract<Action, { type: 'add_song_fro
   const id = `song-${state.nextItem}`
   const song = songFromLyrics(id, action.title, action.lyrics, action.linesPerSlide ?? 2)
   if (typeof song === 'string') return fail(song)
-  return addItem(state, song, action.after)
+  const entry = catalogSong(state.library, song)
+  return addItem({ ...state, library: entry.library }, entry.song, action.after)
 }
 
 function nextId(state: ShowState, kind: string): string {
@@ -368,6 +394,19 @@ function liveAfterReorder(live: Service['live'], before: Item, after: Item): Ser
   return nearest === undefined ? { itemId: null, cueIndex: null } : { itemId: before.id, cueIndex: nearest }
 }
 
+function updateLibrarySong(song: SongItem, serviceSong: SongItem,
+  action: Extract<Action, { type: 'rename_item' | 'update_slide' | 'set_arrangement' }>): SongItem {
+  if (action.type === 'rename_item') return { ...song, title: serviceSong.title }
+  const copy = copySong(serviceSong, song.id)
+  if (action.type === 'set_arrangement') return { ...song, arrangement: copy.arrangement }
+  for (const [i, section] of serviceSong.sections.entries()) {
+    const index = section.slides.findIndex(s => s.id === action.slideId)
+    const slide = copy.sections[i]?.slides[index]
+    if (slide) return withSlideLines(song, slide.id, slide.content.lines) ?? song
+  }
+  return song
+}
+
 type ItemEdit = Extract<Action, { type: 'update_slide' | 'set_arrangement' | 'delete_item' | 'rename_item' | 'move_item' }>
 
 /** Edits of one item. A changed slide that is live reaches the screens at once. */
@@ -375,8 +414,18 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
   const { items } = state.service
   const item = items.find((i) => i.id === action.itemId)
   if (!item) return fail('No such item.')
+  if (item.kind === 'song' && action.type === 'update_slide' && action.scope === 'library') {
+    const source = state.library.find(song => song.id === item.libraryId)
+    if (!source || source.linesPerSlide !== item.linesPerSlide ||
+        source.sections.some((section, i) => section.slides.length !== item.sections[i]?.slides.length)) {
+      return fail('The library slides are split differently. Choose This service only or add the library version.')
+    }
+  }
   const withItem = (next: Item | null, live = state.service.live): ShowState => ({
     ...state,
+    library: next?.kind === 'song' && 'scope' in action && action.scope === 'library'
+      ? state.library.map(song => song.id === next.libraryId ? updateLibrarySong(song, next, action) : song)
+      : state.library,
     service: { ...state.service, items: next ? items.map((i) => (i.id === item.id ? next : i)) : items.filter((i) => i !== item), live },
     changedAt: now,
   })

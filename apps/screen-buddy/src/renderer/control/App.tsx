@@ -208,7 +208,7 @@ export function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!view || event.repeat || document.querySelector('[role="dialog"]')) return
+      if (!view || event.repeat || document.querySelector('[role="dialog"], dialog[open]')) return
       // Typing never moves a cue (spec 15).
       const target = event.target
       if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return

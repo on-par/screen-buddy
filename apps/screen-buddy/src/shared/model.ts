@@ -34,6 +34,7 @@ export interface Section {
 
 export interface SongItem {
   kind: 'song'
+  libraryId?: string
   id: string
   title: string
   credit?: { title: string; subtitle: string }
@@ -117,12 +118,13 @@ export type Action =
   | { type: 'clear_layer'; layer: LayerKind }
   | { type: 'restore_layer'; layer: LayerKind }
   | { type: 'clear_all' }
+  | { type: 'add_library_song'; libraryId: string }
   | { type: 'add_song_from_lyrics'; title: string; lyrics: string; linesPerSlide?: 1 | 2 | 3 | 4; after?: string }
   | { type: 'add_countdown'; title: string; seconds?: number; until?: string; after?: string }
   | { type: 'add_text_item'; title: string; text: string; after?: string }
-  | { type: 'update_slide'; itemId: string; slideId: string; lines: string[] }
-  | { type: 'set_arrangement'; itemId: string; sectionIds: string[] }
-  | { type: 'rename_item'; itemId: string; title: string }
+  | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[] }
+  | { type: 'set_arrangement'; scope?: 'service' | 'library'; itemId: string; sectionIds: string[] }
+  | { type: 'rename_item'; scope?: 'service' | 'library'; itemId: string; title: string }
   | { type: 'move_item'; itemId: string; before: string | null }
   | { type: 'undo' }
   | { type: 'redo' }

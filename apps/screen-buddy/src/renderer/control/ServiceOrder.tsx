@@ -1,21 +1,27 @@
 import { useState } from 'react'
 import type { Action } from '../../shared/model'
 import type { ControlView } from '../../shared/view'
+import { SongScope, type SongEdit } from './SongScope'
 import { OwnStyle } from './Build'
 import { act, Popover } from './parts'
 import { warn } from '../../shared/warn'
 
 const reveal = (node: HTMLButtonElement | null) => node?.scrollIntoView({ block: 'nearest' })
 
-type Editor = 'add' | 'rename' | 'text' | 'countdown'
+type Editor = 'library' | 'add' | 'rename' | 'text' | 'countdown'
 
 export function ServiceOrder({ view, build }: { view: ControlView; build: (mode: 'new' | 'item') => void }) {
+  const [rename, setRename] = useState<SongEdit | null>(null)
+  const [query, setQuery] = useState('')
+  const search = query.trim().toLowerCase()
+  const results = view.library.filter(song => [song.title, song.firstLine].some(value => value.toLowerCase().includes(search)))
   const [editor, setEditor] = useState<Editor | null>(null)
   const [error, setError] = useState('')
   const [until, setUntil] = useState(false)
   const item = view.items.find(i => i.id === view.selectedItemId)
   const open = (mode: Editor | null) => {
     setError('')
+    setQuery('')
     setEditor(mode)
   }
   const send = async (action: Action) => {
@@ -30,7 +36,13 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
       return typeof value === 'string' ? value : ''
     }
     const title = field('title')
-    if (editor === 'rename' && item) void send({ type: 'rename_item', itemId: item.id, title })
+    if (editor === 'rename' && item) {
+      const action = { type: 'rename_item' as const, itemId: item.id, title }
+      if (item.kind === 'song' && title.trim() && title.trim() !== item.title) {
+        open(null)
+        setRename(action)
+      } else void send(action)
+    }
     if (editor === 'text') void send({ type: 'add_text_item', title, text: field('text') })
     if (editor === 'countdown') {
       const time = until ? { until: field('time') } : { seconds: Number(values.get('minutes')) * 60 }
@@ -43,6 +55,11 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
         <h2>Service</h2>
         <button type="button" className="btn primary" onClick={() => open('add')}>Add item</button>
       </header>
+      <button className="btn" type="button" onClick={() => open('library')}>Song library</button>
+      {rename && <SongScope title={item?.title ?? ''} onChoose={scope => {
+        setRename(null)
+        if (scope) void send({ ...rename, scope })
+      }} />}
       <div className="order-list" role="tablist" aria-label="Service items" aria-orientation="vertical">
         {view.items.map(i => (
           <button key={i.id} ref={i.id === item?.id ? reveal : null} type="button" role="tab" className="service-tab" draggable
@@ -74,8 +91,19 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
         <button className="btn" type="button" disabled={!view.canRedo} title="Redo (⇧⌘Z)" onClick={() => void send({ type: 'redo' })}>Redo</button>
       </div>
       {error && !editor && <span role="alert" className="warn-text">{error}</span>}
-      {editor && <Popover label={editor === 'rename' ? 'Rename item' : 'Add item'} onClose={() => open(null)}>
-        {editor === 'add' ? <>
+      {editor && <Popover label={editor === 'library' ? 'Song library' : editor === 'rename' ? 'Rename item' : 'Add item'} onClose={() => open(null)}>
+        {editor === 'library' ? <>
+          <h3>Song library</h3>
+          <input type="search" aria-label="Search songs" autoFocus value={query} placeholder="Title or first line"
+            onChange={e => setQuery(e.target.value)} />
+          <div className="library-results">
+            {results.map(song => <button key={song.id} type="button" className="row" aria-label={'Add ' + song.title}
+              onClick={() => void send({ type: 'add_library_song', libraryId: song.id })}>
+              <span>{song.title}<small>{song.firstLine}</small></span> +
+            </button>)}
+            {!results.length && <span className="mute">{view.library.length ? 'No matching songs.' : 'Add a song to save it here.'}</span>}
+          </div>
+        </> : editor === 'add' ? <>
           <h3>Add item</h3>
           <button type="button" className="row" onClick={() => build('new')}>Song</button>
           <button type="button" className="row" onClick={() => open('text')}>Text</button>
