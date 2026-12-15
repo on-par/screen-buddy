@@ -7,6 +7,9 @@ test.afterEach(async () => {
   await launched.app.close()
 })
 
+// A font installed on the machine running the test: macOS has Georgia, Ubuntu (CI) has DejaVu Serif.
+const LOCAL_FONT = process.platform === 'darwin' ? 'Georgia' : 'DejaVu Serif'
+
 const drawn = async (l: Launched) => (await l.outputs())[0]?.frame?.layers.find((layer) => layer.kind === 'slide')
 
 test('lyric style: font from this Mac, color and ALL CAPS reach the live screen without moving the cue (A1 AC 1, 2, 11, 13; Q-U)', async () => {
@@ -33,11 +36,11 @@ test('lyric style: font from this Mac, color and ALL CAPS reach the live screen 
   await expect(fonts).toBeVisible()
   await expect(fonts).not.toContainText('Finding fonts on this Mac', { timeout: 30_000 })
   await expect(fonts).not.toContainText("Couldn't list this Mac's fonts")
-  await expect(fonts.getByRole('button', { name: 'Georgia', exact: true })).toBeVisible()
-  await fonts.getByRole('button', { name: 'Georgia', exact: true }).click()
+  await expect(fonts.getByRole('button', { name: LOCAL_FONT, exact: true })).toBeVisible()
+  await fonts.getByRole('button', { name: LOCAL_FONT, exact: true }).click()
   await panel.getByRole('button', { name: 'Color #FFE27A' }).click()
 
-  await expect.poll(async () => drawn(launched)).toMatchObject({ font: 'Georgia', color: '#FFE27A' })
+  await expect.poll(async () => drawn(launched)).toMatchObject({ font: LOCAL_FONT, color: '#FFE27A' })
   await expect(control.getByRole('tab', { name: /Amazing Grace/ })).toContainText('Own style')
   await expect(control.getByRole('tab', { name: /Second/ })).not.toContainText('Own style')
 
