@@ -5,7 +5,7 @@ How to work in this repo, for coding agents and people.
 ## Layout
 
 - `apps/screen-buddy`: the Electron app. `src/main` (main process: show state, action layer, outputs), `src/shared` (types and pure functions used by main and the pages), `src/preload` (one preload per window), `src/renderer/control` (React), `src/renderer/output` (plain TS + WebGL2, no framework), `src/renderer/compositor.ts` (shared by outputs and previews).
-- Lyrics and styling are pure modules: `src/shared/lyrics.ts` (spec 8 split), `src/shared/style.ts` (lyric style shape, validation, resolution, layout), `src/main/songs.ts` (songs from lyrics, the empty service) and `src/main/styling.ts` (style actions). `src/main/amazing-grace.fixture.ts` is the Amazing Grace test fixture. The app starts with the service saved in `service.json` in its data folder (`src/main/saved.ts`, written after every change), or a sample Amazing Grace service on first launch. e2e runs pass `--user-data-dir` so they never touch the real one.
+- Lyrics and styling are pure modules: `src/shared/lyrics.ts` (spec 8 split), `src/shared/style.ts` (lyric style shape, validation, resolution, layout), `src/main/songs.ts` (songs from lyrics, the empty service) and `src/main/styling.ts` (style actions). `src/main/amazing-grace.fixture.ts` is the Amazing Grace test fixture. The app starts with the service saved in `service.json` in its data folder (`src/main/saved.ts`, written after every change), or an empty one. e2e runs pass `--user-data-dir` so they never touch the real one.
 - `src/main/media/`: media cues, the default background, the `sb-media` door, the audio window and the sound output port (ADR-005). `src/renderer/audio/` is the hidden audio window; `src/renderer/media-pool.ts` holds each page's muted media elements.
 - `packages/`: shared packages (`@buddy/*`), pure data and functions only. Empty in M0.
 - `docs/adr/`: decisions.
@@ -14,9 +14,9 @@ How to work in this repo, for coding agents and people.
 
 `scripts/verify` (or `npm run verify`) is the one gate. Stages, in order: typecheck, lint (oxlint, type-aware), test (Vitest with coverage, fails under 80% lines), e2e (build + Playwright `_electron` smoke), mutation (Stryker, break at 80%). It stops at the first failure and names the stage. Run it before every push. Name stages to run only those (`scripts/verify lint test`); `package` runs only when named.
 
-e2e runs headless by default (`SCREEN_BUDDY_HEADLESS=1`: windows open and draw but never show or take focus). `E2E_HEADED=1` shows them; CI runs headed.
+e2e runs headless by default (`SCREEN_BUDDY_HEADLESS=1`: windows open and draw but never show or take focus). `E2E_HEADED=1` shows them.
 
-CI runs only `scripts/verify`, split across two jobs: `verify-linux` (typecheck, lint, test, mutation) and `verify-mac` (e2e, package). Both must pass before merging. e2e stays on macOS because it checks macOS window behaviour.
+CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck, lint, test, mutation) and `e2e-linux` (e2e, headless under `xvfb-run`). Both must pass before merging. CI checks no macOS window behaviour and builds no package: run `scripts/verify e2e` on a Mac before merging window changes. Packaging and distribution run on the Mac Mini.
 
 `npm run package -w screen-buddy` builds an unsigned arm64 `Screen Buddy.app` and `.dmg` into `apps/screen-buddy/dist` (electron-builder, using the repo's Electron, no signing).
 
@@ -38,9 +38,13 @@ CI runs only `scripts/verify`, split across two jobs: `verify-linux` (typecheck,
 - Pre-commit hook (`oxlint --fix`) and the `schema` verify stage: wait for the milestone that adds `.screenbuddy` files.
 - `packages/tokens`: waits for Pixel's palette.
 - A separate `build` stage in verify (today the e2e stage builds).
+- Matching a display by label plus pixel size when its id changes (spec 14.2). Today only the same display id brings a lost screen back.
+- Screens view (its tab is inert), Looks and the routing UI (dragging layers, wires), Stage layout.
 - Build: Edit lyrics (8.7), changing lines per slide of a song already in the service (8.6, AC 11), dragging sections and undo for non-item edits. `list_fonts` as a catalog action (the control window lists fonts itself until the API door exists). The Lyric style panel's Background tab (A2), the bright-background hint and the font-missing warning.
-- The Timers card, Looks and routing (every Full screen carries all four layers; Stage carries Slide and Overlay), "Use item credit" on the lower third.
+- Lower third and Overlay content (their pucks are empty), the Timers card, the Fade transition (Cut only).
 - Media: drag and drop, thumbnails and the Media dock, relative paths and Find file, audio cues; video end modes other than hold the last frame, scrubbing, the test tone, Check service rows, per-song background overrides in the UI, dim and opacity controls.
 - The `.screenbuddy` file.
+- Screen states `missing` ("Display not found"), `opening` and `error` ("Couldn't open output"); the banner's Review button (needs the Screens view).
+- Dragging, resizing, panning and zooming screen cards; removing and renaming screens.
 - The "Text too long" cue badge (text is already fitted down to 60% and clipped below that).
-- The Assistant, MCP and the network API, themes other than the default.
+- Quit-while-live confirm, the Assistant, MCP and the network API, themes other than the default.
