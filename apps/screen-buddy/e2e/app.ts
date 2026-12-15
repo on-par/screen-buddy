@@ -30,6 +30,12 @@ export interface Launched {
   displays(list: FakeDisplay[], operatorId?: string): void
   /** What each output drew, read through the output hook. */
   outputs(): Promise<Output[]>
+  /** Ends the app at once, asking nothing and tidying nothing (test teardown; a crash, as far as the app knows). */
+  close(): Promise<void>
+  /** Asks the app to quit, as ⌘Q does: a clean quit, or a question first (live, unsaved work). */
+  quit(): Promise<void>
+  /** The control window's title. */
+  title(): Promise<string | undefined>
 }
 
 /** The hidden audio window may open first, and a window's URL is set only once its page loads: look until the control page is there. */
@@ -56,6 +62,10 @@ export async function launch(
     // Headless unless E2E_HEADED=1: windows open and draw but never show or take focus. CI runs headed.
     env: { ...process.env, SCREEN_BUDDY_FAKE_DISPLAYS: file, SCREEN_BUDDY_HEADLESS: process.env['E2E_HEADED'] === '1' ? '0' : '1', ...env },
   })
+  let closed = false
+  app.on('close', () => {
+    closed = true
+  })
   const control = await controlWindow(app)
   await control.getByRole('heading', { name: 'Layers' }).waitFor()
   return {
@@ -69,8 +79,25 @@ export async function launch(
         const hook = (globalThis as { screenBuddyE2E?: { outputs(): Output[] } }).screenBuddyE2E
         return hook ? hook.outputs() : []
       }),
+    close: async () => {
+      if (closed) return
+      await Promise.all([app.waitForEvent('close'), app.evaluate(({ app: electronApp }) => {
+        setTimeout(() => electronApp.exit(0), 10)
+      })])
+    },
+    quit: () => app.evaluate(({ app: electronApp }) => {
+      setTimeout(() => electronApp.quit(), 10)
+    }),
+    title: () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('/control/'))?.getTitle()),
   }
 }
+
+/** The next native Save or Open dialog answers with `path` (main's dialogs cannot be clicked from a test). */
+export const pickNext = (launched: Launched, kind: 'save' | 'open', path: string): Promise<void> =>
+  launched.app.evaluate(({ dialog }, [which, picked]) => {
+    if (which === 'save') dialog.showSaveDialog = async () => ({ canceled: false, filePath: picked })
+    else dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] })
+  }, [kind, path] as const)
 
 /** Adds a screen through the Add screen popover. */
 export async function addScreen(control: Page, name: string, row: string): Promise<void> {

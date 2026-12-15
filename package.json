@@ -12,10 +12,12 @@
   "scripts": {
     "lint": "oxlint --type-aware --deny-warnings",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "schema": "npm run schema --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "e2e": "npm run e2e --workspaces --if-present",
     "mutation": "npm run mutation --workspaces --if-present",
-    "verify": "scripts/verify"
+    "verify": "scripts/verify",
+    "prepare": "git config core.hooksPath .githooks"
   },
   "devDependencies": {
     "oxlint": "1.97.0",

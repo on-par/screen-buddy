@@ -18,15 +18,15 @@ run() {
 
 stages=("$@")
 if [ ${#stages[@]} -eq 0 ]; then
-  stages=(typecheck lint test e2e mutation)
+  stages=(typecheck lint schema test e2e mutation)
 fi
 
 for stage in "${stages[@]}"; do
   case $stage in
-    typecheck | lint | test | e2e | mutation) run "$stage" npm run "$stage" ;;
+    typecheck | lint | schema | test | e2e | mutation) run "$stage" npm run "$stage" ;;
     package) run package npm run package -w screen-buddy ;;
     *)
-      echo "verify: unknown stage '$stage' (typecheck, lint, test, e2e, mutation, package)" >&2
+      echo "verify: unknown stage '$stage' (typecheck, lint, schema, test, e2e, mutation, package)" >&2
       exit 2
       ;;
   esac

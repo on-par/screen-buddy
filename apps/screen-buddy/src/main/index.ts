@@ -1,12 +1,14 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain, type WebContents } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, type WebContents } from 'electron'
 import type { DisplayProvider } from './displays'
 import { electronDisplays } from './electron-displays'
 import { fileDisplays } from './file-displays'
 import { outputWindows } from './output-window'
 import { runShow } from './outputs'
 import { loadPage, securePreferences } from './pages'
-import { serviceFile } from './saved'
+import { workspaceFiles } from './saved'
+import { EXTENSION } from './service-file'
+import { readServiceFile, serviceSession } from './service-session'
 import { emptyService } from './songs'
 import { clock, testSeam } from './test-seam'
 import { warn } from '../shared/warn'
@@ -20,6 +22,9 @@ let controlContents: WebContents | null = null
 /** The one permission rule: local fonts for the control window, media and speaker selection for the audio window (ADR-005). */
 const mayUse = (contents: WebContents | null, permission: string): boolean =>
   (permission === 'local-fonts' && contents !== null && contents === controlContents) || mediaMayUse(contents, permission)
+
+/** A menu click that may be async: a failure is one warn line. */
+const run = (what: () => unknown) => () => void Promise.resolve(what()).catch((error: unknown) => warn('file-menu', error))
 
 function start(): void {
   // A packaged app takes its icon from build/icon.icns; in dev, show the same icon in the Dock.
@@ -43,12 +48,70 @@ function start(): void {
   controlContents = control.webContents
   if (!seam.headless) control.once('ready-to-show', () => control.show())
   // The operator display is the one the control window is on: it opens on the primary display, then follows the window.
-  // The service is saved after every change and comes back at the next start (13.11).
-  const file = serviceFile(join(app.getPath('userData'), 'service.json'))
-  const saved = file.load()
-  const show = runShow(displays, outputs, control, saved?.service ?? emptyService(), clock(seam.nowStart), saved?.appStyle, file.screens, file.library)
-  if (saved && show.state().library !== file.library) file.save(show.state())
-  const offSave = show.onChange(() => file.save(show.state()))
+  // The library and workspace are written after every change; the service lives in its .screenbuddy file (13.11).
+  const folder = app.getPath('userData')
+  const files = workspaceFiles(folder)
+  const show = runShow(displays, outputs, control, emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile)
+  show.setFile({ recent: files.recent })
+  const offSave = show.onChange(() => files.save(show.state()))
+  const session = serviceSession(show, folder, files.legacy(), () => app.quit())
+  const title = () => {
+    if (control.isDestroyed()) return
+    control.setTitle(session.title())
+    control.setDocumentEdited(session.dirty())
+  }
+  // The title is the service's, not the page's.
+  control.on('page-title-updated', (event) => event.preventDefault())
+  const offTitle = show.onChange(title)
+  const filters = [{ name: 'Screen Buddy service', extensions: [EXTENSION] }]
+  const saveAs = async () => {
+    const answer = await dialog.showSaveDialog(control, { defaultPath: session.name() + '.' + EXTENSION, filters })
+    if (!answer.canceled && answer.filePath) session.save(answer.filePath)
+  }
+  const commands = {
+    save: async () => {
+      if (!session.save()) await saveAs()
+    },
+    saveAs,
+    open: async () => {
+      const answer = await dialog.showOpenDialog(control, { properties: ['openFile'], filters })
+      const [path] = answer.filePaths
+      if (!answer.canceled && path) session.open(path)
+    },
+    create: () => session.create(),
+  }
+  // The shortcuts are the page's (App.tsx), so they work the same in tests; the menu only shows them.
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { role: 'appMenu' },
+    {
+      label: 'File',
+      submenu: [
+        { label: 'New Service', accelerator: 'CmdOrCtrl+N', registerAccelerator: false, click: run(commands.create) },
+        { label: 'Open…', accelerator: 'CmdOrCtrl+O', registerAccelerator: false, click: run(commands.open) },
+        { type: 'separator' },
+        { label: 'Save', accelerator: 'CmdOrCtrl+S', registerAccelerator: false, click: run(commands.save) },
+        { label: 'Save As…', accelerator: 'Shift+CmdOrCtrl+S', registerAccelerator: false, click: run(commands.saveAs) },
+      ],
+    },
+    { role: 'editMenu' },
+    { role: 'viewMenu' },
+    { role: 'windowMenu' },
+  ]))
+  // The page's keys (⌘S, ⌘O, ⌘N) and its dialog answers. The page never names a path: the native pickers live here.
+  ipcMain.handle('file:command', (_event, command: unknown) => {
+    if (command === 'save' || command === 'saveAs' || command === 'open' || command === 'create') return commands[command]()
+    console.warn('[screen-buddy] file-command blocked code=UNKNOWN_COMMAND')
+    return undefined
+  })
+  ipcMain.handle('file:answer', (_event, askId: unknown, answer: unknown) => {
+    if (typeof askId === 'number' && typeof answer === 'string') session.answer(askId, answer)
+  })
+  // Spec 13.4: quitting or closing the window while live, or with unsaved work, asks first.
+  const beforeQuit = (event: { preventDefault(): void }) => {
+    if (!session.mayQuit()) event.preventDefault()
+  }
+  app.on('before-quit', beforeQuit)
+  control.on('close', beforeQuit)
   // On macOS 'moved' fires all through a drag, so wait for the window to settle before judging where it landed.
   let settle: ReturnType<typeof setTimeout> | undefined
   control.on('moved', () => {
@@ -58,9 +121,11 @@ function start(): void {
 
   // The control window's door to the action layer. A later API door calls the same `show.act`.
   ipcMain.handle('show:view', () => show.view())
-  ipcMain.handle('show:act', (_event, action: unknown) =>
-    pageMayAct(action, show.state().service) ? show.act(action) : { ok: false, error: 'Add media with Add media.' },
-  )
+  ipcMain.handle('show:act', (_event, action: unknown) => {
+    // The page opens files only through the native picker (file:command), never by naming a path.
+    if (typeof action === 'object' && action !== null && 'type' in action && action.type === 'open_service') return { ok: false, error: 'Open a service with Open.' }
+    return pageMayAct(action, show.state().service) ? show.act(action) : { ok: false, error: 'Add media with Add media.' }
+  })
   const stopMedia = startMedia(control, show)
   if (seam.outputHook) {
     Object.assign(globalThis, { screenBuddyE2E: { outputs: () => outputs.reports() } })
@@ -69,12 +134,20 @@ function start(): void {
     if (!control.isDestroyed()) control.webContents.send('show:view', show.view())
   })
   loadPage(control, 'control')
+  control.webContents.once('did-finish-load', () => {
+    session.start()
+    title()
+  })
 
   control.on('closed', () => {
     clearTimeout(settle)
     unsubscribe()
     stopMedia()
     offSave()
+    offTitle()
+    session.ended()
+    session.stop()
+    app.off('before-quit', beforeQuit)
     show.stop()
     app.quit()
   })

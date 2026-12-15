@@ -119,6 +119,7 @@ export function buildView(state: ShowState): ControlView {
   const next = stepCue(service, state.selectedItemId, 1)
   const nextItem = service.items.find((i) => i.id === next?.itemId)
   return {
+    ask: state.ask,
     onScreenItem: service.layers.find(l => l.kind === 'slide')?.content?.itemId ?? null,
     canUndo: state.undo.length > 0,
     canRedo: state.redo.length > 0,

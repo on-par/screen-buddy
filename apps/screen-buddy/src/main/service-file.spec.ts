@@ -1,0 +1,151 @@
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { fileRef } from '../shared/media'
+import type { Action, DisplayInfo } from '../shared/model'
+import { AMAZING_GRACE } from './amazing-grace.fixture'
+import { FakeDisplays } from './fake-displays'
+import { runShow } from './outputs'
+import { fileText, parseFile } from './service-file'
+import { readServiceFile } from './service-session'
+import { emptyService } from './songs'
+
+const laptop: DisplayInfo = { id: '1', label: 'Built-in', bounds: { x: 0, y: 0, width: 1512, height: 982 } }
+const projector: DisplayInfo = { id: '2', label: 'Projector', bounds: { x: 1512, y: 0, width: 1920, height: 1080 } }
+const folder = () => mkdtempSync(join(tmpdir(), 'screen-buddy-file-'))
+
+function app() {
+  const windows = { open: () => ({ show: () => undefined, close: () => undefined }) }
+  const control = { getBounds: () => ({ x: 10, y: 10, width: 1440, height: 900 }), setBounds: () => undefined }
+  const show = runShow(new FakeDisplays([laptop, projector]), windows, control, emptyService(), () => 1_000, {}, [], [], readServiceFile)
+  const ok = (...actions: Action[]) => {
+    for (const action of actions) expect(show.act(action)).toEqual({ ok: true })
+  }
+  return { show, ok }
+}
+
+/** A service with a song in a new order, a media cue, a background for all songs, a live cue and a cleared layer. */
+function built(media: string) {
+  const { show, ok } = app()
+  ok(
+    { type: 'add_song_from_lyrics', title: 'Amazing Grace', lyrics: AMAZING_GRACE, linesPerSlide: 2 },
+    { type: 'update_slide', itemId: 'song-1', slideId: 'song-1-s1-1', lines: ['Amazing grace!', 'How sweet'] },
+    { type: 'add_media', file: fileRef(join(media, 'welcome.png')), duration: null },
+    { type: 'set_default_background', spec: { media: { type: 'media', ref: fileRef(join(media, 'loops', 'loop.mp4')) }, dim: 0.2 } },
+  )
+  const sections = show.view().items[0]?.sections.map((s) => s.id) ?? []
+  ok(
+    { type: 'set_arrangement', itemId: 'song-1', sectionIds: [String(sections[2]), String(sections[0]), String(sections[2])] },
+    { type: 'add_screen', name: 'Main', target: { type: 'display', displayId: projector.id } },
+    { type: 'go_live' },
+    { type: 'go_to_cue', itemId: 'song-1', cueIndex: 1 },
+    { type: 'clear_layer', layer: 'background' },
+    { type: 'end_show' },
+  )
+  return show
+}
+
+describe('the .screenbuddy file (Q-G, 16 rule 8)', () => {
+  it('AC 48: reopening restores items, slides, arrangement, the live cue, cleared states and layer contents exactly', () => {
+    const dir = folder()
+    const service = built(dir).state().service
+    const path = join(dir, 'Sunday.screenbuddy')
+    const text = fileText(service, path)
+    writeFileSync(path, text)
+    expect(JSON.parse(text)).toMatchObject({ schemaVersion: 1, name: 'Untitled service' })
+    expect(text).toMatch(/^\{\n {2}"schemaVersion": 1,\n/)
+    expect(text.endsWith('}\n')).toBe(true)
+
+    const { show, ok } = app()
+    ok({ type: 'open_service', path })
+    expect(show.state().service).toEqual(service)
+    expect(show.view()).toMatchObject({ live: { itemId: 'song-1', cueIndex: 1 }, onAir: false })
+    expect(show.state().file).toEqual({ path, saved: text, extra: {} })
+  })
+
+  it('AC 48: media beside or below the file is stored relative to it, so the folder can move; other media stays absolute', () => {
+    const dir = folder()
+    const service = built(dir).state().service
+    const path = join(dir, 'Sunday.screenbuddy')
+    const stored: unknown = JSON.parse(fileText(service, path))
+    expect(stored).toMatchObject({
+      items: [expect.anything(), { slides: [{ content: { media: { path: 'welcome.png' } } }] }],
+      defaultBackground: { media: { ref: { path: 'loops/loop.mp4' } } },
+    })
+    expect(fileText(service, join(folder(), 'Elsewhere.screenbuddy'))).toContain(JSON.stringify(join(dir, 'welcome.png')))
+
+    writeFileSync(path, fileText(service, path))
+    const moved = join(folder(), 'moved')
+    mkdirSync(moved)
+    cpSync(dir, moved, { recursive: true })
+    const reopened = parseFile(readFileSync(join(moved, 'Sunday.screenbuddy'), 'utf8'), join(moved, 'Sunday.screenbuddy'))
+    expect(reopened).toMatchObject({ service: { defaultBackground: { media: { ref: { path: join(moved, 'loops', 'loop.mp4') } } } } })
+  })
+
+  it('keeps fields it does not know when the file is saved again', () => {
+    const path = join(folder(), 'Later.screenbuddy')
+    const saved: unknown = JSON.parse(fileText(emptyService(), path))
+    const later = Object.assign({}, saved, { looks: [{ id: 'look-1' }], ignoredWords: ['Selah'] })
+    const opened = parseFile(JSON.stringify(later), path)
+    expect(opened).toMatchObject({ extra: { looks: [{ id: 'look-1' }], ignoredWords: ['Selah'] } })
+    if ('code' in opened) throw new Error(opened.code)
+    expect(JSON.parse(fileText(opened.service, path, opened.extra))).toEqual(later)
+  })
+
+  it('AC 50, 51: refuses a broken file or one from a newer version, says why, and never writes to it', () => {
+    const valid = { schemaVersion: 1, ...emptyService() }
+    const { layers } = valid
+    const cases: [unknown, string, string][] = [
+      ['{"schemaVersion": 1,', 'BAD_JSON', 'The file is not valid JSON.'],
+      [{ ...valid, schemaVersion: 2 }, 'NEWER_VERSION', ''],
+      [{ ...valid, schemaVersion: '1' }, 'BAD_VERSION', 'The file has no schema version Screen Buddy knows.'],
+      [{ ...valid, schemaVersion: undefined }, 'BAD_VERSION', 'The file has no schema version Screen Buddy knows.'],
+      [[valid], 'BAD_SERVICE', 'Some of its items are not valid.'],
+      [{ ...valid, items: [{ kind: 'song' }] }, 'BAD_SERVICE', 'Some of its items are not valid.'],
+      [{ ...valid, id: 7 }, 'BAD_SERVICE', 'Some of its items are not valid.'],
+      [{ ...valid, style: { size: 99 } }, 'BAD_STYLE', 'Its lyric style or background is not valid.'],
+      [{ ...valid, layers: layers.slice(1) }, 'BAD_LAYERS', 'Its layers or live cue are not valid.'],
+      [{ ...valid, layers: layers.toReversed() }, 'BAD_LAYERS', 'Its layers or live cue are not valid.'],
+      [{ ...valid, layers: [{ ...layers[0], cleared: 'no' }, ...layers.slice(1)] }, 'BAD_LAYERS', 'Its layers or live cue are not valid.'],
+      [{ ...valid, layers: [{ ...layers[0], opacity: 2 }, ...layers.slice(1)] }, 'BAD_LAYERS', 'Its layers or live cue are not valid.'],
+      [{ ...valid, layers: [{ ...layers[0], opacity: -1 }, ...layers.slice(1)] }, 'BAD_LAYERS', 'Its layers or live cue are not valid.'],
+      [{ ...valid, layers: [{ ...layers[0], content: 'aurora' }, ...layers.slice(1)] }, 'BAD_LAYERS', 'Its layers or live cue are not valid.'],
+      [{ ...valid, layers: [layers[0], { ...layers[1], content: { itemId: 'song-1', slideId: 'x' } }, ...layers.slice(2)] }, 'BAD_LAYERS', 'Its layers or live cue are not valid.'],
+      [{ ...valid, layers: [...layers.slice(0, 3), { ...layers[3], content: { text: 'hi' } }] }, 'BAD_LAYERS', 'Its layers or live cue are not valid.'],
+      [{ ...valid, live: { itemId: 'song-1', cueIndex: 0 } }, 'BAD_LAYERS', 'Its layers or live cue are not valid.'],
+      [{ ...valid, live: { itemId: null, cueIndex: 0 } }, 'BAD_LAYERS', 'Its layers or live cue are not valid.'],
+      [{ ...valid, live: null }, 'BAD_LAYERS', 'Its layers or live cue are not valid.'],
+    ]
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    for (const [data, code, detail] of cases) {
+      const path = join(folder(), 'Broken.screenbuddy')
+      const text = typeof data === 'string' ? data : JSON.stringify(data)
+      writeFileSync(path, text)
+      const { show } = app()
+      const result = show.act({ type: 'open_service', path })
+      const error = code === 'NEWER_VERSION' ? 'This service was made with a newer Screen Buddy. Update the app to open it.' : "This service can't be opened."
+      expect(result, code).toEqual({ ok: false, error, detail })
+      expect(warn).toHaveBeenLastCalledWith(`[screen-buddy] service-open failed code=${code}`)
+      expect(readFileSync(path, 'utf8')).toBe(text)
+      expect(show.view().items).toEqual([])
+    }
+    expect(app().show.act({ type: 'open_service', path: join(folder(), 'gone.screenbuddy') })).toEqual({ ok: false, error: "This service can't be opened.", detail: 'The file could not be read.' })
+    expect(warn).toHaveBeenLastCalledWith('[screen-buddy] service-open failed code=ENOENT')
+    warn.mockRestore()
+  })
+
+  it('takes a slide layer and live cue that point at a media cue, and a background layer with a colour', () => {
+    const dir = folder()
+    const { show, ok } = app()
+    ok(
+      { type: 'add_media', file: fileRef(join(dir, 'a.png')), duration: null },
+      { type: 'go_to_cue', itemId: 'media-1', cueIndex: 0 },
+      { type: 'add_song_from_lyrics', title: 'A', lyrics: 'a', linesPerSlide: 1 },
+    )
+    const service = { ...show.state().service }
+    service.layers = service.layers.map((l) => l.kind === 'background' ? { ...l, content: { media: { type: 'color', value: '#112233' }, dim: 0 } } : l)
+    const path = join(dir, 'a.screenbuddy')
+    expect(parseFile(fileText(service, path), path)).toMatchObject({ service: { live: { itemId: 'media-1', cueIndex: 0 } } })
+  })
+})

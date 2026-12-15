@@ -13,6 +13,7 @@ import { MediaControls, useAudioView } from './MediaControls'
 import { act, DisplayRows, Popover, useShake } from './parts'
 import { warn } from '../../shared/warn'
 import { Canvas } from './Screens'
+import { Ask } from './Ask'
 
 type Tab = 'build' | 'show'
 const LINE_CHOICES: LinesPerSlide[] = [1, 2, 3, 4]
@@ -206,6 +207,20 @@ export function App() {
   }, [toast])
 
 
+  // ⌘S, ⇧⌘S, ⌘O and ⌘N work anywhere, typing included (13.11); main shows the pickers.
+  useEffect(() => {
+    const onFileKey = (event: KeyboardEvent) => {
+      if (!event.metaKey || event.altKey || event.ctrlKey || event.repeat || document.querySelector('dialog[open]')) return
+      const key = event.key.toLowerCase()
+      const command = key === 's' ? (event.shiftKey ? 'saveAs' : 'save') : key === 'o' ? 'open' : key === 'n' ? 'create' : null
+      if (!command) return
+      event.preventDefault()
+      window.files.command(command).catch((error: unknown) => warn('file-command', error))
+    }
+    window.addEventListener('keydown', onFileKey)
+    return () => window.removeEventListener('keydown', onFileKey)
+  }, [])
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!view || event.repeat || document.querySelector('[role="dialog"], dialog[open]')) return
@@ -290,6 +305,7 @@ export function App() {
         />
       )}
       {toast && <Toast key={toast.id} text={toast.text} />}
+      {view.ask && <Ask key={view.ask.id} ask={view.ask} />}
     </>
   )
 }

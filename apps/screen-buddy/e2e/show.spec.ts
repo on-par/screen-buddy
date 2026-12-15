@@ -12,7 +12,7 @@ const outputWindows = (launched: Launched) => launched.app.windows().filter((w) 
 
 let launched: Launched
 test.afterEach(async () => {
-  await launched.app.close()
+  await launched.close()
 })
 
 test('with no screens it asks for one and cannot go live (55)', async () => {

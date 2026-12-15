@@ -5,6 +5,9 @@ import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
 import type { VideoPlayback } from '../shared/media'
 import { applyMedia, backgroundFor, MEDIA_SHAPES, videoForCue } from './media/media-show'
+import type { AskView } from '../shared/view'
+import { fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
+import { emptyService } from './songs'
 
 /** The connected displays and which one is the operator's: the display the control window is on. */
 export interface World {
@@ -35,9 +38,22 @@ export interface ShowState {
   appStyle: LyricStyle
   /** The live video cue's clock, if one is live (A3). */
   video: VideoPlayback | null
+  /** The `.screenbuddy` file this service belongs to (null: not saved yet), its text as last read or written, and the fields this app does not know. */
+  file: { path: string | null; saved: string; extra: Extra }
+  /** Service files opened or saved, newest first. */
+  recent: string[]
+  /** The question the control window is asking, if any (restore, quit, can't open). */
+  ask: AskView | null
 }
 
-export type Applied = { ok: true; state: ShowState } | { ok: false; error: string }
+export type Applied = { ok: true; state: ShowState } | { ok: false; error: string; detail?: string }
+
+/** Reads and checks a service file (service-file.ts); main passes the real one, tests a fake. */
+export type OpenFile = (path: string) => Opened | OpenError
+
+/** Unsaved changes: the service no longer matches its file as last read or written (13.11 title dot). */
+export const isDirty = (state: Pick<ShowState, 'service' | 'file'>): boolean =>
+  fileText(state.service, state.file.path, state.file.extra) !== state.file.saved
 
 /** The next free number for a song id: one past the highest "song-N" in the service (a saved service keeps its ids). */
 const nextSongNumber = (service: Service): number =>
@@ -54,8 +70,12 @@ export function initialState(service: Service, world: World, now: number, appSty
     library = entry.library
     return entry.song
   })
+  const linked = { ...service, items }
   return {
-    service: { ...service, items },
+    service: linked,
+    file: { path: null, saved: fileText(linked, null), extra: {} },
+    recent: [],
+    ask: null,
     library,
     screens,
     undo: [],
@@ -200,16 +220,21 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   set_lyric_style: isStyleAction,
   reset_lyric_style: isStyleAction,
   apply_style_to_all_songs: isStyleAction,
+  create_service: (a) => isText(a['name']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean'),
+  open_service: (a) => isText(a['path']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean'),
   ...MEDIA_SHAPES,
 }
 const SHAPE_OF = new Map<unknown, (action: Record<string, unknown>) => boolean>(Object.entries(SHAPES))
 
 const isAction = (value: unknown): value is Action => isRecord(value) && SHAPE_OF.get(value['type'])?.(value) === true
 
+const cannotRead: OpenFile = () => openError('READ_FAILED')
+
 /** The one action layer: every change to the show goes through here, whichever door it came in by. */
-export function apply(state: ShowState, input: unknown, now: number): Applied {
+export function apply(state: ShowState, input: unknown, now: number, open: OpenFile = cannotRead): Applied {
   const action = isAction(input) ? input : null
   if (action?.type === 'undo' || action?.type === 'redo') return travel(state, action.type, now)
+  if (action?.type === 'create_service' || action?.type === 'open_service') return replaceService(state, action, now, open)
   const result = perform(state, action, now)
   if (!result.ok || result.state.service.items === state.service.items) return result
   if (result.state.library !== state.library && result.state.library.length === state.library.length) {
@@ -357,6 +382,35 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       return applyMedia(state, action, now)
     default:
       return fail('Unknown action.')
+  }
+}
+
+/**
+ * Spec 10.5, 10.6: a new or opened service replaces this one, with a fresh undo history. Refused while on air, and
+ * with unsaved changes unless the caller says to discard them. Screens, the library and the all-songs style stay.
+ */
+function replaceService(state: ShowState, action: Extract<Action, { type: 'create_service' | 'open_service' }>, now: number, open: OpenFile): Applied {
+  if (state.onAir) return fail('End the show before opening another service.')
+  if (!action.discard && isDirty(state)) return fail('This service has unsaved changes.')
+  let opened: Opened = { service: { ...emptyService(), name: action.type === 'create_service' && action.name.trim() || 'Untitled service' }, extra: {} }
+  const path = action.type === 'open_service' ? action.path : null
+  if (path !== null) {
+    const read = open(path)
+    if ('error' in read) return { ok: false, error: read.error, detail: read.detail }
+    opened = read
+  }
+  const base = initialState(opened.service, state.world, now, state.appStyle, state.screens, state.library)
+  return {
+    ok: true,
+    state: {
+      ...base,
+      lostSince: state.lostSince,
+      nextScreen: state.nextScreen,
+      notice: state.notice,
+      ask: state.ask,
+      recent: path === null ? state.recent : [path, ...state.recent.filter((p) => p !== path)].slice(0, 10),
+      file: { path, saved: fileText(base.service, path, opened.extra), extra: opened.extra },
+    },
   }
 }
 

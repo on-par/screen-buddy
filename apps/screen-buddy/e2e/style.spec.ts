@@ -4,7 +4,7 @@ import { addScreen, addSong, launch, type Launched } from './app'
 
 let launched: Launched
 test.afterEach(async () => {
-  await launched.app.close()
+  await launched.close()
 })
 
 const drawn = async (l: Launched) => (await l.outputs())[0]?.frame?.layers.find((layer) => layer.kind === 'slide')

@@ -21,6 +21,11 @@ declare global {
       masterVolume(level: number): Promise<ActionResult>
       chooseAudio(deviceId: string): Promise<ActionResult>
     }
+    /** The service file (control window): ⌘S, Save as, ⌘O, ⌘N, and answers to the open question. */
+    files: {
+      command(command: 'save' | 'saveAs' | 'open' | 'create'): Promise<void>
+      answer(askId: number, answer: string): Promise<void>
+    }
     audio: {
       onPlan(listener: (plan: AudioPlan) => void): void
       devices(devices: AudioDevice[]): void

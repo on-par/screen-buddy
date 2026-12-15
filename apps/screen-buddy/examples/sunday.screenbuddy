@@ -1,0 +1,188 @@
+{
+  "schemaVersion": 1,
+  "id": "service",
+  "name": "Sunday morning",
+  "items": [
+    {
+      "kind": "countdown",
+      "id": "countdown-1",
+      "title": "Service starts",
+      "mode": "duration",
+      "seconds": 300
+    },
+    {
+      "kind": "song",
+      "id": "song-1",
+      "title": "Amazing Grace",
+      "linesPerSlide": 2,
+      "sections": [
+        {
+          "id": "song-1-s1",
+          "name": "Verse 1",
+          "slides": [
+            {
+              "id": "song-1-s1-1",
+              "content": {
+                "type": "text",
+                "lines": [
+                  "Amazing grace! How sweet the sound",
+                  "That saved a wretch like me!"
+                ]
+              },
+              "edited": false
+            },
+            {
+              "id": "song-1-s1-2",
+              "content": {
+                "type": "text",
+                "lines": [
+                  "I once was lost, but now am found;",
+                  "Was blind, but now I see."
+                ]
+              },
+              "edited": false
+            }
+          ]
+        },
+        {
+          "id": "song-1-s2",
+          "name": "Verse 2",
+          "slides": [
+            {
+              "id": "song-1-s2-1",
+              "content": {
+                "type": "text",
+                "lines": [
+                  "Twas grace that taught my heart to fear,",
+                  "And grace my fears relieved;"
+                ]
+              },
+              "edited": false
+            }
+          ]
+        }
+      ],
+      "arrangement": [
+        "song-1-s1",
+        "song-1-s2"
+      ],
+      "themeId": "deep",
+      "libraryId": "library-1"
+    },
+    {
+      "kind": "text",
+      "id": "text-3",
+      "title": "Welcome",
+      "sections": [
+        {
+          "id": "text-3",
+          "name": "Text",
+          "slides": [
+            {
+              "id": "text-3-1",
+              "content": {
+                "type": "text",
+                "lines": [
+                  "Welcome",
+                  "We are glad you are here"
+                ]
+              },
+              "edited": false
+            },
+            {
+              "id": "text-3-2",
+              "content": {
+                "type": "text",
+                "lines": [
+                  "Please silence your phone"
+                ]
+              },
+              "edited": false
+            }
+          ]
+        }
+      ],
+      "arrangement": [
+        "text-3"
+      ],
+      "themeId": "deep"
+    },
+    {
+      "kind": "media",
+      "id": "media-4",
+      "title": "announcements",
+      "slides": [
+        {
+          "id": "media-4-1",
+          "content": {
+            "type": "media",
+            "media": {
+              "type": "file",
+              "path": "media/announcements.png",
+              "kind": "image",
+              "name": "announcements.png"
+            }
+          },
+          "edited": false
+        }
+      ],
+      "loop": false
+    }
+  ],
+  "transition": {
+    "kind": "cut",
+    "seconds": 0
+  },
+  "layers": [
+    {
+      "kind": "background",
+      "content": {
+        "media": {
+          "type": "media",
+          "ref": {
+            "type": "builtin",
+            "id": "aurora"
+          }
+        },
+        "dim": 0.3
+      },
+      "cleared": true,
+      "opacity": 1
+    },
+    {
+      "kind": "slide",
+      "content": {
+        "itemId": "song-1",
+        "slideId": "song-1-s1-2"
+      },
+      "cleared": false,
+      "opacity": 1
+    },
+    {
+      "kind": "lowerThird",
+      "content": null,
+      "cleared": false,
+      "opacity": 1
+    },
+    {
+      "kind": "overlay",
+      "content": null,
+      "cleared": false,
+      "opacity": 1
+    }
+  ],
+  "live": {
+    "itemId": "song-1",
+    "cueIndex": 1
+  },
+  "defaultBackground": {
+    "media": {
+      "type": "media",
+      "ref": {
+        "type": "builtin",
+        "id": "aurora"
+      }
+    },
+    "dim": 0.3
+  }
+}
