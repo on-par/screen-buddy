@@ -26,7 +26,10 @@
     "src/main/media/audio-output.ts",
     "src/shared/media.ts",
     "src/shared/playback.ts",
-    "src/shared/audio.ts"
+    "src/shared/audio.ts",
+    "src/shared/notes.ts",
+    "src/shared/scripture.ts",
+    "src/main/notes-read.ts"
   ],
   "reporters": [
     "clear-text",

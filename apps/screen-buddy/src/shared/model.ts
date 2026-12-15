@@ -1,4 +1,5 @@
 import type { LyricStyle, ResolvedStyle } from './style'
+import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
 
 // Show data shared by the main process, the control window and the outputs (spec 16, the parts that exist so far).
 import type { BackgroundSpec, FileRef, MediaAction, MediaItem, MediaSnapshotLayer } from './media'
@@ -24,6 +25,8 @@ export interface Slide {
   id: string
   content: { type: 'text'; lines: string[] }
   edited: boolean
+  /** A scripture slide's canonical reference, shown as its last line (spec 9.4, 16). */
+  reference?: string
 }
 
 export interface Section {
@@ -49,6 +52,8 @@ export interface SongItem {
 
 export interface TextItem extends Omit<SongItem, 'kind' | 'linesPerSlide' | 'credit'> {
   kind: 'text'
+  /** Speaker notes from notes import: shown in Build, never on screens (spec 9.3). */
+  notes?: string[]
 }
 
 export type CountdownItem = { kind: 'countdown'; id: string; title: string } & (
@@ -120,6 +125,9 @@ export type Action =
   | { type: 'add_song_from_lyrics'; title: string; lyrics: string; linesPerSlide?: 1 | 2 | 3 | 4; after?: string }
   | { type: 'add_countdown'; title: string; seconds?: number; until?: string; after?: string }
   | { type: 'add_text_item'; title: string; text: string; after?: string }
+  | { type: 'import_notes'; name: string; text?: string; format?: 'txt' | 'md' | 'pdf' | 'paste'; paragraphs?: DocxParagraph[]; skipped?: Partial<Skipped> }
+  | { type: 'close_notes' }
+  | { type: 'add_notes'; items: NotesItemInput[]; after?: string }
   | { type: 'update_slide'; itemId: string; slideId: string; lines: string[] }
   | { type: 'set_arrangement'; itemId: string; sectionIds: string[] }
   | { type: 'rename_item'; itemId: string; title: string }

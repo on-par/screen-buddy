@@ -1,6 +1,7 @@
 import type { AudioDevice, AudioPlan, AudioView } from '../shared/audio'
 import type { Action, ActionResult, FrameReport, Snapshot } from '../shared/model'
 import type { ControlView } from '../shared/view'
+import type { NotesDoc } from '../shared/notes'
 
 // What the preload scripts expose to the pages.
 declare global {
@@ -20,6 +21,13 @@ declare global {
       onAudioView(listener: (view: AudioView) => void): void
       masterVolume(level: number): Promise<ActionResult>
       chooseAudio(deviceId: string): Promise<ActionResult>
+    }
+    /** Notes import (control window): main reads the file and hands the notes back for review. */
+    notes: {
+      /** Opens the native picker; the chosen file's name, or null. */
+      pick(): Promise<string | null>
+      readPicked(): Promise<{ ok: true; doc: NotesDoc } | { ok: false; error: string }>
+      read(name: string, bytes: Uint8Array): Promise<{ ok: true; doc: NotesDoc } | { ok: false; error: string }>
     }
     audio: {
       onPlan(listener: (plan: AudioPlan) => void): void

@@ -1,6 +1,7 @@
 import type { VideoClock } from './media'
 import type { Item, CueRef, LayerKind, ScreenStatus, Snapshot } from './model'
 import type { LyricStyle } from './style'
+import type { NotesDoc } from './notes'
 
 // What the main process sends the control window: everything it renders, already worked out.
 
@@ -64,6 +65,8 @@ export interface ItemView {
   arrangement: string[]
   /** The song's own style, if it has one (OWN STYLE badge). */
   style: LyricStyle | null
+  /** A text item's speaker notes (spec 9.3): shown in Build, never on screens. */
+  notes: string[]
 }
 
 export interface ControlView {
@@ -84,7 +87,9 @@ export interface ControlView {
   suggestedName: string
   lostChip: string | null
   banner: { screenId: string; title: string; detail: string } | null
-  notice: { id: number; text: string } | null
+  notice: { id: number; text: string; undo?: boolean } | null
+  /** Notes waiting in the review sheet (spec 9.5): a new id opens the sheet. */
+  review: { id: number; doc: NotesDoc } | null
   /** Lyric style levels above the songs (A1 5): this service's, and all songs' on this Mac. */
   serviceStyle: LyricStyle | null
   appStyle: LyricStyle

@@ -172,6 +172,7 @@ export function Build({
   mode,
   setMode,
   draftSlide,
+  onImport,
 }: {
   styling: boolean
   view: ControlView
@@ -181,6 +182,8 @@ export function Build({
   mode: 'new' | 'item'
   setMode: (mode: 'new' | 'item') => void
   draftSlide: (lines: string[]) => Snapshot['layers'][number]
+  /** Opens Import notes (spec 9.1). */
+  onImport: () => void
 }) {
   const [error, setError] = useState<string | null>(null)
   const item = mode === 'item' ? (view.items.find((i) => i.id === view.selectedItemId) ?? null) : null
@@ -222,6 +225,7 @@ export function Build({
         <div className="paper" aria-label="Lyric paper">
           <div className="paper-head">
             <span className="mute">Pasted lyrics</span>
+            <button type="button" className="btn" onClick={onImport}>Import notes</button>
             <input
               aria-label="Song title"
               placeholder="Song title"
@@ -250,6 +254,9 @@ export function Build({
           <MusicIcon />
           <strong>{item?.title}</strong>
           <span className="mute">Click a slide to edit it. It changes everywhere that section repeats.</span>
+          {item?.notes.length ? (
+            <ul className="notes-list" aria-label="Speaker notes">{item.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+          ) : null}
         </div>
       )}
 
