@@ -55,6 +55,7 @@ export interface SectionView {
 
 export interface ItemView {
   kind: Item['kind']
+  credit?: { title: string; subtitle: string }
   countdown?: string
   id: string
   title: string

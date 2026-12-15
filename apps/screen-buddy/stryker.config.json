@@ -14,6 +14,7 @@
     "src/main/file-displays.ts",
     "src/shared/keys.ts",
     "src/shared/transition.ts",
+    "src/shared/overlays.ts",
     "src/shared/text-fit.ts",
     "src/main/songs.ts",
     "src/main/styling.ts",

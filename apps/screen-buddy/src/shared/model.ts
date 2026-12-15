@@ -60,10 +60,16 @@ export type CountdownItem = { kind: 'countdown'; id: string; title: string } & (
 
 export type Item = SongItem | TextItem | MediaItem | CountdownItem
 
+export interface LowerThird { title: string; subtitle: string }
+type StaticOverlay = { type: 'clock'; hour24: boolean } | { type: 'message'; text: string; placement: 'chip' | 'banner' }
+export type Overlay = StaticOverlay | { type: 'countdown'; itemId?: string; startedAt: number; endsAt: number }
+export type OverlayInput = StaticOverlay | { type: 'countdown'; itemId: string } | { type: 'countdown'; seconds: number }
+
 export type Layer =
   | { kind: 'background'; content: BackgroundSpec | null; cleared: boolean; opacity: number }
   | { kind: 'slide'; content: { itemId: string; slideId: string } | null; cleared: boolean; opacity: number }
-  | { kind: 'lowerThird' | 'overlay'; content: null; cleared: boolean; opacity: number }
+  | { kind: 'lowerThird'; content: LowerThird | null; cleared: boolean; opacity: number }
+  | { kind: 'overlay'; content: Overlay | null; cleared: boolean; opacity: number }
 
 export interface Service {
   id: string
@@ -114,6 +120,8 @@ export interface CueRef {
 
 /** Everything the operator (or a later API) can ask the show to do. Names follow spec 10.6. */
 export type Action =
+  | { type: 'set_layer_content'; layer: 'lowerThird'; content: LowerThird; opacity?: number }
+  | { type: 'set_layer_content'; layer: 'overlay'; content: OverlayInput; opacity?: number }
   | { type: 'add_screen'; layout?: Screen['layout']; name: string; target: { type: 'display'; displayId: string } | { type: 'window' } }
   | { type: 'assign_display'; screenId: string; displayId: string | null }
   | { type: 'remove_screen'; screenId: string }
@@ -153,11 +161,14 @@ export type ActionResult = { ok: true } | { ok: false; error: string }
 
 /** What one output (or a preview) draws, bottom to top. Only visible layers are listed. */
 export type SnapshotLayer =
+  | { kind: 'lowerThird'; content: LowerThird; opacity: number }
+  | { kind: 'overlay'; content: Overlay; opacity: number }
   | { kind: 'background'; media: BackgroundSpec['media']; dim: number; opacity: number }
   | { kind: 'slide'; lines: string[]; opacity: number; style: ResolvedStyle }
   | MediaSnapshotLayer
 
 export interface Snapshot {
+  clockOffset?: number
   stage?: { opacity?: number; current: string[]; next: string[] }
   layers: SnapshotLayer[]
   transition: { kind: 'cut' } | { kind: 'fade'; seconds: number }

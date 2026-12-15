@@ -9,6 +9,8 @@ import { styleOf } from './styling'
 export function visibleLayers(service: Service, appStyle: LyricStyle = {}): SnapshotLayer[] {
   return service.layers.flatMap((layer): SnapshotLayer[] => {
     if (layer.cleared) return []
+    if (layer.kind === 'lowerThird' && layer.content) return [{ kind: layer.kind, content: layer.content, opacity: layer.opacity }]
+    if (layer.kind === 'overlay' && layer.content) return [{ kind: layer.kind, content: layer.content, opacity: layer.opacity }]
     if (layer.kind === 'background' && layer.content) {
       return [{ kind: 'background', media: layer.content.media, dim: layer.content.dim, opacity: layer.opacity }]
     }
@@ -25,12 +27,11 @@ export function visibleLayers(service: Service, appStyle: LyricStyle = {}): Snap
 }
 
 /**
- * The full snapshot an output (or a preview) draws (spec 1.1, Q-C). Every screen carries Background and Slide
- * (the one implicit Look), so all screens get the same snapshot until routing lands. Slides carry their resolved style (Q-V).
+ * Full and Stage share the same cue, transition and clock (spec 1.1, Q-C).
  */
-export function snapshotOf(service: Service, changedAt: number, appStyle: LyricStyle = {}, video: VideoPlayback | null = null): Snapshot {
+export function snapshotOf(service: Service, changedAt: number, appStyle: LyricStyle = {}, video: VideoPlayback | null = null, clockOffset = 0): Snapshot {
   const next = service.live.cueIndex === null ? null : stepCue(service, null, 1)
-  return { ...withMedia(visibleLayers(service, appStyle), video, next), transition: service.transition.kind === 'cut' ? { kind: 'cut' } : { kind: 'fade', seconds: service.transition.seconds }, at: changedAt }
+  return { ...(clockOffset && { clockOffset }), ...withMedia(visibleLayers(service, appStyle), video, next), transition: service.transition.kind === 'cut' ? { kind: 'cut' } : { kind: 'fade', seconds: service.transition.seconds }, at: changedAt }
 }
 
 /** Stage carries the words and the upcoming cue, never motion backgrounds. */
@@ -39,7 +40,8 @@ export function forScreen(snapshot: Snapshot, next: Cue | null, layout: 'stage' 
   const slide = snapshot.layers.find(layer => layer.kind === 'slide')
   const media = snapshot.layers.find(layer => layer.kind === 'media')
   return {
-    layers: slide ? [slide] : [],
+    ...(snapshot.clockOffset && { clockOffset: snapshot.clockOffset }),
+    layers: snapshot.layers.filter(l => l.kind === 'slide' || (l.kind === 'overlay' && l.content.type === 'countdown')),
     transition: snapshot.transition,
     at: snapshot.at,
     stage: {

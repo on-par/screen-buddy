@@ -9,7 +9,7 @@ import { mediaLayerText, videoView } from './media/media-view'
 import { styleOf } from './styling'
 
 const LAYER_TEXT: Record<LayerKind, { name: string; key: string; hint: string }> = {
-  overlay: { name: 'Overlay', key: 'F4', hint: 'Clock, bug, countdown' },
+  overlay: { name: 'Overlay', key: 'F4', hint: 'Countdown, clock, message' },
   lowerThird: { name: 'Lower third', key: 'F3', hint: 'Names, credits' },
   slide: { name: 'Slide', key: 'F2', hint: 'Lyrics and text' },
   background: { name: 'Background', key: 'F1', hint: 'Stills and loops' },
@@ -27,12 +27,18 @@ function cueThumb(state: ShowState, item: Item, cue: Cue): Snapshot {
   ])
 }
 
-function layerView(state: ShowState, layer: Layer): LayerView {
+function layerView(state: ShowState, layer: Layer, clockOffset: number): LayerView {
   const { kind } = layer
   const text = LAYER_TEXT[kind]
   const shown = visibleLayers({ ...state.service, layers: [{ ...layer, cleared: false }] }, state.appStyle)
   const base = { kind, key: text.key, cleared: layer.cleared }
   if (!shown.length) return { ...base, name: text.name, detail: text.hint, empty: true, thumb: null }
+  if ((layer.kind === 'lowerThird' || layer.kind === 'overlay') && layer.content) {
+    const detail = layer.kind === 'lowerThird' ? layer.content.title
+      : layer.content.type === 'message' ? layer.content.text : layer.content.type === 'clock' ? 'Clock' : 'Countdown'
+    return { ...base, name: text.name, detail: layer.cleared ? 'Cleared' : detail,
+      empty: false, thumb: { ...still(shown), clockOffset } }
+  }
   const { itemId, cueIndex } = state.service.live
   const item = state.service.items.find((i) => i.id === itemId)
   const media = mediaLayerText(state, layer)
@@ -112,9 +118,9 @@ const songParts = (state: ShowState, item: SongItem | TextItem): Pick<ItemView, 
 })
 
 /** Everything the control window shows, worked out from the show state. */
-export function buildView(state: ShowState): ControlView {
+export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const { service } = state
-  const snapshot = snapshotOf(service, state.changedAt, state.appStyle, state.video)
+  const snapshot = snapshotOf(service, state.changedAt, state.appStyle, state.video, clockOffset)
   const next = stepCue(service, state.selectedItemId, 1)
   const screens = state.screens.map((s) => screenView(state, forScreen(snapshot, next, s.layout), s))
   const lostCount = screens.filter((s) => s.status === 'lost').length
@@ -133,6 +139,7 @@ export function buildView(state: ShowState): ControlView {
     items: service.items.map((item) => ({
       id: item.id,
       title: item.title,
+      ...(item.kind === 'song' && item.credit && { credit: item.credit }),
       kind: item.kind,
       ...(item.kind === 'countdown' && { countdown: item.mode === 'until' ? 'Until ' + item.until : clockText(item.seconds) }),
       cues: cuesOf(item).map((cue) => ({
@@ -159,7 +166,7 @@ export function buildView(state: ShowState): ControlView {
         : null,
     transition: service.transition,
     onAir: state.onAir,
-    layers: DOCK_ORDER.flatMap((kind) => service.layers.filter((l) => l.kind === kind)).map((l) => layerView(state, l)),
+    layers: DOCK_ORDER.flatMap((kind) => service.layers.filter((l) => l.kind === kind)).map((l) => layerView(state, l, clockOffset)),
     screens,
     displays: state.world.displays
       .filter((d) => d.id !== state.world.operatorId)

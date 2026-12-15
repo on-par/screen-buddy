@@ -96,6 +96,7 @@ export function runShow(
   library: ShowState['library'] = [],
 ): Show {
   const world = (): World => ({ displays: displays.list(), operatorId: displays.displayAt(control.getBounds()) })
+  const clockOffset = now === Date.now ? 0 : now() - Date.now()
   const current = world()
   let state = syncWorld(initialState(service, current, now(), appStyle, screens, library), current, now())
   // Where the control window last was on a display it may be on, and that display.
@@ -157,7 +158,7 @@ export function runShow(
       if (placement && samePlace(placement, output.placement)) continue
       close(screenId)
     }
-    const full = snapshotOf(state.service, state.changedAt, state.appStyle, state.video)
+    const full = snapshotOf(state.service, state.changedAt, state.appStyle, state.video, clockOffset)
     const next = stepCue(state.service, state.selectedItemId, 1)
     for (const [screenId, placement] of wanted) {
       const screen = state.screens.find(s => s.id === screenId)
@@ -188,7 +189,7 @@ export function runShow(
       render()
       return result.ok ? { ok: true } : { ok: false, error: result.error }
     },
-    view: () => buildView(state),
+    view: () => buildView(state, clockOffset),
     state: () => state,
     controlMoved() {
       const bounds = control.getBounds()

@@ -1,0 +1,72 @@
+import { expect, test } from '@playwright/test'
+import { addScreen, addSong, launch, type Launched } from './app'
+
+let launched: Launched
+test.afterEach(async () => {
+  await launched.app.close()
+})
+
+const click = (name: string) => launched.control.getByRole('button', { name, exact: true }).click()
+const text = async (kind: string) => (await launched.outputs()).map(output =>
+  output.frame?.layers.find(layer => layer.kind === kind)?.text)
+
+test('item credit and a message survive cue changes, with confirmation before replacing a live overlay', async () => {
+  launched = await launch()
+  const { control } = launched
+  await addScreen(control, 'Main', 'Projector')
+  await addSong(control, 'Welcome', 'First slide\n\nSecond slide')
+  await click('Edit lower third')
+  await click('Use item credit')
+  await expect(control.getByLabel('Title', { exact: true })).toHaveValue('Welcome')
+  await control.getByLabel('Subtitle').fill('Sunday service')
+  await control.getByRole('dialog').getByRole('button', { name: 'Show', exact: true }).click()
+  await click('Edit overlay')
+  await click('Message')
+  await control.getByRole('textbox', { name: 'Message' }).fill('Please silence phones')
+  await control.getByLabel('Placement').selectOption('banner')
+  await control.getByRole('dialog').getByRole('button', { name: 'Show', exact: true }).click()
+  await click('Go Live')
+  await control.getByRole('button', { name: /^Cue 02 / }).click()
+  await expect.poll(() => text('lowerThird')).toEqual(['Welcome\nSunday service'])
+  await expect.poll(() => text('overlay')).toEqual(['Please silence phones'])
+  await click('Edit overlay')
+  await click('Clock')
+  await control.getByLabel('Time format').selectOption('24')
+  await control.getByRole('dialog').getByRole('button', { name: 'Show', exact: true }).click()
+  await click('Cancel')
+  await expect.poll(() => text('overlay')).toEqual(['Please silence phones'])
+  await click('Edit overlay')
+  await click('Clock')
+  await control.getByLabel('Time format').selectOption('24')
+  await control.getByRole('dialog').getByRole('button', { name: 'Show', exact: true }).click()
+  await click('Show live')
+  await expect.poll(() => text('overlay')).toEqual([expect.stringMatching(/^\d{1,2}:\d\d$/)])
+  await control.keyboard.press('F3')
+  await expect.poll(() => text('lowerThird')).toEqual([undefined])
+})
+
+test('start a service countdown on Full and Stage, then replace it with a short timer', async () => {
+  launched = await launch()
+  const { control } = launched
+  await addScreen(control, 'Main', 'Projector')
+  await addScreen(control, 'Band', 'Lobby TV')
+  await click('Screens')
+  await click('Band settings')
+  await click('Stage')
+  await click('Show')
+  await click('Add item')
+  await click('Countdown')
+  await control.getByLabel('Item title').fill('Gather')
+  await click('Add to service')
+  await click('Start')
+  await click('Go Live')
+  const remaining = expect.stringMatching(/^(5:00|4:5\d)$/)
+  await expect.poll(() => text('overlay')).toEqual([remaining, remaining])
+  await click('Edit overlay')
+  await expect(control.getByLabel('Countdown item')).toHaveValue(/.+/)
+  await control.getByLabel('Countdown item').selectOption('')
+  await control.getByLabel('Duration').fill('0:02')
+  await control.getByRole('dialog').getByRole('button', { name: 'Show', exact: true }).click()
+  await click('Show live')
+  await expect.poll(() => text('overlay')).toEqual(['0:00', '0:00'])
+})

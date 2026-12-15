@@ -46,6 +46,8 @@ const isSection = (value: unknown): value is { id: string } =>
 
 function isSong(value: Record<string, unknown>): boolean {
   const { title, linesPerSlide, sections, arrangement, themeId, background, style } = value
+  const credit = value['credit']
+  if (credit !== undefined && (!isRecord(credit) || !isText(credit['title']) || !isText(credit['subtitle']))) return false
   if (value['libraryId'] !== undefined && !isText(value['libraryId'])) return false
   if (!isText(title) || !isText(themeId) || (value['kind'] === 'song' && !LINES.includes(linesPerSlide))) return false
   if (!listOf(sections, isSection) || !isTextList(arrangement)) return false

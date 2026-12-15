@@ -1,3 +1,4 @@
+import { graphicFor, isGraphicAction, type Graphic } from './graphics'
 import { screenNameError } from '../shared/model'
 import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
@@ -221,6 +222,7 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   go_to_cue: (a) => isText(a['itemId']) && Number.isInteger(a['cueIndex']),
   next: () => true,
   prev: () => true,
+  set_layer_content: isGraphicAction,
   clear_layer: (a) => LAYER_KINDS.includes(a['layer']),
   restore_layer: (a) => LAYER_KINDS.includes(a['layer']),
   clear_all: () => true,
@@ -270,7 +272,7 @@ export function apply(state: ShowState, input: unknown, now: number): Applied {
   return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), checkpoint(state)], redo: [] } }
 }
 
-type Edit = ItemEditState | { screens: Screen[] } | { cleared: Partial<Record<LayerKind, boolean>> }
+type Edit = ItemEditState | { graphic: Graphic } | { screens: Screen[] } | { cleared: Partial<Record<LayerKind, boolean>> }
 
 function clearedFlags(layers: Service['layers']): Edit {
   return { cleared: Object.fromEntries(layers.map(l => [l.kind, l.cleared])) }
@@ -292,6 +294,15 @@ function samePicture(current: Item, restored: Item | undefined): boolean {
   return current.sections === restored.sections && current.style === restored.style && current.background === restored.background
 }
 
+function replaceGraphic(state: ShowState, graphic: Graphic, now: number, direction?: 'undo' | 'redo'): Applied {
+  const previous = state.service.layers.find((l): l is Graphic => l.kind === graphic.kind)
+  if (!previous) return fail('No such layer.')
+  const service = setLayer(state.service, graphic.kind, () => graphic)
+  const undo = direction === 'undo' ? state.undo.slice(0, -1) : [...state.undo.slice(-99), { graphic: previous }]
+  const redo = direction === 'undo' ? [...state.redo, { graphic: previous }] : direction === 'redo' ? state.redo.slice(0, -1) : []
+  return { ok: true, state: { ...state, service, changedAt: now, undo, redo } }
+}
+
 function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Applied {
   const target = state[direction].at(-1)
   if (!target) return fail('Nothing to ' + direction + '.')
@@ -305,6 +316,7 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
       [other]: [...state[other], { screens: state.screens }],
     }, state.world, now) }
   }
+  if ('graphic' in target) return replaceGraphic(state, target.graphic, now, direction)
   if ('cleared' in target) {
     const previous = clearedFlags(service.layers.filter(l => target.cleared[l.kind] !== undefined))
     const layers = service.layers.map(l => ({ ...l, cleared: target.cleared[l.kind] ?? l.cleared }))
@@ -402,6 +414,10 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       const cue = stepCue(state.service, state.selectedItemId, action.type === 'next' ? 1 : -1)
       if (!cue) return fail(action.type === 'next' ? 'End of service' : 'Start of service')
       return { ok: true, state: goToCue(state, cue, now) }
+    }
+    case 'set_layer_content': {
+      const graphic = graphicFor(action, state.service, now)
+      return typeof graphic === 'string' ? fail(graphic) : replaceGraphic(state, graphic, now)
     }
     case 'clear_layer':
     case 'restore_layer':

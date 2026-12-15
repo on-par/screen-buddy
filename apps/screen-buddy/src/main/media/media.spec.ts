@@ -58,7 +58,7 @@ function setUp() {
 
 const drawn = (snapshot: Snapshot | undefined) =>
   (snapshot?.layers ?? []).map((l) =>
-    l.kind === 'slide' ? l.lines.join(' ') : l.kind === 'media' ? `media:${l.media.name}` : `background:${JSON.stringify(l.media)}:${l.dim}`,
+    l.kind === 'slide' ? l.lines.join(' ') : l.kind === 'media' ? `media:${l.media.name}` : l.kind === 'background' ? `background:${JSON.stringify(l.media)}:${l.dim}` : l.kind,
   )
 
 describe('the background for all songs (A2)', () => {

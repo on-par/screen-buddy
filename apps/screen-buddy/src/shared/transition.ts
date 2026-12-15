@@ -6,7 +6,7 @@ export function blend(previous: Snapshot | undefined, current: Snapshot, now: nu
   const progress = Math.max(0, now - current.at) / (current.transition.seconds * 1000)
   if (progress >= 1) return current
   const layers: SnapshotLayer[] = []
-  for (const kind of ['background', 'slide'] as const) {
+  for (const kind of ['background', 'slide', 'lowerThird', 'overlay'] as const) {
     const match = (layer: SnapshotLayer) => layer.kind === kind || (kind === 'slide' && layer.kind === 'media')
     const before = previous.layers.filter(match)
     const after = current.layers.find(match)

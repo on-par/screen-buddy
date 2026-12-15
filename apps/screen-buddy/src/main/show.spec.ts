@@ -42,6 +42,7 @@ const showing = (output: Output | undefined): string[] =>
   (output?.shown.at(-1)?.layers ?? []).map((l) => {
     if (l.kind === 'slide') return l.lines.join(' / ')
     if (l.kind === 'media') return `media:${l.media.name}`
+    if (l.kind !== 'background') return l.kind
     return `background:${l.media.type === 'color' ? l.media.value : l.media.ref.type === 'builtin' ? l.media.ref.id : l.media.ref.name}`
   })
 
