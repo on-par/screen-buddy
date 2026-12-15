@@ -1,5 +1,7 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, type WebContents } from 'electron'
+import { amazingGraceService } from './amazing-grace.fixture'
 import type { DisplayProvider } from './displays'
 import { electronDisplays } from './electron-displays'
 import { fileDisplays } from './file-displays'
@@ -7,7 +9,7 @@ import { outputWindows } from './output-window'
 import { runShow } from './outputs'
 import { loadPage, securePreferences } from './pages'
 import { workspaceFiles } from './saved'
-import { EXTENSION } from './service-file'
+import { EXTENSION, fileText } from './service-file'
 import { readServiceFile, serviceSession } from './service-session'
 import { emptyService } from './songs'
 import { clock, testSeam } from './test-seam'
@@ -32,7 +34,7 @@ function start(): void {
   // A packaged app takes its icon from build/icon.icns; in dev, show the same icon in the Dock.
   if (!app.isPackaged) app.dock?.setIcon(join(import.meta.dirname, '../../build/icon-1024.png'))
   // Headless e2e runs (test seam): no Dock icon, no focus taken, no window shown.
-  if (seam.headless) app.setActivationPolicy('accessory')
+  if (seam.headless && process.platform === 'darwin') app.setActivationPolicy('accessory')
   const displays: DisplayProvider = seam.fakeDisplaysPath ? fileDisplays(seam.fakeDisplaysPath) : electronDisplays
   const outputs = outputWindows(seam.fakeDisplaysPath !== null, seam.headless)
 
@@ -52,9 +54,18 @@ function start(): void {
   // The operator display is the one the control window is on: it opens on the primary display, then follows the window.
   // The library and workspace are written after every change; the service lives in its .screenbuddy file (13.11).
   const folder = app.getPath('userData')
+  // First run: nothing in the data folder yet. Check before reading can set a damaged file aside.
+  const firstRun = !['service.json', 'service.json.bad', 'songs.json', 'workspace.json', 'preferences.json', 'recovery']
+    .some((name) => existsSync(join(folder, name)))
   const files = workspaceFiles(folder)
-  const show = runShow(displays, outputs, control, emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile)
+  const sample = { ...amazingGraceService(), transition: { kind: 'fade' as const, seconds: 0.4 } }
+  const show = runShow(displays, outputs, control, firstRun ? sample : emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile)
   show.setFile({ recent: files.recent })
+  // The first run shows Amazing Grace on its first cue, as an untouched new service (not unsaved work).
+  if (firstRun) {
+    show.act({ type: 'next' })
+    show.setFile({ file: { ...show.state().file, saved: fileText(show.state().service, null) } })
+  }
   const offSave = show.onChange(() => files.save(show.state()))
   const session = serviceSession(show, folder, files.legacy(), () => app.quit())
   const title = () => {

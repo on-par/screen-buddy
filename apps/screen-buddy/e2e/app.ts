@@ -48,11 +48,17 @@ async function controlWindow(app: ElectronApplication): Promise<Page> {
   throw new Error('The control window did not open.')
 }
 
-/** Starts the app with fake displays and its own data folder (a fresh one unless `userData` is given), never the real one. */
+function emptyProfile(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'screen-buddy-data-'))
+  writeFileSync(join(dir, 'workspace.json'), '{}')
+  return dir
+}
+
+/** Default to a saved empty service. Pass a fresh folder to exercise first launch. */
 export async function launch(
   env: Record<string, string> = { SCREEN_BUDDY_E2E: '1' },
   initial = [laptop, projector, tv],
-  userData = mkdtempSync(join(tmpdir(), 'screen-buddy-data-')),
+  userData = emptyProfile(),
 ): Promise<Launched> {
   const file = join(mkdtempSync(join(tmpdir(), 'screen-buddy-e2e-')), 'displays.json')
   const displays = (list: FakeDisplay[], operatorId = laptop.id) => writeFileSync(file, JSON.stringify({ displays: list, operatorId }))

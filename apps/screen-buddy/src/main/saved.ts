@@ -95,10 +95,13 @@ export function savedFrom(data: unknown): Saved | string {
   const { service, appStyle } = data
   if (!isRecord(service) || !isText(service['name']) || !listOf(service['items'], isItem)) return 'BAD_SERVICE'
   const { name, items, style, defaultBackground } = service
+  const transition = service['transition']
+  const fade = isRecord(transition) && transition['kind'] === 'fade' && typeof transition['seconds'] === 'number' &&
+    transition['seconds'] >= 0 && transition['seconds'] <= 2 ? { kind: 'fade' as const, seconds: transition['seconds'] } : null
   if (new Set(items.map((i) => i.id)).size !== items.length) return 'BAD_SERVICE'
   if (!isStyle(style) || (defaultBackground !== undefined && !isSpec(defaultBackground)) || !isStyle(appStyle)) return 'BAD_STYLE'
   return {
-    service: { ...emptyService(), name, items, ...(style ? { style } : {}), ...(defaultBackground ? { defaultBackground } : {}) },
+    service: { ...emptyService(), name, items, ...(fade && { transition: fade }), ...(style ? { style } : {}), ...(defaultBackground ? { defaultBackground } : {}) },
     appStyle: appStyle ?? {},
   }
 }
@@ -106,7 +109,7 @@ export function savedFrom(data: unknown): Saved | string {
 function isScreen(value: unknown): value is Screen {
   if (!isRecord(value)) return false
   const { id, name, layout, target } = value
-  if (!isText(id) || !isText(name) || !name.trim() || layout !== 'full' || !isRecord(target)) return false
+  if (!isText(id) || !isText(name) || !name.trim() || (layout !== 'full' && layout !== 'stage') || !isRecord(target)) return false
   if (target['type'] === 'window') return true
   const key = target['displayKey']
   return target['type'] === 'display' && isRecord(key) && isText(key['id']) && isText(key['label']) &&

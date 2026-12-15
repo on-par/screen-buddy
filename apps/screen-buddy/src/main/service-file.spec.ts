@@ -173,4 +173,22 @@ describe('the .screenbuddy file (Q-G, 16 rule 8)', () => {
     const path = join(dir, 'a.screenbuddy')
     expect(parseFile(fileText(service, path), path)).toMatchObject({ service: { live: { itemId: 'media-1', cueIndex: 0 } } })
   })
+
+  it('keeps the transition, a lower third and a running countdown, and refuses a countdown whose item is gone', () => {
+    const dir = folder()
+    const { show, ok } = app()
+    ok(
+      { type: 'set_transition', kind: 'fade', seconds: 0.4 },
+      { type: 'add_countdown', title: 'Soon', seconds: 60 },
+      { type: 'set_layer_content', layer: 'lowerThird', content: { title: 'Pastor Ana Lee', subtitle: 'Lead pastor' } },
+    )
+    const itemId = show.view().items[0]?.id ?? ''
+    ok({ type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', itemId } })
+    const service = show.state().service
+    const path = join(dir, 'a.screenbuddy')
+    const text = fileText(service, path)
+    expect(parseFile(text, path)).toMatchObject({ service })
+    expect(service).toMatchObject({ transition: { kind: 'fade', seconds: 0.4 } })
+    expect(parseFile(text.replaceAll(`"itemId": "${itemId}"`, '"itemId": "gone"'), path)).toMatchObject({ code: 'BAD_LAYERS' })
+  })
 })

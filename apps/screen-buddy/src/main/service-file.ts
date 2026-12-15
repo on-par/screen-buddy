@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import type { Item, Layer, Service } from '../shared/model'
 import { cuesOf } from './cues'
 import { isSpec } from './media/media-show'
+import { isLayerContent } from './overlays'
 import { savedFrom } from './saved'
 
 export const SCHEMA_VERSION = 1
@@ -84,7 +85,11 @@ function isLayers(value: unknown, items: Item[]): value is Layer[] {
     if (typeof opacity !== 'number' || opacity < 0 || opacity > 1) return false
     if (content === null) return true
     if (layer['kind'] === 'background') return isSpec(content)
-    return layer['kind'] === 'slide' && hasSlide(items, content)
+    if (layer['kind'] === 'slide') return hasSlide(items, content)
+    if (!isLayerContent({ layer: layer['kind'], content }) || !isRecord(content)) return false
+    // A running countdown names a Countdown item and the moment it ends (spec 13.7).
+    return content['type'] !== 'countdown' ||
+      (typeof content['endsAt'] === 'number' && items.some((item) => item.kind === 'countdown' && item.id === content['itemId']))
   })
 }
 

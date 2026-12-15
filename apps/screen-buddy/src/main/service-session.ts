@@ -208,6 +208,8 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
       pending = null
       if (asked.kind === 'quit' && answer === 'quit') {
         quitting = true
+        // 13.4: every screen goes black before the app quits.
+        if (show.state().onAir) show.act({ type: 'end_show' })
         quit()
       } else if (asked.kind === 'discard' && answer === 'discard') run(asked.action)
     },
