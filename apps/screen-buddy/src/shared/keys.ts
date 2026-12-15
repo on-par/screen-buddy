@@ -12,6 +12,8 @@ export interface KeyPress {
   altKey: boolean
 }
 
+const FKEY_LAYERS: Partial<Record<string, LayerKind>> = { F1: 'background', F2: 'slide', F3: 'lowerThird', F4: 'overlay' }
+
 /** Clear a layer, or restore it when it is cleared (F1 to F4, spec 13.6). */
 export const toggle = (layer: LayerKind, layers: { kind: LayerKind; cleared: boolean }[]): Action => ({
   type: layers.find((l) => l.kind === layer)?.cleared ? 'restore_layer' : 'clear_layer',
@@ -19,14 +21,13 @@ export const toggle = (layer: LayerKind, layers: { kind: LayerKind; cleared: boo
 })
 
 /**
- * Show-view shortcuts (spec 15) for the layers this slice has: Space/→ Next, ← Prev,
- * F1 / ⌘⌥1 Background and F2 / ⌘⌥2 Slide (clear, press again to restore), Esc clears all.
+ * Show-view shortcuts (spec 15): Space/→ Next, ← Prev, F1 to F4 (or ⌘⌥1 to ⌘⌥4) clear Background, Slide,
+ * Lower third and Overlay (press again to restore), Esc clears all.
  */
 export function keyAction(press: KeyPress, layers: { kind: LayerKind; cleared: boolean }[], video?: VideoView | null, now = Date.now()): Action | null {
   if (press.metaKey && press.altKey) {
-    if (press.code === 'Digit1') return toggle('background', layers)
-    if (press.code === 'Digit2') return toggle('slide', layers)
-    return null
+    const layer = FKEY_LAYERS[press.code.replace('Digit', 'F')]
+    return layer ? toggle(layer, layers) : null
   }
   if (press.metaKey || press.altKey) return null
   if (press.ctrlKey) return null
@@ -47,13 +48,11 @@ export function keyAction(press: KeyPress, layers: { kind: LayerKind; cleared: b
       return { type: 'next' }
     case 'ArrowLeft':
       return { type: 'prev' }
-    case 'F1':
-      return toggle('background', layers)
-    case 'F2':
-      return toggle('slide', layers)
     case 'Escape':
       return { type: 'clear_all' }
-    default:
-      return null
+    default: {
+      const layer = FKEY_LAYERS[press.key]
+      return layer ? toggle(layer, layers) : null
+    }
   }
 }

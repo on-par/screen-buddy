@@ -1,5 +1,7 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain, type WebContents } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, type WebContents } from 'electron'
+import { amazingGraceService } from './amazing-grace.fixture'
 import type { DisplayProvider } from './displays'
 import { electronDisplays } from './electron-displays'
 import { fileDisplays } from './file-displays'
@@ -46,11 +48,17 @@ function start(): void {
   if (!seam.headless) control.once('ready-to-show', () => control.show())
   // The operator display is the one the control window is on: it opens on the primary display, then follows the window.
   // The service is saved after every change and comes back at the next start (13.11).
-  const file = serviceFile(join(app.getPath('userData'), 'service.json'))
+  const data = app.getPath('userData')
+  // Check before load can set a damaged service aside. A returning operator may have deliberately emptied it.
+  const firstRun = !['service.json', 'service.json.bad', 'songs.json', 'workspace.json', 'preferences.json']
+    .some(name => existsSync(join(data, name)))
+  const file = serviceFile(join(data, 'service.json'))
   const saved = file.load()
-  const show = runShow(displays, outputs, control, saved?.service ?? emptyService(), clock(seam.nowStart), saved?.appStyle, file.screens, file.library)
+  const service = saved?.service ?? (firstRun ? { ...amazingGraceService(), transition: { kind: 'fade' as const, seconds: 0.4 } } : emptyService())
+  const show = runShow(displays, outputs, control, service, clock(seam.nowStart), saved?.appStyle, file.screens, file.library)
   if (saved && show.state().library !== file.library) file.save(show.state())
   const offSave = show.onChange(() => file.save(show.state()))
+  if (firstRun) show.act({ type: 'next' })
   // On macOS 'moved' fires all through a drag, so wait for the window to settle before judging where it landed.
   let settle: ReturnType<typeof setTimeout> | undefined
   control.on('moved', () => {
@@ -72,7 +80,31 @@ function start(): void {
   })
   loadPage(control, 'control')
 
+  // Before-quit runs before Electron can close any output or the hidden audio window.
+  let confirming = false
+  const confirmLiveQuit = (event: Electron.Event) => {
+    if (!show.state().onAir || control.isDestroyed()) return
+    event.preventDefault()
+    if (confirming) return
+    confirming = true
+    void dialog.showMessageBox(control, {
+      type: 'warning',
+      message: "You're live. Quit and black out every screen?",
+      buttons: ['Stay', 'Quit'],
+      defaultId: 0,
+      cancelId: 0,
+    }).then(({ response }) => {
+      if (response !== 1) return
+      show.act({ type: 'end_show' })
+      app.quit()
+    }).catch((error: unknown) => warn('confirm-quit', error)).finally(() => {
+      confirming = false
+    })
+  }
+  app.on('before-quit', confirmLiveQuit)
+  control.on('close', confirmLiveQuit)
   control.on('closed', () => {
+    app.off('before-quit', confirmLiveQuit)
     clearTimeout(settle)
     unsubscribe()
     stopMedia()

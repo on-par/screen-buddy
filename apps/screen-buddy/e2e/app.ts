@@ -3,6 +3,8 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { savedText } from '../src/main/saved'
+import { emptyService } from '../src/main/songs'
 
 export interface FakeDisplay {
   id: string
@@ -42,11 +44,17 @@ async function controlWindow(app: ElectronApplication): Promise<Page> {
   throw new Error('The control window did not open.')
 }
 
-/** Starts the app with fake displays and its own data folder (a fresh one unless `userData` is given), never the real one. */
+function emptyProfile(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'screen-buddy-data-'))
+  writeFileSync(join(dir, 'service.json'), savedText({ service: emptyService(), appStyle: {} }))
+  return dir
+}
+
+/** Default to a saved empty service. Pass a fresh folder to exercise first launch. */
 export async function launch(
   env: Record<string, string> = { SCREEN_BUDDY_E2E: '1' },
   initial = [laptop, projector, tv],
-  userData = mkdtempSync(join(tmpdir(), 'screen-buddy-data-')),
+  userData = emptyProfile(),
 ): Promise<Launched> {
   const file = join(mkdtempSync(join(tmpdir(), 'screen-buddy-e2e-')), 'displays.json')
   const displays = (list: FakeDisplay[], operatorId = laptop.id) => writeFileSync(file, JSON.stringify({ displays: list, operatorId }))
@@ -57,6 +65,16 @@ export async function launch(
     env: { ...process.env, SCREEN_BUDDY_FAKE_DISPLAYS: file, SCREEN_BUDDY_HEADLESS: process.env['E2E_HEADED'] === '1' ? '0' : '1', ...env },
   })
   const control = await controlWindow(app)
+  // Playwright's app.close() requests an ordinary quit, including in tests that finish live.
+  await app.evaluate(({ dialog }) => {
+    const original = dialog.showMessageBox.bind(dialog)
+    dialog.showMessageBox = async (parent, options?: Electron.MessageBoxOptions) => {
+      if (options?.buttons?.includes('Quit')) return { response: options.buttons.indexOf('Quit'), checkboxChecked: false }
+      if ('message' in parent) return original(parent)
+      if (!options) throw new Error('Missing dialog options')
+      return original(parent, options)
+    }
+  })
   await control.getByRole('heading', { name: 'Layers' }).waitFor()
   return {
     app,

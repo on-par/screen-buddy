@@ -292,11 +292,11 @@ it('13.5 skips countdowns, including a clock time, while stepping through the se
 it('13.9 rename, reorder and delete undo without stepping back through live cues', () => {
   const { show, ok, onScreen } = setUp()
   const titles = () => show.view().items.map(i => i.title)
-  ok(paste('One'), paste('Two'), paste('Three'),
+  ok(addScreen, paste('One'), paste('Two'), paste('Three'),
     { type: 'rename_item', itemId: 'song-2', title: 'Welcome' },
     { type: 'move_item', itemId: 'song-2', before: 'song-1' })
   expect(titles()).toEqual(['Welcome', 'One', 'Three'])
-  ok({ type: 'delete_item', itemId: 'song-1' }, addScreen, { type: 'go_live' },
+  ok({ type: 'delete_item', itemId: 'song-1' }, { type: 'go_live' },
     { type: 'go_to_cue', itemId: 'song-2', cueIndex: 0 }, { type: 'next' }, { type: 'undo' })
   expect(titles()).toEqual(['Welcome', 'One', 'Three'])
   expect(onScreen()).toMatchObject({ lines: ['Three'] })
@@ -310,8 +310,8 @@ it('13.9 rename, reorder and delete undo without stepping back through live cues
 
 it('undoing a rename keeps the current picture, and undo never removes an on-screen slide (13.9)', () => {
   const { show, ok, onScreen } = setUp()
-  ok(paste('Grace'), { type: 'next' }, { type: 'rename_item', itemId: 'song-1', title: 'Hymn' },
-    { type: 'undo' }, addScreen, { type: 'go_live' })
+  ok(addScreen, paste('Grace'), { type: 'next' }, { type: 'rename_item', itemId: 'song-1', title: 'Hymn' },
+    { type: 'undo' }, { type: 'go_live' })
   expect(onScreen()).toMatchObject({ lines: ['Grace'] })
   ok({ type: 'redo' }, { type: 'set_arrangement', itemId: 'song-1', sectionIds: [] }, { type: 'undo' }, { type: 'undo' })
   expect(show.act({ type: 'undo' }).ok).toBe(false)
