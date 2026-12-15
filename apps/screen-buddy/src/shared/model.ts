@@ -24,6 +24,8 @@ export interface Slide {
   id: string
   content: { type: 'text'; lines: string[] }
   edited: boolean
+  /** A scripture slide's canonical reference, shown as its last line (spec 9.4, 16). */
+  reference?: string
 }
 
 export interface Section {
@@ -50,6 +52,8 @@ export interface SongItem {
 
 export interface TextItem extends Omit<SongItem, 'kind' | 'linesPerSlide' | 'credit'> {
   kind: 'text'
+  /** Speaker notes from notes import: shown in Build, never on screens (spec 9.3). */
+  notes?: string[]
 }
 
 export type CountdownItem = { kind: 'countdown'; id: string; title: string } & (

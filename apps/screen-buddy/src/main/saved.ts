@@ -32,6 +32,7 @@ const isTextSlide = (value: unknown): boolean =>
   isRecord(value) &&
   isText(value['id']) &&
   typeof value['edited'] === 'boolean' &&
+  (value['reference'] === undefined || isText(value['reference'])) &&
   isRecord(value['content']) &&
   value['content']['type'] === 'text' &&
   isTextList(value['content']['lines'])
@@ -42,6 +43,7 @@ const isSection = (value: unknown): value is { id: string } =>
 function isSong(value: Record<string, unknown>): boolean {
   const { title, linesPerSlide, sections, arrangement, themeId, background, style } = value
   if (value['libraryId'] !== undefined && !isText(value['libraryId'])) return false
+  if (value['notes'] !== undefined && (value['kind'] !== 'text' || !isTextList(value['notes']))) return false
   if (!isText(title) || !isText(themeId) || (value['kind'] === 'song' && !LINES.includes(linesPerSlide))) return false
   if (!listOf(sections, isSection) || !isTextList(arrangement)) return false
   const ids = new Set(sections.map((s) => s.id))

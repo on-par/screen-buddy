@@ -135,6 +135,31 @@ describe('the .screenbuddy file (Q-G, 16 rule 8)', () => {
     warn.mockRestore()
   })
 
+  it('keeps a scripture slide reference and a text item\'s speaker notes (notes import, 9.3, 9.4)', () => {
+    const { show, ok } = app()
+    ok({ type: 'add_text_item', title: 'Reading', text: 'In the beginning\n\nGod created' })
+    const service = show.state().service
+    const [item] = service.items
+    if (item?.kind !== 'text') throw new Error('no text item')
+    const [section] = item.sections
+    const slides = section?.slides.map((slide, i) => (i === 0 ? { ...slide, reference: 'Genesis 1:1' } : slide)) ?? []
+    const reading = { ...item, notes: ['Pause after verse 1'], sections: [{ id: item.id, name: 'Text', slides }] }
+    const withNotes = { ...service, items: [reading] }
+    const path = join(folder(), 'Reading.screenbuddy')
+    const opened = parseFile(fileText(withNotes, path), path)
+    expect(opened).toMatchObject({ service: { items: [{ notes: ['Pause after verse 1'], sections: [{ slides: [{ reference: 'Genesis 1:1' }, {}] }] }] } })
+    if ('code' in opened) throw new Error(opened.code)
+    expect(fileText(opened.service, path)).toBe(fileText(withNotes, path))
+    const compact = JSON.stringify({ schemaVersion: 1, ...withNotes })
+    const broken = [
+      compact.replace('["Pause after verse 1"]', '"Pause"'),
+      compact.replace('["Pause after verse 1"]', '[1]'),
+      compact.replace('"Genesis 1:1"', '3'),
+      compact.replace('"kind":"text"', '"kind":"song","linesPerSlide":2'),
+    ]
+    for (const text of broken) expect(parseFile(text, path), text).toMatchObject({ code: 'BAD_SERVICE' })
+  })
+
   it('takes a slide layer and live cue that point at a media cue, and a background layer with a colour', () => {
     const dir = folder()
     const { show, ok } = app()
