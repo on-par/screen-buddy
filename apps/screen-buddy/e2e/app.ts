@@ -66,6 +66,11 @@ export async function launch(
   app.on('close', () => {
     closed = true
   })
+  // Headless runs log an uncaught main-process error instead of showing a dialog; a test must not leave one.
+  const uncaught: string[] = []
+  app.process().stderr?.on('data', (chunk: Buffer) => {
+    for (const line of chunk.toString().split('\n')) if (line.includes('main-uncaught')) uncaught.push(line)
+  })
   const control = await controlWindow(app)
   await control.getByRole('heading', { name: 'Layers' }).waitFor()
   return {
@@ -80,10 +85,12 @@ export async function launch(
         return hook ? hook.outputs() : []
       }),
     close: async () => {
-      if (closed) return
-      await Promise.all([app.waitForEvent('close'), app.evaluate(({ app: electronApp }) => {
-        setTimeout(() => electronApp.exit(0), 10)
-      })])
+      if (!closed) {
+        await Promise.all([app.waitForEvent('close'), app.evaluate(({ app: electronApp }) => {
+          setTimeout(() => electronApp.exit(0), 10)
+        })])
+      }
+      if (uncaught.length) throw new Error(`The main process threw: ${uncaught.join(' | ')}`)
     },
     quit: () => app.evaluate(({ app: electronApp }) => {
       setTimeout(() => electronApp.quit(), 10)
