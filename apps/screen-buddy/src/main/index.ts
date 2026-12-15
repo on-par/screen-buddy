@@ -1,5 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { readFile, stat } from 'node:fs/promises'
+import { basename } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, type WebContents } from 'electron'
 import { amazingGraceService } from './amazing-grace.fixture'
 import type { DisplayProvider } from './displays'
@@ -16,6 +18,8 @@ import { clock, testSeam } from './test-seam'
 import { warn } from '../shared/warn'
 import { mayUse as mediaMayUse, registerMediaScheme, startMedia } from './media/media-main'
 import { pageMayAct } from './media/media-show'
+import { readNotes, type NotesRead } from './notes-read'
+import { checkNotesFile, NOTES_MESSAGE } from '../shared/notes'
 
 const seam = testSeam(process.env, app.isPackaged)
 // Electron shows a native dialog for an uncaught main-process error (often a test quitting mid-IPC); headless runs log it instead.
@@ -138,6 +142,36 @@ function start(): void {
     // The page opens files only through the native picker (file:command), never by naming a path.
     if (typeof action === 'object' && action !== null && 'type' in action && action.type === 'open_service') return { ok: false, error: 'Open a service with Open.' }
     return pageMayAct(action, show.state().service) ? show.act(action) : { ok: false, error: 'Add media with Add media.' }
+  })
+  // Notes import (spec 9.1): the native picker or a dropped file's bytes; main reads, the page reviews, only Add changes the show.
+  let picked: string | null = null
+  ipcMain.handle('notes:pick', async (event) => {
+    if (event.sender !== control.webContents) return null
+    const result = await dialog.showOpenDialog(control, {
+      properties: ['openFile'],
+      filters: [{ name: 'Notes', extensions: ['docx', 'pdf', 'md', 'txt'] }],
+    })
+    picked = result.canceled ? null : (result.filePaths[0] ?? null)
+    return picked ? basename(picked) : null
+  })
+  ipcMain.handle('notes:read-picked', async (event): Promise<NotesRead> => {
+    const path = picked
+    picked = null
+    if (event.sender !== control.webContents || !path) return { ok: false, error: 'Choose a file first.' }
+    try {
+      const checked = checkNotesFile(path, (await stat(path)).size)
+      if (checked === NOTES_MESSAGE.unsupported || checked === NOTES_MESSAGE.tooBig) return { ok: false, error: checked }
+      return await readNotes(basename(path), new Uint8Array(await readFile(path)))
+    } catch (error) {
+      warn('notes-read', error)
+      return { ok: false, error: NOTES_MESSAGE.cantOpen }
+    }
+  })
+  ipcMain.handle('notes:read', (event, name: unknown, bytes: unknown): Promise<NotesRead> | NotesRead => {
+    if (event.sender !== control.webContents || typeof name !== 'string' || !(bytes instanceof Uint8Array)) {
+      return { ok: false, error: 'Use the control window.' }
+    }
+    return readNotes(basename(name), bytes)
   })
   const stopMedia = startMedia(control, show)
   if (seam.outputHook) {

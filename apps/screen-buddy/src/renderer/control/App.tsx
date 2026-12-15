@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { keyAction } from '../../shared/keys'
 import type { LinesPerSlide } from '../../shared/lyrics'
 import { resolveStyle } from '../../shared/style'
@@ -13,6 +13,7 @@ import { MediaControls, useAudioView } from './MediaControls'
 import { act, Popover, useShake } from './parts'
 import { warn } from '../../shared/warn'
 import { Canvas, ScreenMenu } from './Screens'
+import { ImportBox, ReviewSheet, useNotesReader } from './NotesSheet'
 import { Ask } from './Ask'
 
 type Tab = 'build' | 'show' | 'screens'
@@ -151,10 +152,11 @@ function observeRail(el: HTMLElement | null): (() => void) | undefined {
   return () => observer.disconnect()
 }
 
-function Toast({ text }: { text: string }) {
+function Toast({ text, undo }: { text: string; undo: boolean }) {
   return (
     <div className="toast glass" role="status">
       {text}
+      {undo && <button type="button" className="btn" onClick={() => void act({ type: 'undo' })}>Undo</button>}
     </div>
   )
 }
@@ -162,7 +164,7 @@ function Toast({ text }: { text: string }) {
 export function App() {
   const audio = useAudioView()
   const [view, setView] = useState<ControlView | null>(null)
-  const [toast, setToast] = useState<{ id: number; text: string } | null>(null)
+  const [toast, setToast] = useState<{ id: number; text: string; undo?: boolean } | null>(null)
   const [picking, setPicking] = useState(false)
   const lastAudioNotice = useRef<number | null>(null)
   useEffect(() => {
@@ -179,6 +181,31 @@ export function App() {
   const [draft, setDraft] = useState<Draft>({ title: '', lyrics: '' })
   const [buildMode, setBuildMode] = useState<'new' | 'item'>('new')
   const [styling, setStyling] = useState(false)
+  // Notes import (spec 9.1): the Import notes box, then the review sheet once main has the notes.
+  const [importing, setImporting] = useState(false)
+  const showToast = useCallback((text: string) => setToast({ id: Date.now(), text }), [])
+  const reader = useNotesReader(showToast)
+  const reviewing = useRef(false)
+  useEffect(() => {
+    reviewing.current = Boolean(view?.review)
+  }, [view?.review])
+  // Drop a notes file anywhere on the window (spec 9.1). Outside a review, it opens the review sheet.
+  useEffect(() => {
+    const over = (event: DragEvent) => event.preventDefault()
+    const drop = (event: DragEvent) => {
+      event.preventDefault()
+      const file = event.dataTransfer?.files[0]
+      if (!file || reviewing.current) return
+      setImporting(true)
+      void reader.drop(file).then((ok) => ok && setImporting(false))
+    }
+    window.addEventListener('dragover', over)
+    window.addEventListener('drop', drop)
+    return () => {
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('drop', drop)
+    }
+  }, [reader])
   const openBuild = (mode: 'new' | 'item') => {
     setBuildMode(mode)
     setTab('build')
@@ -194,7 +221,7 @@ export function App() {
     const notice = view?.notice
     if (notice && notice.id !== lastNotice.current) {
       lastNotice.current = notice.id
-      setToast({ id: Date.now(), text: notice.text })
+      setToast({ id: Date.now(), text: notice.text, ...(notice.undo && { undo: true }) })
     }
   }, [view?.notice])
 
@@ -221,7 +248,14 @@ export function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!view || event.repeat || document.querySelector('[role="dialog"], dialog[open]')) return
+      if (!view || event.repeat) return
+      // ⌘⇧I opens Import notes anywhere (spec 9.1).
+      if (event.metaKey && event.shiftKey && event.key.toLowerCase() === 'i') {
+        event.preventDefault()
+        if (!view.review) setImporting(true)
+        return
+      }
+      if (document.querySelector('[role="dialog"], dialog[open]')) return
       // Typing never moves a cue (spec 15).
       const target = event.target
       if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return
@@ -281,6 +315,7 @@ export function App() {
           setDraft={setDraft}
           mode={buildMode}
           setMode={setBuildMode}
+          onImport={() => setImporting(true)}
           draftSlide={(slideLines) => ({ kind: 'slide', lines: slideLines, opacity: 1, style: resolveStyle(view.serviceStyle ?? undefined, view.appStyle) })}
         />
       ) : (
@@ -302,7 +337,20 @@ export function App() {
           onClose={() => setStyling(false)}
         />
       )}
-      {toast && <Toast key={toast.id} text={toast.text} />}
+      {importing && !view.review && <ImportBox reader={reader} onClose={() => setImporting(false)} />}
+      {view.review && (
+        <ReviewSheet
+          key={view.review.id}
+          view={view}
+          doc={view.review.doc}
+          onAdded={() => setBuildMode('item')}
+          onSong={(title, lyrics) => {
+            setDraft({ title, lyrics })
+            openBuild('new')
+          }}
+        />
+      )}
+      {toast && <Toast key={toast.id} text={toast.text} undo={toast.undo === true} />}
       {view.ask && <Ask key={view.ask.id} ask={view.ask} />}
     </>
   )

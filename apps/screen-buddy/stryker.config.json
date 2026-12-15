@@ -31,7 +31,10 @@
     "src/main/media/audio-output.ts",
     "src/shared/media.ts",
     "src/shared/playback.ts",
-    "src/shared/audio.ts"
+    "src/shared/audio.ts",
+    "src/shared/notes.ts",
+    "src/shared/scripture.ts",
+    "src/main/notes-read.ts"
   ],
   "reporters": [
     "clear-text",
@@ -42,5 +45,5 @@
     "low": 80,
     "break": 80
   },
-  "concurrency": 2
+  "concurrency": 4
 }

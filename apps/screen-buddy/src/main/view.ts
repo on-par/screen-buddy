@@ -101,7 +101,7 @@ function freeName(state: ShowState): string {
 }
 
 /** A song's Build parts: lines per slide, sections with their slides, arrangement and own style. */
-const songParts = (state: ShowState, item: SongItem | TextItem): Pick<ItemView, 'linesPerSlide' | 'sections' | 'arrangement' | 'style'> => ({
+const songParts = (state: ShowState, item: SongItem | TextItem): Pick<ItemView, 'linesPerSlide' | 'sections' | 'arrangement' | 'style' | 'notes'> => ({
   linesPerSlide: item.kind === 'song' ? item.linesPerSlide : 1,
   sections: item.sections.map((section) => ({
     id: section.id,
@@ -114,6 +114,7 @@ const songParts = (state: ShowState, item: SongItem | TextItem): Pick<ItemView, 
   })),
   arrangement: item.arrangement,
   style: item.style ?? null,
+  notes: item.kind === 'text' ? (item.notes ?? []) : [],
 })
 
 /** Everything the control window shows, worked out from the show state. */
@@ -149,7 +150,7 @@ export function buildView(state: ShowState): ControlView {
         thumb: cueThumb(state, item, cue),
         ...(cue.slide.content.type === 'media' && { media: cue.slide.content.media.kind }),
       })),
-      ...(item.kind === 'song' || item.kind === 'text' ? songParts(state, item) : { linesPerSlide: 1, sections: [], arrangement: [], style: null }),
+      ...(item.kind === 'song' || item.kind === 'text' ? songParts(state, item) : { linesPerSlide: 1, sections: [], arrangement: [], style: null, notes: [] }),
     })),
     selectedItemId: state.selectedItemId,
     live: itemId !== null && cueIndex !== null ? { itemId, cueIndex } : null,
@@ -180,6 +181,7 @@ export function buildView(state: ShowState): ControlView {
     lostChip: lostCount ? `${lostCount} screen${lostCount === 1 ? '' : 's'} lost` : null,
     banner: banner(screens),
     notice: state.notice,
+    review: state.review,
     serviceStyle: service.style ?? null,
     appStyle: state.appStyle,
     mediaCue: media && itemId ? { itemId, slideId: media.id, fit: media.fit ?? 'fit' } : null,

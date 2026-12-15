@@ -56,6 +56,9 @@ function parseLabel(line: string): Label | null {
   return { word, num: digits === undefined ? undefined : Number(digits) }
 }
 
+/** A lyric section label line ("Verse 1", "[Chorus]") per spec 8.2: notes import uses it to spot a song (9.3). */
+export const isLyricLabel = (line: string): boolean => parseLabel(line.trim()) !== null
+
 /** Spec 8.1: line endings, tabs, trimmed lines (trim also drops a BOM). Words, case and punctuation stay as typed. */
 function normalize(text: string): string[] {
   return text

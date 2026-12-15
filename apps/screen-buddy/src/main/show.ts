@@ -7,6 +7,7 @@ import { isLayerContent, layerContent } from './overlays'
 import type { LyricStyle } from '../shared/style'
 import type { VideoPlayback } from '../shared/media'
 import { applyMedia, backgroundFor, MEDIA_SHAPES, videoForCue } from './media/media-show'
+import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
 import { fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
 import { emptyService } from './songs'
@@ -31,8 +32,10 @@ export interface ShowState {
   onAir: boolean
   selectedItemId: string | null
   world: World
-  /** The latest message for the operator; a new id means a new toast. */
-  notice: { id: number; text: string } | null
+  /** The latest message for the operator; a new id means a new toast. `undo` offers Undo on it (spec 9.5). */
+  notice: { id: number; text: string; undo?: boolean } | null
+  /** Notes waiting in the review sheet (spec 9.5); never saved. A new id opens the sheet again. */
+  review: { id: number; doc: NotesDoc } | null
   /** When the visible content last changed. */
   changedAt: number
   nextScreen: number
@@ -96,6 +99,7 @@ export function initialState(service: Service, world: World, now: number, appSty
     nextItem: nextSongNumber(service),
     appStyle,
     video: null,
+    review: null,
   }
 }
 
@@ -221,6 +225,11 @@ const isTextList = (value: unknown): value is string[] => Array.isArray(value) &
 const LINES: unknown[] = [1, 2, 3, 4]
 const LAYER_KINDS: unknown[] = ['background', 'slide', 'lowerThird', 'overlay'] satisfies LayerKind[]
 
+const isNotesSlide = (s: unknown) => isRecord(s) && isTextList(s['lines']) && (s['reference'] === undefined || isText(s['reference']))
+const isNotesSection = (s: unknown) => isRecord(s) && isText(s['name']) && Array.isArray(s['slides']) && s['slides'].every(isNotesSlide)
+const isNotesItem = (i: unknown) =>
+  isRecord(i) && isText(i['title']) && isTextList(i['notes']) && Array.isArray(i['sections']) && i['sections'].every(isNotesSection)
+
 function isTarget(target: unknown): boolean {
   return isRecord(target) && (target['type'] === 'window' || (target['type'] === 'display' && isText(target['displayId'])))
 }
@@ -248,6 +257,9 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   set_layer_content: isLayerContent,
   add_countdown: (a) => isText(a['title']) && (a['after'] === undefined || isText(a['after'])),
   add_text_item: (a) => isText(a['title']) && isText(a['text']) && (a['after'] === undefined || isText(a['after'])),
+  import_notes: (a) => isText(a['name']),
+  close_notes: () => true,
+  add_notes: (a) => Array.isArray(a['items']) && a['items'].every(isNotesItem) && (a['after'] === undefined || isText(a['after'])),
   add_library_song: (a) => isText(a['libraryId']),
   add_song_from_lyrics: (a) =>
     isText(a['title']) &&
@@ -464,6 +476,16 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     }
     case 'add_song_from_lyrics':
       return addSong(state, action)
+    case 'import_notes': {
+      // Spec 9.1, AC 69: opens the review sheet and adds nothing; only the operator's Add changes the service.
+      const doc = notesDocOf(action)
+      if (typeof doc === 'string') return fail(doc)
+      return { ok: true, state: { ...state, review: { id: (state.review?.id ?? 0) + 1, doc } } }
+    }
+    case 'close_notes':
+      return { ok: true, state: { ...state, review: null } }
+    case 'add_notes':
+      return addNotes(state, action)
     case 'update_slide':
     case 'set_arrangement':
     case 'move_item':
@@ -527,6 +549,42 @@ function addSong(state: ShowState, action: Extract<Action, { type: 'add_song_fro
   if (typeof song === 'string') return fail(song)
   const entry = catalogSong(state.library, song)
   return addItem({ ...state, library: entry.library }, entry.song, action.after)
+}
+
+/** Spec 9.5 Add: one text item per chosen draft item, after `after`; the first is selected and the toast offers Undo. */
+function addNotes(state: ShowState, action: Extract<Action, { type: 'add_notes' }>): Applied {
+  let next = state
+  let after = action.after ?? state.selectedItemId ?? undefined
+  let first: string | null = null
+  let slides = 0
+  const titles: string[] = []
+  for (const input of action.items) {
+    const id = nextId(next, 'text')
+    const sections = input.sections.flatMap((section, s) => {
+      const sectionId = `${id}-s${s + 1}`
+      const made = section.slides.flatMap((slide, n) => {
+        const lines = slide.lines.map((l) => l.trim()).filter(Boolean)
+        if (!lines.length) return []
+        return [{ id: `${sectionId}-${n + 1}`, content: { type: 'text' as const, lines }, edited: false, ...(slide.reference ? { reference: slide.reference } : {}) }]
+      })
+      return made.length ? [{ id: sectionId, name: section.name.trim() || 'Notes', slides: made }] : []
+    })
+    if (!sections.length) continue
+    const item: Item = {
+      kind: 'text', id, title: input.title.trim() || 'Notes', sections, arrangement: sections.map((s) => s.id), themeId: 'deep',
+      ...(input.notes.length ? { notes: input.notes } : {}),
+    }
+    const added = addItem(next, item, after)
+    if (!added.ok) return added
+    next = added.state
+    after = id
+    first ??= id
+    titles.push(item.title)
+    slides += sections.reduce((n, s) => n + s.slides.length, 0)
+  }
+  if (!first) return fail('Choose at least one slide to add.')
+  const text = `Added ${joinNames(titles)} · ${slides} ${slides === 1 ? 'slide' : 'slides'}`
+  return { ok: true, state: { ...next, selectedItemId: first, review: null, notice: { id: (state.notice?.id ?? 0) + 1, text, undo: true } } }
 }
 
 function nextId(state: ShowState, kind: string): string {

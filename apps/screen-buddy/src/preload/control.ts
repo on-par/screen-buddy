@@ -3,6 +3,9 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { Action, ActionResult } from '../shared/model'
 import type { AudioView } from '../shared/audio'
 import type { ControlView } from '../shared/view'
+import type { NotesDoc } from '../shared/notes'
+
+type NotesRead = { ok: true; doc: NotesDoc } | { ok: false; error: string }
 
 contextBridge.exposeInMainWorld('buddy', {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
@@ -29,6 +32,16 @@ contextBridge.exposeInMainWorld('media', {
   masterVolume: (level: number): Promise<ActionResult> => ipcRenderer.invoke('audio:volume', level) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   chooseAudio: (deviceId: string): Promise<ActionResult> => ipcRenderer.invoke('audio:choose', deviceId) as Promise<ActionResult>,
+})
+
+// Notes import (spec 9.1): main reads the file; the page only gets the notes back for review.
+contextBridge.exposeInMainWorld('notes', {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  pick: (): Promise<string | null> => ipcRenderer.invoke('notes:pick') as Promise<string | null>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  readPicked: (): Promise<NotesRead> => ipcRenderer.invoke('notes:read-picked') as Promise<NotesRead>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  read: (name: string, bytes: Uint8Array): Promise<NotesRead> => ipcRenderer.invoke('notes:read', name, bytes) as Promise<NotesRead>,
 })
 
 // The service file: the page asks, main shows the native pickers and writes (13.11). Answers to the control window's questions go back by id.
