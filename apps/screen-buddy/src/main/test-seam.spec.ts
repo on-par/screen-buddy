@@ -5,17 +5,18 @@ const all = {
   SCREEN_BUDDY_E2E: '1',
   SCREEN_BUDDY_FAKE_DISPLAYS: '/tmp/displays.json',
   SCREEN_BUDDY_NOW: '2026-12-13T10:42:00Z',
+  SCREEN_BUDDY_HEADLESS: '1',
 }
-const off = { fakeDisplaysPath: null, outputHook: false, nowStart: null }
+const off = { fakeDisplaysPath: null, outputHook: false, nowStart: null, headless: false }
 
 describe('test seam (124)', () => {
   it('a packaged build ignores every test variable', () => {
     expect(testSeam(all, true)).toEqual(off)
   })
 
-  it('an unpackaged build ignores them without SCREEN_BUDDY_E2E=1', () => {
-    expect(testSeam({ ...all, SCREEN_BUDDY_E2E: undefined }, false)).toEqual(off)
-    expect(testSeam({ ...all, SCREEN_BUDDY_E2E: 'true' }, false)).toEqual(off)
+  it('an unpackaged build ignores them without SCREEN_BUDDY_E2E=1, except headless', () => {
+    expect(testSeam({ ...all, SCREEN_BUDDY_E2E: undefined }, false)).toEqual({ ...off, headless: true })
+    expect(testSeam({ ...all, SCREEN_BUDDY_E2E: 'true', SCREEN_BUDDY_HEADLESS: undefined }, false)).toEqual(off)
   })
 
   it('an unpackaged build with SCREEN_BUDDY_E2E=1 uses them', () => {
@@ -23,14 +24,16 @@ describe('test seam (124)', () => {
       fakeDisplaysPath: '/tmp/displays.json',
       outputHook: true,
       nowStart: Date.parse('2026-12-13T10:42:00Z'),
+      headless: true,
     })
   })
 
-  it('without fake displays or a start time, only the output hook is on', () => {
-    expect(testSeam({ SCREEN_BUDDY_E2E: '1', SCREEN_BUDDY_FAKE_DISPLAYS: '', SCREEN_BUDDY_NOW: 'soon' }, false)).toEqual({
+  it('without fake displays, a start time or headless, only the output hook is on', () => {
+    expect(testSeam({ SCREEN_BUDDY_E2E: '1', SCREEN_BUDDY_FAKE_DISPLAYS: '', SCREEN_BUDDY_NOW: 'soon', SCREEN_BUDDY_HEADLESS: 'true' }, false)).toEqual({
       fakeDisplaysPath: null,
       outputHook: true,
       nowStart: null,
+      headless: false,
     })
   })
 

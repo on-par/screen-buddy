@@ -61,7 +61,8 @@ export async function launch(
   displays(initial)
   const app = await electron.launch({
     args: [`--user-data-dir=${userData}`, resolve(import.meta.dirname, '..')],
-    env: { ...process.env, SCREEN_BUDDY_FAKE_DISPLAYS: file, ...env },
+    // Headless unless E2E_HEADED=1: windows open and draw but never show or take focus. CI runs headed.
+    env: { ...process.env, SCREEN_BUDDY_FAKE_DISPLAYS: file, SCREEN_BUDDY_HEADLESS: process.env['E2E_HEADED'] === '1' ? '0' : '1', ...env },
   })
   const control = await controlWindow(app)
   // Playwright's app.close() requests an ordinary quit, including in tests that finish live.

@@ -41,4 +41,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: npm ci
+      # Headed on CI so e2e checks real macOS windows; locally e2e runs headless.
       - run: scripts/verify e2e package
+        env:
+          E2E_HEADED: '1'
