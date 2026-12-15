@@ -27,7 +27,7 @@ function start(): void {
   // A packaged app takes its icon from build/icon.icns; in dev, show the same icon in the Dock.
   if (!app.isPackaged) app.dock?.setIcon(join(import.meta.dirname, '../../build/icon-1024.png'))
   // Headless e2e runs (test seam): no Dock icon, no focus taken, no window shown.
-  if (seam.headless) app.setActivationPolicy('accessory')
+  if (seam.headless && process.platform === 'darwin') app.setActivationPolicy('accessory')
   const displays: DisplayProvider = seam.fakeDisplaysPath ? fileDisplays(seam.fakeDisplaysPath) : electronDisplays
   const outputs = outputWindows(seam.fakeDisplaysPath !== null, seam.headless)
 

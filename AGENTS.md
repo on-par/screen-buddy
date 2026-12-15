@@ -14,9 +14,9 @@ How to work in this repo, for coding agents and people.
 
 `scripts/verify` (or `npm run verify`) is the one gate. Stages, in order: typecheck, lint (oxlint, type-aware), test (Vitest with coverage, fails under 80% lines), e2e (build + Playwright `_electron` smoke), mutation (Stryker, break at 80%). It stops at the first failure and names the stage. Run it before every push. Name stages to run only those (`scripts/verify lint test`); `package` runs only when named.
 
-e2e runs headless by default (`SCREEN_BUDDY_HEADLESS=1`: windows open and draw but never show or take focus). `E2E_HEADED=1` shows them; CI runs headed.
+e2e runs headless by default (`SCREEN_BUDDY_HEADLESS=1`: windows open and draw but never show or take focus). `E2E_HEADED=1` shows them.
 
-CI runs only `scripts/verify`, split across two jobs: `verify-linux` (typecheck, lint, test, mutation) and `verify-mac` (e2e, package). Both must pass before merging. e2e stays on macOS because it checks macOS window behaviour.
+CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck, lint, test, mutation) and `e2e-linux` (e2e, headless under `xvfb-run`). Both must pass before merging. CI checks no macOS window behaviour and builds no package: run `scripts/verify e2e` on a Mac before merging window changes. Packaging and distribution run on the Mac Mini.
 
 `npm run package -w screen-buddy` builds an unsigned arm64 `Screen Buddy.app` and `.dmg` into `apps/screen-buddy/dist` (electron-builder, using the repo's Electron, no signing).
 
