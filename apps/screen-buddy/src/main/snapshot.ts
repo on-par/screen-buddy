@@ -4,6 +4,7 @@ import type { LyricStyle } from '../shared/style'
 import { type Cue, stepCue } from './cues'
 import { mediaLayer, withMedia } from './media/media-show'
 import { styleOf } from './styling'
+import { overlayLayer } from './overlays'
 
 /** The visible layers of the service, bottom to top: the layers with content that are not cleared. */
 export function visibleLayers(service: Service, appStyle: LyricStyle = {}): SnapshotLayer[] {
@@ -12,6 +13,8 @@ export function visibleLayers(service: Service, appStyle: LyricStyle = {}): Snap
     if (layer.kind === 'background' && layer.content) {
       return [{ kind: 'background', media: layer.content.media, dim: layer.content.dim, opacity: layer.opacity }]
     }
+    const overlay = overlayLayer(service, layer)
+    if (overlay) return [overlay]
     if (layer.kind === 'slide' && layer.content) {
       const { itemId, slideId } = layer.content
       const item = service.items.find((i) => i.id === itemId)
@@ -25,21 +28,22 @@ export function visibleLayers(service: Service, appStyle: LyricStyle = {}): Snap
 }
 
 /**
- * The full snapshot an output (or a preview) draws (spec 1.1, Q-C). Every screen carries Background and Slide
- * (the one implicit Look), so all screens get the same snapshot until routing lands. Slides carry their resolved style (Q-V).
+ * The full snapshot an output (or a preview) draws (spec 1.1, Q-C). Every Full screen carries every layer
+ * (the one implicit Look) until routing lands; `forScreen` trims it for Stage. Slides carry their resolved style (Q-V).
  */
 export function snapshotOf(service: Service, changedAt: number, appStyle: LyricStyle = {}, video: VideoPlayback | null = null): Snapshot {
   const next = service.live.cueIndex === null ? null : stepCue(service, null, 1)
   return { ...withMedia(visibleLayers(service, appStyle), video, next), transition: service.transition.kind === 'cut' ? { kind: 'cut' } : { kind: 'fade', seconds: service.transition.seconds }, at: changedAt }
 }
 
-/** Stage carries the words and the upcoming cue, never motion backgrounds. */
+/** Stage carries the words, the upcoming cue and the Overlay (AC 17), never backgrounds or the lower third. */
 export function forScreen(snapshot: Snapshot, next: Cue | null, layout: 'stage' | 'full'): Snapshot {
   if (layout === 'full') return snapshot
   const slide = snapshot.layers.find(layer => layer.kind === 'slide')
   const media = snapshot.layers.find(layer => layer.kind === 'media')
+  const overlay = snapshot.layers.find(layer => layer.kind === 'overlay')
   return {
-    layers: slide ? [slide] : [],
+    layers: [...(slide ? [slide] : []), ...(overlay ? [overlay] : [])],
     transition: snapshot.transition,
     at: snapshot.at,
     stage: {

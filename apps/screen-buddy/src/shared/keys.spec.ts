@@ -23,6 +23,15 @@ describe('Show shortcuts', () => {
     expect(keyAction(press('F2'), cleared)).toEqual({ type: 'restore_layer', layer: 'slide' })
   })
 
+  it('F3 and F4 (or ⌘⌥3 and ⌘⌥4) clear Lower third and Overlay, and restore them when pressed again (13.7)', () => {
+    const all = [...showing, { kind: 'lowerThird' as const, cleared: false }, { kind: 'overlay' as const, cleared: true }]
+    expect(keyAction(press('F3'), all)).toEqual({ type: 'clear_layer', layer: 'lowerThird' })
+    expect(keyAction(press('F4'), all)).toEqual({ type: 'restore_layer', layer: 'overlay' })
+    expect(keyAction(chord('Digit3'), all)).toEqual({ type: 'clear_layer', layer: 'lowerThird' })
+    expect(keyAction(chord('Digit4'), all)).toEqual({ type: 'restore_layer', layer: 'overlay' })
+    expect(keyAction(press('F5'), all)).toBeNull()
+  })
+
   it('each F key looks at its own layer (33)', () => {
     const mixed = [
       { kind: 'background' as const, cleared: true },
@@ -35,7 +44,7 @@ describe('Show shortcuts', () => {
   it('⌘⌥1 and ⌘⌥2 do the same as F1 and F2, for Macs with media keys', () => {
     expect(keyAction(chord('Digit1'), showing)).toEqual({ type: 'clear_layer', layer: 'background' })
     expect(keyAction(chord('Digit2'), cleared)).toEqual({ type: 'restore_layer', layer: 'slide' })
-    expect(keyAction(chord('Digit3'), showing)).toBeNull()
+    expect(keyAction(chord('Digit5'), showing)).toBeNull()
     expect(keyAction(press('¡', { code: 'Digit1', altKey: true }), showing)).toBeNull()
     expect(keyAction(press('1', { code: 'Digit1', metaKey: true }), showing)).toBeNull()
   })
@@ -47,7 +56,7 @@ describe('Show shortcuts', () => {
 
   it('ignores other keys and ⌘ or ⌥ combos', () => {
     expect(keyAction(press('a'), showing)).toBeNull()
-    expect(keyAction(press('F3'), showing)).toBeNull()
+    expect(keyAction(press('F6'), showing)).toBeNull()
     expect(keyAction(press(' ', { metaKey: true }), showing)).toBeNull()
     expect(keyAction(press('F2', { altKey: true }), showing)).toBeNull()
   })

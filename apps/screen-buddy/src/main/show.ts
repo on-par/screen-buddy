@@ -3,6 +3,7 @@ import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, Screen, Scr
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, songFromLyrics, withSlideLines } from './songs'
 import { applyStyle, isStyleAction } from './styling'
+import { isLayerContent, layerContent } from './overlays'
 import type { LyricStyle } from '../shared/style'
 import type { VideoPlayback } from '../shared/media'
 import { applyMedia, backgroundFor, MEDIA_SHAPES, videoForCue } from './media/media-show'
@@ -224,6 +225,7 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   clear_layer: (a) => LAYER_KINDS.includes(a['layer']),
   restore_layer: (a) => LAYER_KINDS.includes(a['layer']),
   clear_all: () => true,
+  set_layer_content: isLayerContent,
   add_countdown: (a) => isText(a['title']) && (a['after'] === undefined || isText(a['after'])),
   add_text_item: (a) => isText(a['title']) && isText(a['text']) && (a['after'] === undefined || isText(a['after'])),
   add_library_song: (a) => isText(a['libraryId']),
@@ -408,6 +410,11 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       return pauseOnClear(setCleared(state, [action.layer], action.type === 'clear_layer', now), action.type === 'clear_layer' && action.layer === 'slide', now)
     case 'clear_all':
       return pauseOnClear(setCleared(state, ['background', 'slide', 'lowerThird', 'overlay'], true, now), true, now)
+    case 'set_layer_content': {
+      const layer = layerContent(state.service, action, now)
+      if (typeof layer === 'string') return fail(layer)
+      return { ok: true, state: { ...state, service: setLayer(state.service, action.layer, () => layer), changedAt: now } }
+    }
     case 'add_countdown': {
       const time = countdownTime(action.seconds, action.until)
       if (!time) return fail('Choose a duration or a time.')

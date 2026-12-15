@@ -7,6 +7,7 @@ import { forScreen, snapshotOf, visibleLayers } from './snapshot'
 import { backgroundFor, mediaLayer, slideLines } from './media/media-show'
 import { mediaLayerText, videoView } from './media/media-view'
 import { styleOf } from './styling'
+import { overlayPuck } from './overlays'
 
 const LAYER_TEXT: Record<LayerKind, { name: string; key: string; hint: string }> = {
   overlay: { name: 'Overlay', key: 'F4', hint: 'Clock, bug, countdown' },
@@ -31,8 +32,11 @@ function layerView(state: ShowState, layer: Layer): LayerView {
   const { kind } = layer
   const text = LAYER_TEXT[kind]
   const shown = visibleLayers({ ...state.service, layers: [{ ...layer, cleared: false }] }, state.appStyle)
-  const base = { kind, key: text.key, cleared: layer.cleared }
+  const content = layer.kind === 'lowerThird' || layer.kind === 'overlay' ? layer.content : null
+  const base = { kind, key: text.key, cleared: layer.cleared, ...(content && { content }) }
   if (!shown.length) return { ...base, name: text.name, detail: text.hint, empty: true, thumb: null }
+  const puck = overlayPuck(state.service, layer)
+  if (puck) return { ...base, name: puck.name, detail: base.cleared ? 'Cleared' : puck.detail, empty: false, thumb: still(shown) }
   const { itemId, cueIndex } = state.service.live
   const item = state.service.items.find((i) => i.id === itemId)
   const media = mediaLayerText(state, layer)
@@ -62,6 +66,7 @@ function screenView(state: ShowState, snapshot: Snapshot, screen: ShowState['scr
     name: screen.name,
     kind: target.type,
     layout: screen.layout,
+    carries: screen.layout === 'stage' ? ['slide', 'overlay'] : ['background', 'slide', 'lowerThird', 'overlay'],
     status,
     subtitle: { opening: 'Opening…', error: "Couldn't open output", missing: 'Display not found', ready: 'Ready', live: 'Live', lost: 'Display unplugged' }[status],
     port,

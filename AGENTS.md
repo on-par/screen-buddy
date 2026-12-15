@@ -39,7 +39,7 @@ CI runs only `scripts/verify`, split across two jobs: `verify-linux` (typecheck,
 - `packages/tokens`: waits for Pixel's palette.
 - A separate `build` stage in verify (today the e2e stage builds).
 - Build: Edit lyrics (8.7), changing lines per slide of a song already in the service (8.6, AC 11), dragging sections and undo for non-item edits. `list_fonts` as a catalog action (the control window lists fonts itself until the API door exists). The Lyric style panel's Background tab (A2), the bright-background hint and the font-missing warning.
-- Lower third and Overlay content (their pucks are empty), the Timers card.
+- The Timers card, Looks and routing (every Full screen carries all four layers; Stage carries Slide and Overlay), "Use item credit" on the lower third.
 - Media: drag and drop, thumbnails and the Media dock, relative paths and Find file, audio cues; video end modes other than hold the last frame, scrubbing, the test tone, Check service rows, per-song background overrides in the UI, dim and opacity controls.
 - The `.screenbuddy` file.
 - The "Text too long" cue badge (text is already fitted down to 60% and clipped below that).

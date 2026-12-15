@@ -1,5 +1,5 @@
 import type { VideoClock } from './media'
-import type { Item, CueRef, LayerKind, ScreenStatus, Snapshot } from './model'
+import type { Item, CueRef, LayerKind, LowerThird, Overlay, ScreenStatus, Snapshot } from './model'
 import type { LyricStyle } from './style'
 
 // What the main process sends the control window: everything it renders, already worked out.
@@ -22,6 +22,8 @@ export interface LayerView {
   empty: boolean
   cleared: boolean
   thumb: Snapshot | null
+  /** What Lower third or Overlay holds, to fill its editor. */
+  content?: LowerThird | Overlay
 }
 
 export interface ScreenView {
@@ -29,6 +31,8 @@ export interface ScreenView {
   name: string
   kind: 'display' | 'window'
   layout: 'full' | 'stage'
+  /** The layers this screen carries, bottom to top: a Stage screen takes only Slide and Overlay (AC 17). */
+  carries: LayerKind[]
   status: ScreenStatus
   subtitle: string
   port: string
