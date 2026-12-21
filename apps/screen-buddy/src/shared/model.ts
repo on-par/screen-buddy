@@ -19,6 +19,9 @@ export interface DisplayInfo {
 
 export type LayerKind = 'background' | 'slide' | 'lowerThird' | 'overlay'
 
+export const isOpacity = (value: unknown): value is number =>
+  typeof value === 'number' && value >= 0 && value <= 1
+
 export type MediaRef = { type: 'builtin'; id: 'aurora' } | FileRef
 
 export interface Slide {
@@ -144,6 +147,7 @@ export type Action =
   | { type: 'next' }
   | { type: 'prev' }
   | { type: 'clear_layer'; layer: LayerKind }
+  | { type: 'set_layer_opacity'; layer: LayerKind; opacity: number }
   | { type: 'restore_layer'; layer: LayerKind }
   | { type: 'clear_all' }
   | { type: 'add_library_song'; libraryId: string }
@@ -178,7 +182,7 @@ export type SnapshotLayer =
 
 export interface Snapshot {
   clockOffset?: number
-  stage?: { opacity?: number; current: string[]; next: string[] }
+  stage?: { opacity?: number; currentOpacity?: number; current: string[]; next: string[] }
   layers: SnapshotLayer[]
   transition: { kind: 'cut' } | { kind: 'fade'; seconds: number }
   /** When this content takes effect (ms since epoch). */

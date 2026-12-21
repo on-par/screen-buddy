@@ -1,4 +1,4 @@
-import type { VideoClock } from './media'
+import type { BackgroundSpec, VideoClock } from './media'
 import type { Item, CueRef, LayerKind, ScreenStatus, Snapshot } from './model'
 import type { LyricStyle } from './style'
 
@@ -17,6 +17,7 @@ export interface CueView {
 
 export interface LayerView {
   kind: LayerKind
+  opacity: number
   key: string
   name: string
   detail: string
@@ -70,8 +71,8 @@ export interface ItemView {
 }
 
 export interface ControlView {
-  songBackground: string | null
-  defaultBackground: string
+  songBackground: { name: string; spec: BackgroundSpec } | null
+  defaultBackground: { name: string; spec: BackgroundSpec }
   onScreenItem: string | null
   canUndo: boolean
   canRedo: boolean

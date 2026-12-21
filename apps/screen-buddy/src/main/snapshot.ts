@@ -45,6 +45,7 @@ export function forScreen(snapshot: Snapshot, next: Cue | null, layout: 'stage' 
     transition: snapshot.transition,
     at: snapshot.at,
     stage: {
+      ...(media && { currentOpacity: media.opacity }),
       current: slide?.lines ?? (media ? [media.media.name] : []),
       next: !next ? ['End of service'] : next.slide.content.type === 'media' ? [next.slide.content.media.name] : next.slide.content.lines,
     },

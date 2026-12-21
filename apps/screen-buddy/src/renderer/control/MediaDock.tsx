@@ -4,6 +4,7 @@ import type { ActionResult } from '../../shared/model'
 import type { ControlView } from '../../shared/view'
 import { warn } from '../../shared/warn'
 import { MediaThumbnail } from './MediaThumbnail'
+import { Preview } from './Preview'
 import { act, Popover } from './parts'
 import './media-dock.css'
 
@@ -16,8 +17,13 @@ interface Props {
 export function MediaDock({ view, request, onError }: Props) {
   const [query, setQuery] = useState('')
   const [scope, setScope] = useState<'default' | 'song' | null>(null)
+  const [draftDim, setDraftDim] = useState<number | null>(null)
   const song = view.items.find(item => item.id === view.selectedItemId && item.kind === 'song')
   const target = scope === 'song' ? song : undefined
+  const effective = view.songBackground ?? view.defaultBackground
+  const source = target ? effective : view.defaultBackground
+  const dim = draftDim ?? source.spec.dim
+  const percent = Math.round(dim * 100)
   const entries = view.items.flatMap(item => item.kind === 'media'
     ? item.cues.map(cue => ({ item, cue, file: cue.thumb.layers.find(layer => layer.kind === 'media')?.media }))
     : [])
@@ -36,11 +42,18 @@ export function MediaDock({ view, request, onError }: Props) {
     }
   }
 
-  function pick(spec?: BackgroundSpec | null) {
-    setScope(null)
-    request(target ? 'Change the background for “' + target.title + '”?' : 'Change the default song background?', () => {
-      void report(spec === undefined
-        ? window.media.background(target?.id, view.onAir)
+  function selectScope(next: typeof scope) {
+    setDraftDim(null)
+    setScope(next)
+  }
+
+  function pick(media?: BackgroundSpec['media'] | null) {
+    const spec = media ? { media, dim } : null
+    selectScope(null)
+    const label = target ? 'the background for “' + target.title + '”' : 'the default song background'
+    request(media === null ? 'Reset ' + label + '?' : 'Apply ' + label + ' with ' + percent + '% dimming?', () => {
+      void report(media === undefined
+        ? window.media.background(target?.id, view.onAir, dim)
         : act(target ? { type: 'set_item_background', itemId: target.id, spec } : { type: 'set_default_background', spec }))
     })
   }
@@ -49,23 +62,40 @@ export function MediaDock({ view, request, onError }: Props) {
     <section className="media-dock" aria-label="Media dock">
       <div className="media-row">
         <button type="button" className="btn" onClick={() => void report(window.media.add())}>Add media…</button>
-        <button type="button" className="btn" aria-expanded={!!scope} onClick={() => setScope(scope ? null : 'default')}>Background…</button>
+        <button type="button" className="btn" aria-expanded={!!scope} onClick={() => selectScope(scope ? null : 'default')}>Background…</button>
       </div>
       <div className="media-source small">
         <span className="mute">{view.songBackground ? 'Song background' : 'Default background'}</span>
-        <strong>{view.songBackground ?? view.defaultBackground}</strong>
+        <strong>{effective.name}</strong>
+        {effective.spec.dim > 0 && <span className="mono">{Math.round(effective.spec.dim * 100)}% dim</span>}
       </div>
       {scope && (
-        <Popover onClose={() => setScope(null)} label="Background">
+        <Popover onClose={() => selectScope(null)} label="Background">
           <h3>Background</h3>
           {song && <div className="media-row">
-            <button type="button" className="btn" aria-pressed={!target} onClick={() => setScope('default')}>All songs</button>
-            <button type="button" className="btn" aria-pressed={!!target} onClick={() => setScope('song')}>This song</button>
+            <button type="button" className="btn" aria-pressed={!target} onClick={() => selectScope('default')}>All songs</button>
+            <button type="button" className="btn" aria-pressed={!!target} onClick={() => selectScope('song')}>This song</button>
           </div>}
-          <span className="small mute">{target ? target.title + ' · ' + (view.songBackground ?? 'Uses default') : 'Default · ' + view.defaultBackground}</span>
+          <span className="small mute">{target ? target.title : 'Default'} · {source.name}{target && !view.songBackground && ' (inherited)'}</span>
+          <div className="dim-preview">
+            <Preview label="Background preview" snapshot={{
+              layers: [{ kind: 'background', media: source.spec.media, opacity: view.layers.find(l => l.kind === 'background')?.opacity ?? 1, dim }],
+              at: 0, transition: { kind: 'cut' },
+            }} />
+            <label>
+              <span>Dim <strong>{percent}%</strong></span>
+              <input type="range" min={0} max={80} value={percent} aria-label="Background dimming"
+                aria-valuetext={percent + '%'} onChange={event => setDraftDim(event.currentTarget.valueAsNumber / 100)} />
+            </label>
+          </div>
+          <div className="media-row">
+            <button type="button" className="btn" disabled={!dim} onClick={() => setDraftDim(0)}>No dim</button>
+            <button type="button" className="btn primary" disabled={dim === source.spec.dim}
+              onClick={() => pick(source.spec.media)}>Apply dim</button>
+          </div>
           <button type="button" className="row" onClick={() => pick()}>Video or image… <small>Loops, muted</small></button>
-          <button type="button" className="row" onClick={() => pick({ media: { type: 'media', ref: { type: 'builtin', id: 'aurora' } }, dim: 0 })}>Aurora</button>
-          <button type="button" className="row" onClick={() => pick({ media: { type: 'color', value: '#0b0c10' }, dim: 0 })}>Plain dark</button>
+          <button type="button" className="row" onClick={() => pick({ type: 'media', ref: { type: 'builtin', id: 'aurora' } })}>Aurora</button>
+          <button type="button" className="row" onClick={() => pick({ type: 'color', value: '#0b0c10' })}>Plain dark</button>
           <button type="button" className="row" onClick={() => pick(null)}>{target ? 'Use default' : 'Reset default'}</button>
           {!!assets.length && <span className="small mute">Or select an image or video below.</span>}
         </Popover>
@@ -83,7 +113,7 @@ export function MediaDock({ view, request, onError }: Props) {
               <button key={item.id + '/' + cue.cueIndex} type="button" aria-label={label + ' ' + title} title={label + ' · ' + title}
                 data-live={view.onAir && live} onClick={() => {
                   if (scope) {
-                    if (file) pick({ media: { type: 'media', ref: file }, dim: 0 })
+                    if (file) pick({ type: 'media', ref: file })
                   } else {
                     request('Take “' + title + '” live?', () => void report(act({ type: 'go_to_cue', itemId: item.id, cueIndex: cue.cueIndex })))
                   }

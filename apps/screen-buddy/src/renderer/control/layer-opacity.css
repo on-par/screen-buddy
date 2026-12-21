@@ -1,0 +1,7 @@
+.layers-head { display: flex; align-items: center; justify-content: space-between; }
+.layers-head .btn { height: 26px; padding-inline: 10px; font: var(--type-small); }
+.layers-head .btn[aria-pressed=true] { background: var(--color-selected); }
+.opacity-row label { flex: 1; min-width: 0; display: grid; grid-template-columns: 82px 1fr; align-items: center; font: var(--type-small); }
+.opacity-row input { width: 100%; min-width: 0; margin: 0; accent-color: var(--layer); cursor: pointer; }
+.opacity-row button { width: 46px; height: 24px; background: var(--color-selected); border: none; border-radius: 6px; font: var(--type-mono); }
+.opacity-row button:enabled, .opacity-badge { color: var(--layer); }

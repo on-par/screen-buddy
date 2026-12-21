@@ -28,7 +28,7 @@ contextBridge.exposeInMainWorld('media', {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   drop: (files: File[]): Promise<ActionResult> => ipcRenderer.invoke('media:drop', files.map(file => webUtils.getPathForFile(file))) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
-  background: (itemId: string | undefined, confirmed: boolean): Promise<ActionResult> => ipcRenderer.invoke('media:background', itemId, confirmed) as Promise<ActionResult>,
+  background: (itemId: string | undefined, confirmed: boolean, dim: number): Promise<ActionResult> => ipcRenderer.invoke('media:background', itemId, confirmed, dim) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   tone: (play: boolean): Promise<ActionResult> => ipcRenderer.invoke('audio:tone', play) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process

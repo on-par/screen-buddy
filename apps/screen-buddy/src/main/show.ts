@@ -1,7 +1,7 @@
 import { RelinkMedia } from './media/check-service'
 import { keepArrangement } from '../shared/lyrics'
 import { graphicFor, isGraphicAction, pauseCountdown, type Graphic } from './graphics'
-import { screenNameError } from '../shared/model'
+import { isOpacity, screenNameError } from '../shared/model'
 import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, songFromLyrics, withSlideLines } from './songs'
@@ -229,6 +229,7 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   set_layer_content: isGraphicAction,
   set_countdown_paused: a => typeof a['paused'] === 'boolean',
   clear_layer: (a) => LAYER_KINDS.includes(a['layer']),
+  set_layer_opacity: a => LAYER_KINDS.includes(a.layer) && isOpacity(a.opacity),
   restore_layer: (a) => LAYER_KINDS.includes(a['layer']),
   clear_all: () => true,
   add_countdown: (a) => isText(a['title']) && (a['after'] === undefined || isText(a['after'])),
@@ -450,6 +451,11 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
         ? pauseCountdown(state.service, now, action.paused)
         : graphicFor(action, state.service, now)
       return typeof graphic === 'string' ? fail(graphic) : replaceGraphic(state, graphic, now)
+    }
+    case 'set_layer_opacity': {
+      // A level change must not restart the cue fade or the media clock.
+      const service = setLayer(state.service, action.layer, layer => ({ ...layer, opacity: action.opacity }))
+      return { ok: true, state: { ...state, service } }
     }
     case 'clear_layer':
     case 'restore_layer':

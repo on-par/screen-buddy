@@ -280,14 +280,15 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
     }
     return firstError ? { ok: false, error: `Added ${added} of ${paths.length}. ${firstError}` } : { ok: true }
   })
-  ipcMain.handle('media:background', async (event, itemId: unknown, confirmed: unknown) => {
+  ipcMain.handle('media:background', async (event, itemId: unknown, confirmed: unknown, dim: unknown = 0) => {
     if (event.sender !== control.webContents) return denied
+    if (typeof dim !== 'number' || !(dim >= 0 && dim <= 0.8)) return { ok: false, error: 'Choose dimming between 0% and 80%.' }
     return importFile(await pickMedia(true), (action) => {
       if (action.file.kind === 'audio') return { ok: false, error: 'Choose an image or video for the background.' }
       if (show.state().onAir && confirmed !== true) {
         return { ok: false, error: 'The show went live. Choose the background again to apply it.' }
       }
-      const spec: BackgroundSpec = { media: { type: 'media', ref: action.file }, dim: 0 }
+      const spec: BackgroundSpec = { media: { type: 'media', ref: action.file }, dim }
       return show.act(itemId === undefined ? { type: 'set_default_background', spec } : { type: 'set_item_background', itemId, spec })
     })
   })

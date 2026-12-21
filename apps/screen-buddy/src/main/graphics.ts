@@ -1,4 +1,4 @@
-import type { Action, Layer, Overlay, OverlayInput, Service } from '../shared/model'
+import { isOpacity, type Action, type Layer, type Overlay, type OverlayInput, type Service } from '../shared/model'
 import { countdownTime } from './songs'
 
 type GraphicAction = Extract<Action, { type: 'set_layer_content' }>
@@ -8,7 +8,7 @@ const record = (value: unknown): value is Record<string, unknown> => typeof valu
 /** Shape check at the action boundary. Rebuild the payload below so extra fields never reach a service. */
 export function isGraphicAction(action: Record<string, unknown>): boolean {
   const { layer, opacity, content } = action
-  if (opacity !== undefined && !(typeof opacity === 'number' && opacity >= 0 && opacity <= 1)) return false
+  if (opacity !== undefined && !isOpacity(opacity)) return false
   if (!record(content)) return false
   const c = content
   if (layer === 'lowerThird') return typeof c['title'] === 'string' && typeof c['subtitle'] === 'string'

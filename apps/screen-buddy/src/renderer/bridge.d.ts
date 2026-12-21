@@ -24,8 +24,8 @@ declare global {
       /** Opens the native picker, checks the file, and adds it as a cue. */
       add(): Promise<ActionResult>
       drop(files: File[]): Promise<ActionResult>
-      /** Opens the native picker and makes the file the background for all songs. */
-      background(itemId: string | undefined, confirmed: boolean): Promise<ActionResult>
+      /** Opens the native picker for a song override or the service default. */
+      background(itemId: string | undefined, confirmed: boolean, dim: number): Promise<ActionResult>
       tone(play: boolean): Promise<ActionResult>
       audioView(): Promise<AudioView>
       onAudioView(listener: (view: AudioView) => void): void

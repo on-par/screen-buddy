@@ -358,7 +358,7 @@ export function createCompositor(
           if (layer.lines.length === stage.current.length && layer.lines.every((line, i) => line === stage.current[i])) hasCurrent = true
           words(layer.lines, 5, '#FFFFFF', currentHeight, layer.opacity)
         }
-        if (!hasCurrent) words(stage.current, 5, '#FFFFFF', currentHeight, opacity)
+        if (!hasCurrent) words(stage.current, 5, '#FFFFFF', currentHeight, opacity * (stage.currentOpacity ?? 1))
         gl.viewport(0, clockHeight, width, nextHeight)
         drawSolid('#16161d', opacity, 0)
         gl.drawArrays(gl.TRIANGLES, 0, 3)

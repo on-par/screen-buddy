@@ -4,7 +4,7 @@ import type { ControlView, ItemView, LayerView, ScreenView } from '../shared/vie
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { joinNames, statusOf, type ShowState } from './show'
 import { forScreen, snapshotOf, visibleLayers } from './snapshot'
-import { backgroundFor, mediaLayer, slideLines } from './media/media-show'
+import { backgroundFor, mediaLayer, slideLines, THEME_BACKGROUND } from './media/media-show'
 import { backgroundText, mediaLayerText, videoView } from './media/media-view'
 import { styleOf } from './styling'
 
@@ -20,10 +20,12 @@ const still = (layers: SnapshotLayer[]): Snapshot => ({ layers, transition: { ki
 
 /** A cue as it would look on screen: the item's background (or the current one) under the slide. */
 function cueThumb(state: ShowState, item: Item, cue: Cue): Snapshot {
-  const background = backgroundFor(state.service, item) ?? state.service.layers.find((l) => l.kind === 'background')?.content
+  const backdrop = state.service.layers.find(l => l.kind === 'background')
+  const background = backgroundFor(state.service, item) ?? backdrop?.content
+  const opacity = state.service.layers.find(l => l.kind === 'slide')?.opacity ?? 1
   return still([
-    ...(background ? [{ kind: 'background' as const, media: background.media, dim: background.dim, opacity: 1 }] : []),
-    mediaLayer(item, cue.slide.id, 1) ?? { kind: 'slide', lines: slideLines(cue.slide), opacity: 1, style: styleOf(item, state) },
+    ...(background ? [{ kind: 'background' as const, media: background.media, dim: background.dim, opacity: backdrop?.opacity ?? 1 }] : []),
+    mediaLayer(item, cue.slide.id, opacity) ?? { kind: 'slide', lines: slideLines(cue.slide), opacity, style: styleOf(item, state) },
   ])
 }
 
@@ -31,7 +33,7 @@ function layerView(state: ShowState, layer: Layer, clockOffset: number): LayerVi
   const { kind } = layer
   const text = LAYER_TEXT[kind]
   const shown = visibleLayers({ ...state.service, layers: [{ ...layer, cleared: false }] }, state.appStyle)
-  const base = { kind, key: text.key, cleared: layer.cleared }
+  const base = { kind, key: text.key, cleared: layer.cleared, opacity: layer.opacity }
   const media = mediaLayerText(state, layer)
   if (!shown.length && !media) return { ...base, name: text.name, detail: text.hint, empty: true, thumb: null }
   if ((layer.kind === 'lowerThird' || layer.kind === 'overlay') && layer.content) {
@@ -122,6 +124,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const { service } = state
   const selected = service.items.find(item => item.id === state.selectedItemId)
   const own = selected?.kind === 'song' && selected.background ? backgroundFor(service, selected) : undefined
+  const standard = service.defaultBackground ?? THEME_BACKGROUND
   const snapshot = snapshotOf(service, state.changedAt, state.appStyle, state.video, clockOffset)
   const next = stepCue(service, state.selectedItemId, 1)
   const screens = state.screens.map((s) => screenView(state, forScreen(snapshot, next, s.layout), s))
@@ -132,8 +135,8 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const nextItem = service.items.find((i) => i.id === next?.itemId)
   return {
     onScreenItem: service.layers.find(l => l.kind === 'slide')?.content?.itemId ?? null,
-    songBackground: own ? backgroundText(own, false).name : null,
-    defaultBackground: service.defaultBackground ? backgroundText(service.defaultBackground, true).name : 'Aurora',
+    songBackground: own ? { spec: own, name: backgroundText(own, false).name } : null,
+    defaultBackground: { spec: standard, name: backgroundText(standard, true).name },
     canUndo: state.undo.length > 0,
     canRedo: state.redo.length > 0,
     library: state.library.map(song => ({
