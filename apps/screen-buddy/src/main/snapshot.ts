@@ -2,7 +2,7 @@ import type { VideoPlayback } from '../shared/media'
 import type { Service, Snapshot, SnapshotLayer } from '../shared/model'
 import type { LyricStyle } from '../shared/style'
 import { type Cue, stepCue } from './cues'
-import { mediaLayer, withMedia } from './media/media-show'
+import { endOfCue, mediaLayer, withMedia } from './media/media-show'
 import { styleOf } from './styling'
 
 /** The visible layers of the service, bottom to top: the layers with content that are not cleared. */
@@ -31,7 +31,7 @@ export function visibleLayers(service: Service, appStyle: LyricStyle = {}): Snap
  */
 export function snapshotOf(service: Service, changedAt: number, appStyle: LyricStyle = {}, video: VideoPlayback | null = null, clockOffset = 0): Snapshot {
   const next = service.live.cueIndex === null ? null : stepCue(service, null, 1)
-  return { ...(clockOffset && { clockOffset }), ...withMedia(visibleLayers(service, appStyle), video, next), transition: service.transition.kind === 'cut' ? { kind: 'cut' } : { kind: 'fade', seconds: service.transition.seconds }, at: changedAt }
+  return { ...(clockOffset && { clockOffset }), ...withMedia(visibleLayers(service, appStyle), video, next, video ? endOfCue(service, video) : undefined), transition: service.transition.kind === 'cut' ? { kind: 'cut' } : { kind: 'fade', seconds: service.transition.seconds }, at: changedAt }
 }
 
 /** Stage carries the words and the upcoming cue, never motion backgrounds. */

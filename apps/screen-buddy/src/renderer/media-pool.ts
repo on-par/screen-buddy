@@ -1,6 +1,6 @@
 // The media elements of one page (an output, or the control window's previews). Thin: every decision is in
 // shared/playback.ts. Elements are always muted; sound plays only in the audio window (G10, Q-D).
-import { mediaUrl, positionAt, type FileRef, type VideoClock } from '../shared/media'
+import { mediaUrl, playbackTarget, positionAt, type FileRef, type VideoClock } from '../shared/media'
 import type { Snapshot } from '../shared/model'
 import { isLastFrame, loadStep, syncStep } from '../shared/playback'
 
@@ -13,7 +13,7 @@ export interface MediaFrame {
 }
 
 export interface MediaFrames {
-  frame(ref: FileRef): MediaFrame | null
+  frame(ref: FileRef, role: 'background' | 'cue'): MediaFrame | null
 }
 
 export type VideoStatus = 'loading' | 'playing' | 'paused' | 'ended' | 'error'
@@ -167,7 +167,9 @@ export function mediaPool(): MediaPool {
   const sync = (cue: Cue, now: number): void => {
     const { element, clock } = cue
     if (!clock || !ready(element) || !Number.isFinite(element.duration)) return
-    const target = clock.playing ? (now - clock.startAt) / 1000 : clock.position
+    const loop = clock.playing && !!clock.loop
+    if (element.loop !== loop) element.loop = loop
+    const target = playbackTarget(clock, element.duration, now)
     const step = syncStep(element.currentTime, target, clock.playing, element.duration)
     if (step.seek !== null && !(element.ended && step.seek >= element.duration)) element.currentTime = step.seek
     element.playbackRate = step.rate
@@ -244,15 +246,15 @@ export function mediaPool(): MediaPool {
       return cue.element.paused ? 'paused' : 'playing'
     },
 
-    frame(ref) {
+    frame(ref, role) {
       const url = mediaUrl(ref.path)
       if (ref.kind === 'image') {
         const entry = images.get(url)
         if (!entry || entry.failed || !entry.image.complete || !entry.image.naturalWidth) return null
         return { source: entry.image, width: entry.image.naturalWidth, height: entry.image.naturalHeight, version: 0 }
       }
-      const loop = loops.get(url)
-      if (loop) return loop.frame()
+      // The same file can be a muted motion background and an independently timed cue.
+      if (role === 'background') return loops.get(url)?.frame() ?? null
       const cue = cues.get(url)
       if (!cue || cue.failed || !ready(cue.element)) return null
       const { element } = cue

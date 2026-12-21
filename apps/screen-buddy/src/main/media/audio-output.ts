@@ -28,7 +28,7 @@ export function audioCue(state: ShowState, masterVolume = 1): AudioCue | null {
   const item = service.items.find((i) => i.id === video.itemId)
   const slide = item?.kind === 'media' ? item.slides.find((s) => s.id === video.slideId) : undefined
   if (!slide?.video?.sound) return null
-  return { url: mediaUrl(slide.content.media.path), clock: clockOf(video), duration: video.duration, volume: slide.video.volume * masterVolume }
+  return { url: mediaUrl(slide.content.media.path), clock: clockOf(video, slide.video.end), duration: video.duration, volume: slide.video.volume * masterVolume }
 }
 
 export interface Audio {

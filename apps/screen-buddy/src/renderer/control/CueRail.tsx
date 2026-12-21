@@ -1,3 +1,4 @@
+import { VideoEndPicker } from './VideoEndPicker'
 import { MediaThumbnail } from './MediaThumbnail'
 import type { ControlView } from '../../shared/view'
 import { Preview } from './Preview'
@@ -6,6 +7,7 @@ import { act } from './parts'
 /** Cue rail (spec 4.2, 13.5): the service's item tabs, and the selected item's cues. */
 export function CueRail({ view, railRef, onEdit, onPaste }: { view: ControlView; railRef: (el: HTMLElement | null) => (() => void) | undefined; onEdit: () => void; onPaste: () => void }) {
   const item = view.items.find((i) => i.id === view.selectedItemId)
+  const selectedVideo = item?.cues.length === 1 ? item.cues[0]?.video : undefined
   const liveHere = view.live?.itemId === item?.id ? view.live?.cueIndex : undefined
   const nextHere = view.next?.itemId === item?.id ? view.next?.cueIndex : undefined
   return (
@@ -17,6 +19,7 @@ export function CueRail({ view, railRef, onEdit, onPaste }: { view: ControlView;
         </span>
         {(item?.kind === 'song' || item?.kind === 'text') &&
           <button type="button" className="btn" onClick={onEdit}>Edit slides</button>}
+        {item && selectedVideo && liveHere === undefined && <VideoEndPicker itemId={item.id} {...selectedVideo} />}
         <div className="rail-hints">
           <span className="kbd">←</span>
           <span className="kbd">→</span> move <span className="kbd">Space</span> go

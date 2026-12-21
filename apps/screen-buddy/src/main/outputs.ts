@@ -3,6 +3,7 @@ import type { LyricStyle } from '../shared/style'
 import type { ControlView } from '../shared/view'
 import { warn } from '../shared/warn'
 import { stepCue } from './cues'
+import { endOfCue } from './media/media-show'
 import type { DisplayProvider } from './displays'
 import { apply, initialState, statusOf, syncWorld, withNotice, type ShowState, type World } from './show'
 import { forScreen, snapshotOf } from './snapshot'
@@ -151,7 +152,29 @@ export function runShow(
     }
   }
 
+  // One deadline for the whole show. Pausing, seeking, clearing or replacing the cue cancels it.
+  let deadline: ReturnType<typeof setTimeout> | undefined
+  const scheduleEnd = () => {
+    clearTimeout(deadline)
+    const { video } = state
+    if (!video?.playing || !video.duration || state.service.layers.some(layer => layer.kind === 'slide' && layer.cleared)) return
+    const mode = endOfCue(state.service, video)
+    if (mode !== 'clear' && mode !== 'advance') return
+    const remaining = video.startAt + video.duration * 1000 - now()
+    deadline = setTimeout(() => {
+      if (state.video !== video) return
+      if (now() < video.startAt + video.duration * 1000) {
+        scheduleEnd()
+        return
+      }
+      if (mode === 'clear') act({ type: 'clear_layer', layer: 'slide' })
+      else if (stepCue(state.service, state.selectedItemId, 1)) act({ type: 'next' })
+      else act({ type: 'pause_video' }) // Last cue: hold the last frame.
+    }, Math.min(Math.ceil(remaining), 2_147_483_647))
+  }
+
   const render = (): void => {
+    scheduleEnd()
     const wanted = new Map(placements(state).map((p) => [p.screenId, p]))
     for (const [screenId, output] of open) {
       const placement = wanted.get(screenId)
@@ -180,15 +203,17 @@ export function runShow(
     render()
   }
 
+  function act(action: unknown): ActionResult {
+    state = syncWorld(state, world(), now()) // a Reconnect looks at the displays as they are now
+    const result = apply(state, action, now())
+    if (result.ok) state = result.state
+    render()
+    return result.ok ? { ok: true } : { ok: false, error: result.error }
+  }
+
   const unsubscribe = displays.onChange(sync)
   return {
-    act(action) {
-      state = syncWorld(state, world(), now()) // a Reconnect looks at the displays as they are now
-      const result = apply(state, action, now())
-      if (result.ok) state = result.state
-      render()
-      return result.ok ? { ok: true } : { ok: false, error: result.error }
-    },
+    act,
     view: () => buildView(state, clockOffset),
     state: () => state,
     controlMoved() {
@@ -213,6 +238,7 @@ export function runShow(
       return () => listeners.delete(listener)
     },
     stop() {
+      clearTimeout(deadline)
       unsubscribe()
       for (const screenId of open.keys()) close(screenId)
     },

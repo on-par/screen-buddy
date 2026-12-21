@@ -15,8 +15,14 @@ export interface BackgroundSpec {
   dim: number
 }
 
-/** Per-cue video and audio settings (A3 §10). `end` is 'stop' only so far: hold the last frame. */
+export const VIDEO_ENDS = { hold: 'Hold last frame', loop: 'Loop', clear: 'Clear slide', advance: 'Next cue' }
+export type VideoEnd = keyof typeof VIDEO_ENDS
+export const isVideoEnd = (value: unknown): value is VideoEnd =>
+  typeof value === 'string' && Object.hasOwn(VIDEO_ENDS, value)
+
+/** Older videos default to holding their last frame. */
 export interface VideoSettings {
+  end?: VideoEnd
   sound: boolean
   volume: number
 }
@@ -52,7 +58,7 @@ export type VideoPlayback = {
 } & ({ playing: true; startAt: number } | { playing: false; position: number; queued?: boolean })
 
 /** What a renderer needs to play the live video cue in step with the others. */
-export type VideoClock = { playing: true; startAt: number } | { playing: false; position: number }
+export type VideoClock = { playing: true; startAt: number; loop?: boolean } | { playing: false; position: number }
 
 /** Actions on media (catalog names from A2 §13 and A3 §10). */
 export type MediaAction =
@@ -63,7 +69,7 @@ export type MediaAction =
   | { type: 'pause_video' }
   | { type: 'seek_video'; seconds: number; itemId?: string; slideId?: string }
   | { type: 'restart_video' }
-  | { type: 'set_cue_video'; itemId: string; slideId: string; sound?: boolean; volume?: number; fit?: 'fit' | 'fill' }
+  | { type: 'set_cue_video'; itemId: string; slideId: string; end?: VideoEnd; sound?: boolean; volume?: number; fit?: 'fit' | 'fill' }
 
 /** The live media cue on the Slide layer, as an output draws it. */
 export interface MediaSnapshotLayer {
@@ -140,9 +146,16 @@ export function fitScale(
   return { x: ratio, y: 1 }
 }
 
+/** Output sync needs negative targets before the scheduled start. Loop from the same clock on every device. */
+export function playbackTarget(clock: VideoClock, duration: number, now: number): number {
+  if (!clock.playing) return clock.position
+  const elapsed = (now - clock.startAt) / 1000
+  return clock.loop && duration > 0 && elapsed >= duration ? elapsed % duration : elapsed
+}
+
 /** Seconds into the video at `now`, clamped to its length. */
 export function positionAt(clock: VideoClock, duration: number, now: number): number {
-  const position = clock.playing ? (now - clock.startAt) / 1000 : clock.position
+  const position = playbackTarget(clock, duration, now)
   return Math.min(Math.max(position, 0), duration)
 }
 

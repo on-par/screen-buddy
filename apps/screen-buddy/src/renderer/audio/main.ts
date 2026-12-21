@@ -1,6 +1,7 @@
 // The hidden audio window (G10): the only place sound plays. It follows main's plan (which file, which device,
 // muted or not) on the same clock as the screens, reports the Mac's sound outputs, and probes imports (G7).
 import { outputDevices } from '../../shared/audio'
+import { playbackTarget } from '../../shared/media'
 import { syncStep } from '../../shared/playback'
 import type { AudioPlan } from '../../shared/audio'
 
@@ -57,7 +58,9 @@ function follow(): void {
   if (sound.getAttribute('src') !== cue.url) sound.src = cue.url
   sound.volume = cue.volume
   if (sound.readyState < HTMLMediaElement.HAVE_METADATA) return
-  const target = cue.clock.playing ? (Date.now() - cue.clock.startAt) / 1000 : cue.clock.position
+  const loop = cue.clock.playing && !!cue.clock.loop
+  if (sound.loop !== loop) sound.loop = loop
+  const target = playbackTarget(cue.clock, cue.duration, Date.now())
   const step = syncStep(sound.currentTime, target, cue.clock.playing, cue.duration)
   if (step.seek !== null) sound.currentTime = step.seek
   sound.playbackRate = step.rate

@@ -43,7 +43,8 @@ export function videoView(state: ShowState): VideoView | null {
     title: item.title,
     url: mediaUrl(slide.content.media.path),
     duration: video.duration,
-    clock: clockOf(video),
+    clock: clockOf(video, slide.video?.end),
+    ...(slide.content.media.kind === 'video' && { end: slide.video?.end ?? 'hold' }),
     sound: slide.video?.sound ?? false,
     volume: slide.video?.volume ?? 1,
   }

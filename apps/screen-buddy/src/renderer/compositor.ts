@@ -385,12 +385,12 @@ export function createCompositor(
             gl.uniform1f(gl.getUniformLocation(aurora, 'uDim'), layer.dim)
           } else {
             // A background file covers the screen; until it has a frame (or when it is missing) it is plain dark.
-            const frame = media?.frame(bg.ref)
+            const frame = media?.frame(bg.ref, 'background')
             if (frame) drawTexture(mediaTexture(frame), layer.opacity, layer.dim, fitScale(frame, frameSize, 'fill'))
             else drawSolid(PLAIN_DARK, layer.opacity, layer.dim)
           }
         } else if (layer.kind === 'media') {
-          const frame = media?.frame(layer.media)
+          const frame = media?.frame(layer.media, 'cue')
           if (!frame) continue
           drawTexture(mediaTexture(frame), layer.opacity, 0, fitScale(frame, frameSize, layer.fit ?? 'fit'))
         } else if (layer.kind === 'overlay' || layer.kind === 'lowerThird') {

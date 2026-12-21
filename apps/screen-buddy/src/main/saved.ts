@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { isOpacity, type Item, type MediaRef, type Screen, type Service, type SongItem } from '../shared/model'
-import type { MediaItem } from '../shared/media'
+import { isVideoEnd, type MediaItem } from '../shared/media'
 import { parseStyle, type LyricStyle } from '../shared/style'
 import { isFile, isSpec } from './media/media-show'
 import type { ShowState } from './show'
@@ -64,8 +64,9 @@ const isMediaSlide = (value: unknown): boolean => {
   if (content['media'].kind === 'audio' && (!video || typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0)) return false
   const videoOk =
     video === undefined ||
-    (isRecord(video) && typeof video['sound'] === 'boolean' && typeof video['volume'] === 'number' && video['volume'] >= 0 && video['volume'] <= 1)
-  return videoOk && (duration === undefined || (typeof duration === 'number' && duration >= 0))
+    (isRecord(video) && (video['end'] === undefined || (content['media'].kind === 'video' && isVideoEnd(video['end']))) &&
+      typeof video['sound'] === 'boolean' && typeof video['volume'] === 'number' && video['volume'] >= 0 && video['volume'] <= 1)
+  return videoOk && (duration === undefined || (typeof duration === 'number' && Number.isFinite(duration) && duration >= 0))
 }
 
 const isMedia = (value: Record<string, unknown>): value is Record<string, unknown> & MediaItem =>

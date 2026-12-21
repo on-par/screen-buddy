@@ -1,4 +1,4 @@
-import type { BackgroundSpec, VideoClock } from './media'
+import type { BackgroundSpec, VideoClock, VideoEnd } from './media'
 import type { Item, CueRef, LayerKind, ScreenStatus, Snapshot } from './model'
 import type { LyricStyle } from './style'
 
@@ -12,6 +12,7 @@ export interface CueView {
   thumb: Snapshot
   /** Set on a media cue. */
   media?: 'image' | 'video' | 'audio'
+  video?: { slideId: string; end: VideoEnd }
   duration?: number
 }
 
@@ -102,6 +103,7 @@ export interface ControlView {
 }
 
 export interface VideoView {
+  end?: VideoEnd
   audioOnly?: boolean
   queued?: boolean
   itemId: string

@@ -117,7 +117,8 @@ export function callTool(show: Show, toolName: string, args: Record<string, unkn
         media: media && {
           itemId: media.itemId, kind: media.audioOnly ? 'audio' : 'video', duration: media.duration,
           position: positionAt(media.clock, media.duration, now), queued: !!media.queued,
-          playing: media.clock.playing && now < media.clock.startAt + media.duration * 1000,
+          end: media.end,
+          playing: media.clock.playing && (!!media.clock.loop || now < media.clock.startAt + media.duration * 1000),
         },
         timer: overlay?.type === 'countdown'
           ? { remaining: overlayText(overlay, now), paused: overlay.pausedAt !== undefined, until: overlay.until } : null,
