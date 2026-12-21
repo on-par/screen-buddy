@@ -26,6 +26,7 @@ declare global {
       drop(files: File[]): Promise<ActionResult>
       /** Opens the native picker and makes the file the background for all songs. */
       background(itemId: string | undefined, confirmed: boolean): Promise<ActionResult>
+      tone(play: boolean): Promise<ActionResult>
       audioView(): Promise<AudioView>
       onAudioView(listener: (view: AudioView) => void): void
       masterVolume(level: number): Promise<ActionResult>

@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld('media', {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   background: (itemId: string | undefined, confirmed: boolean): Promise<ActionResult> => ipcRenderer.invoke('media:background', itemId, confirmed) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  tone: (play: boolean): Promise<ActionResult> => ipcRenderer.invoke('audio:tone', play) as Promise<ActionResult>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   audioView: (): Promise<AudioView> => ipcRenderer.invoke('audio:view') as Promise<AudioView>,
   onAudioView(listener: (view: AudioView) => void): void {
     ipcRenderer.on('audio:view', (_event, view: AudioView) => listener(view))

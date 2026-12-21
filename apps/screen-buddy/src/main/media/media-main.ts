@@ -15,6 +15,7 @@ import { loadPage, securePreferences } from '../pages'
 import { audioCue, audioMayUse, runAudio, type AudioOutputPort, type ChoiceStore } from './audio-output'
 import { importOutcome, parseProbe, type ProbeResult } from './media-import'
 import { referencedPaths } from './media-show'
+import { toneCue, toneResponse, toneUrl } from './tone'
 import { checkMedia, RelinkMedia } from './check-service'
 import { byteRange, contentType, mediaExtensions as extensions, servedPath } from './media-scheme'
 
@@ -68,6 +69,7 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
   const allowed = (path: string) => probing.has(path) || referencedPaths(show.state().service).has(path)
 
   protocol.handle(MEDIA_SCHEME, async (request) => {
+    if (request.url === toneUrl) return toneResponse(request.headers.get('range'))
     const path = servedPath(request.url, allowed)
     if (!path) {
       console.warn('[screen-buddy] media-door blocked code=NOT_REFERENCED')
@@ -121,17 +123,27 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
 
   let lastPlan = ''
   let audioError = false
-  const audioView = () => ({ ...audio.view(), audioError })
+  let tone: ReturnType<typeof toneCue> | null = null
+  let toneTimer: ReturnType<typeof setTimeout> | undefined
+  let toneFailed = false
+  const audioView = () => ({ ...audio.view(), audioError,
+    ...(tone ? { tone: 'playing' as const } : toneFailed ? { tone: 'failed' as const } : {}) })
   const sendAudioView = () => {
     if (!control.isDestroyed()) control.webContents.send('audio:view', audioView())
   }
   ipcMain.on('audio:failed', (event, url: unknown) => {
-    if (event.sender !== audioWindow.webContents || typeof url !== 'string' || audioCue(show.state())?.url !== url) return
+    if (event.sender !== audioWindow.webContents || typeof url !== 'string') return
+    if (tone && url === toneUrl) {
+      toneFailed = true
+      stopTone()
+      return
+    }
+    if (audioCue(show.state())?.url !== url) return
     audioError = true
     sendAudioView()
   })
   const sendPlan = () => {
-    const plan = { cue: audioCue(show.state(), audio.view().masterVolume), ...audio.route() }
+    const plan = { cue: tone ?? audioCue(show.state(), audio.view().masterVolume), ...audio.route() }
     const text = JSON.stringify(plan)
     if (text === lastPlan || audioWindow.isDestroyed()) return
     if (audioError) {
@@ -145,10 +157,20 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
     lastPlan = ''
     sendPlan()
   })
-  const offShow = show.onChange(sendPlan)
-  const offAudio = audio.onChange(() => {
+  function stopTone() {
+    clearTimeout(toneTimer)
+    tone = null
     sendPlan()
     sendAudioView()
+  }
+  const offShow = show.onChange(() => {
+    if (tone && show.state().onAir) stopTone()
+    else sendPlan()
+  })
+  // Never transfer an active tone to a different output.
+  const offAudio = audio.onChange(() => {
+    toneFailed = false
+    stopTone()
   })
 
   // Import probe: the audio window tries to play the file; the door serves it only while it is being checked.
@@ -269,11 +291,30 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
       return show.act(itemId === undefined ? { type: 'set_default_background', spec } : { type: 'set_item_background', itemId, spec })
     })
   })
+  ipcMain.handle('audio:tone', (event, play: unknown): ActionResult => {
+    if (!isControl(event) || typeof play !== 'boolean') return denied
+    toneFailed = false
+    if (!play) {
+      stopTone()
+      return { ok: true }
+    }
+    if (show.state().onAir) return { ok: false, error: 'End the show before testing sound.' }
+    const { status, masterVolume } = audio.view()
+    if (status !== 'ok' || !masterVolume) return { ok: false, error: 'Select an output and raise master volume.' }
+    if (!tone) {
+      tone = toneCue(masterVolume)
+      toneTimer = setTimeout(stopTone, tone.duration * 1000 + 200)
+      sendPlan()
+      sendAudioView()
+    }
+    return { ok: true }
+  })
   ipcMain.handle('audio:view', audioView)
   ipcMain.handle('audio:volume', (event, level: unknown) => event.sender === control.webContents ? audio.setMasterVolume(level) : denied)
   ipcMain.handle('audio:choose', (_event, deviceId: unknown) => audio.choose(deviceId))
 
   return () => {
+    clearTimeout(toneTimer)
     offShow()
     offAudio()
     audio.stop()

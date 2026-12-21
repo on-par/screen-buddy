@@ -3,6 +3,7 @@ import type { MediaCheck } from '../../shared/check-service'
 import type { ControlView } from '../../shared/view'
 import type { AudioView } from '../../shared/audio'
 import { warn } from '../../shared/warn'
+import { ToneButton } from './ToneButton'
 import { Popover } from './parts'
 
 export function CheckService({ view, audio }: { view: ControlView; audio: AudioView | null }) {
@@ -18,6 +19,7 @@ export function CheckService({ view, audio }: { view: ControlView; audio: AudioV
       <span className={audio?.status === 'ok' ? 'mute' : 'warn-text'}>
         {audio?.status === 'ok' ? 'Sound · ' + (audio.label || 'Selected device') : 'Sound output unavailable or not selected'}
       </span>
+      {audio && <ToneButton audio={audio} live={view.onAir} />}
       <Files live={view.onAir} />
     </Popover>}
   </div>

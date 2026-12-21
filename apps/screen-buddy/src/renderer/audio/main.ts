@@ -42,6 +42,7 @@ function follow(): void {
         switching = false
         sink = null
         warnCode('audio-sink', error)
+        if (plan.cue && plan.sinkId === wanted) window.audio.failed(plan.cue.url)
       },
     )
   }

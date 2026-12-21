@@ -6,6 +6,7 @@ import { clockText, positionAt } from '../../shared/media'
 import type { ActionResult } from '../../shared/model'
 import type { ControlView, VideoView } from '../../shared/view'
 import { warn } from '../../shared/warn'
+import { ToneButton } from './ToneButton'
 import { act, Popover } from './parts'
 import { media, mediaUsers } from './Preview'
 import './media.css'
@@ -191,7 +192,7 @@ function Transport({ video, audio, onAir, cleared }: { video: VideoView; audio: 
 
 type Picker = { picking: boolean; setPicking: (open: boolean) => void }
 
-function SoundOutput({ audio, picking, setPicking }: Picker & { audio: AudioView | null }) {
+function SoundOutput({ audio, picking, setPicking, live }: Picker & { audio: AudioView | null; live: boolean }) {
   if (!audio) return null
   const text =
     audio.status === 'ok' ? `Sound: ${audio.label ?? ''}` : audio.status === 'missing' ? 'Sound output not found' : 'Choose a sound output'
@@ -210,6 +211,7 @@ function SoundOutput({ audio, picking, setPicking }: Picker & { audio: AudioView
           <h3>Sound output</h3>
           <Volume label="Master volume" value={audio.masterVolume} disabled={audio.status === 'none'}
             change={level => void ask('master-volume', () => window.media.masterVolume(level))} />
+          <ToneButton audio={audio} live={live} />
           <span className="mute small">All cue sound plays here. Screens are always muted.</span>
           {audio.devices.map((d) => (
             <button
@@ -280,7 +282,7 @@ export function MediaControls({ view, audio, ...picker }: Picker & { view: Contr
       </div>}
       {view.video && <Transport key={JSON.stringify([view.video.itemId, view.video.slideId])} video={view.video} audio={audio}
         onAir={view.onAir} cleared={view.layers.some(layer => layer.kind === 'slide' && layer.cleared)} />}
-      <SoundOutput audio={audio} {...picker} />
+      <SoundOutput live={view.onAir} audio={audio} {...picker} />
       {error && (
         <div className="warn-text" role="alert">
           {error}

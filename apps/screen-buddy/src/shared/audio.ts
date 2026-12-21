@@ -73,6 +73,7 @@ export const validVolume = (value: unknown): value is number => typeof value ===
 
 export interface AudioView {
   audioError?: boolean
+  tone?: 'playing' | 'failed'
   masterVolume: number
   status: AudioStatus
   /** The saved device's name, present or not. */
