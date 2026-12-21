@@ -7,9 +7,10 @@ import { forScreen, snapshotOf, visibleLayers } from './snapshot'
 import { backgroundFor, mediaLayer, slideLines, THEME_BACKGROUND } from './media/media-show'
 import { backgroundText, mediaLayerText, videoView } from './media/media-view'
 import { styleOf } from './styling'
+import { overlayPuck } from './overlays'
 
 const LAYER_TEXT: Record<LayerKind, { name: string; key: string; hint: string }> = {
-  overlay: { name: 'Overlay', key: 'F4', hint: 'Countdown, clock, message' },
+  overlay: { name: 'Overlay', key: 'F4', hint: 'Clock, bug, countdown' },
   lowerThird: { name: 'Lower third', key: 'F3', hint: 'Names, credits' },
   slide: { name: 'Slide', key: 'F2', hint: 'Lyrics and text' },
   background: { name: 'Background', key: 'F1', hint: 'Stills and loops' },
@@ -33,15 +34,13 @@ function layerView(state: ShowState, layer: Layer, clockOffset: number): LayerVi
   const { kind } = layer
   const text = LAYER_TEXT[kind]
   const shown = visibleLayers({ ...state.service, layers: [{ ...layer, cleared: false }] }, state.appStyle)
-  const base = { kind, key: text.key, cleared: layer.cleared, opacity: layer.opacity }
+  const content = layer.kind === 'lowerThird' || layer.kind === 'overlay' ? layer.content : null
+  const base = { ...(content && { content }), kind, key: text.key, cleared: layer.cleared, opacity: layer.opacity }
   const media = mediaLayerText(state, layer)
   if (!shown.length && !media) return { ...base, name: text.name, detail: text.hint, empty: true, thumb: null }
-  if ((layer.kind === 'lowerThird' || layer.kind === 'overlay') && layer.content) {
-    const detail = layer.kind === 'lowerThird' ? layer.content.title
-      : layer.content.type === 'message' ? layer.content.text : layer.content.type === 'clock' ? 'Clock' : 'Countdown'
-    return { ...base, name: text.name, detail: layer.cleared ? 'Cleared' : detail,
-      empty: false, thumb: { ...still(shown), clockOffset } }
-  }
+  const graphic = overlayPuck(state.service, layer)
+  if (graphic) return { ...base, ...graphic, detail: layer.cleared ? 'Cleared' : graphic.detail,
+    empty: false, thumb: { ...still(shown), ...(clockOffset && { clockOffset }) } }
   const { itemId, cueIndex } = state.service.live
   const item = state.service.items.find((i) => i.id === itemId)
   const name = media?.name ?? (kind === 'slide' && item ? item.title : 'Aurora')
@@ -70,6 +69,7 @@ function screenView(state: ShowState, snapshot: Snapshot, screen: ShowState['scr
     name: screen.name,
     kind: target.type,
     layout: screen.layout,
+    carries: screen.layout === 'stage' ? ['slide', 'overlay'] : ['background', 'slide', 'lowerThird', 'overlay'],
     status,
     subtitle: { opening: 'Opening…', error: "Couldn't open output", missing: 'Display not found', ready: 'Ready', live: 'Live', lost: 'Display unplugged' }[status],
     port,
@@ -104,7 +104,7 @@ function freeName(state: ShowState): string {
 }
 
 /** A song's Build parts: lines per slide, sections with their slides, arrangement and own style. */
-const songParts = (state: ShowState, item: SongItem | TextItem): Pick<ItemView, 'linesPerSlide' | 'sections' | 'arrangement' | 'style'> => ({
+const songParts = (state: ShowState, item: SongItem | TextItem): Pick<ItemView, 'linesPerSlide' | 'sections' | 'arrangement' | 'style' | 'notes'> => ({
   linesPerSlide: item.kind === 'song' ? item.linesPerSlide : 1,
   sections: item.sections.map((section) => ({
     id: section.id,
@@ -117,6 +117,7 @@ const songParts = (state: ShowState, item: SongItem | TextItem): Pick<ItemView, 
   })),
   arrangement: item.arrangement,
   style: item.style ?? null,
+  notes: item.kind === 'text' ? (item.notes ?? []) : [],
 })
 
 /** Everything the control window shows, worked out from the show state. */
@@ -134,6 +135,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const media = liveItem?.kind === 'media' && cueIndex !== null ? liveItem.slides[cueIndex] : null
   const nextItem = service.items.find((i) => i.id === next?.itemId)
   return {
+    ask: state.ask,
     onScreenItem: service.layers.find(l => l.kind === 'slide')?.content?.itemId ?? null,
     songBackground: own ? { spec: own, name: backgroundText(own, false).name } : null,
     defaultBackground: { spec: standard, name: backgroundText(standard, true).name },
@@ -146,7 +148,6 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
     items: service.items.map((item) => ({
       id: item.id,
       title: item.title,
-      ...(item.kind === 'song' && item.credit && { credit: item.credit }),
       kind: item.kind,
       ...(item.kind === 'countdown' && { countdown: item.mode === 'until' ? 'Until ' + item.until : clockText(item.seconds) }),
       cues: cuesOf(item).map((cue) => ({
@@ -160,7 +161,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
           { video: { slideId: cue.slide.id, end: cue.slide.video.end ?? 'hold' } }),
         ...('duration' in cue.slide && { duration: cue.slide.duration }),
       })),
-      ...(item.kind === 'song' || item.kind === 'text' ? songParts(state, item) : { linesPerSlide: 1, sections: [], arrangement: [], style: null }),
+      ...(item.kind === 'song' || item.kind === 'text' ? songParts(state, item) : { linesPerSlide: 1, sections: [], arrangement: [], style: null, notes: [] }),
     })),
     selectedItemId: state.selectedItemId,
     live: itemId !== null && cueIndex !== null ? { itemId, cueIndex } : null,
@@ -191,6 +192,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
     lostChip: lostCount ? `${lostCount} screen${lostCount === 1 ? '' : 's'} lost` : null,
     banner: banner(screens),
     notice: state.notice,
+    review: state.review,
     serviceStyle: service.style ?? null,
     appStyle: state.appStyle,
     mediaCue: media && itemId ? { itemId, slideId: media.id, fit: media.fit ?? 'fit' } : null,

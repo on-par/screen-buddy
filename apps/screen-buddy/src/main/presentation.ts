@@ -9,7 +9,7 @@ import type { ShowState } from './show'
 
 // One UTF-8 manifest followed by raw assets in manifest order and a SHA-256 checksum.
 // Only generated names are ever written to disk. File data moves in bounded chunks.
-const magic = Buffer.from('ScreenBuddy/1\n')
+export const portableMagic = Buffer.from('ScreenBuddy/1\n')
 const maxHeader = 16 * 1024 * 1024
 const digestSize = 32
 const invalid = () => new Error('Invalid presentation')
@@ -73,7 +73,7 @@ export async function savePresentation(path: string, state: ShowState) {
   try {
     const output = await open(temporary, 'wx', 0o600)
     try {
-      await write(output, Buffer.concat([magic, length, header]))
+      await write(output, Buffer.concat([portableMagic, length, header]))
       for (const [source, index] of paths) {
         const asset = assets[index]
         if (!asset) throw invalid()
@@ -128,13 +128,13 @@ export async function openPresentation(path: string, cache: string) {
   const pending = new Map<string, string>()
   try {
     const info = await input.stat()
-    if (!info.isFile() || !(await read(input, magic.length)).equals(magic)) throw invalid()
+    if (!info.isFile() || !(await read(input, portableMagic.length)).equals(portableMagic)) throw invalid()
     const length = (await read(input, 4)).readUInt32BE()
     if (length > maxHeader) throw invalid()
     const header = await read(input, length)
     const { assets, refs, restore } = parseHeader(header)
     const total = assets.reduce((sum, asset) => sum + asset.size, 0)
-    if (magic.length + 4 + length + total + digestSize !== info.size) throw invalid()
+    if (portableMagic.length + 4 + length + total + digestSize !== info.size) throw invalid()
     const checksum = createHash('sha256').update(header)
     if (assets.length) await mkdir(cache, { recursive: true })
     for (const [index, asset] of assets.entries()) {

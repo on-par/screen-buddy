@@ -8,17 +8,20 @@
     "src/main/cues.ts",
     "src/main/show.ts",
     "src/main/snapshot.ts",
+    "src/main/overlays.ts",
+    "src/shared/overlay.ts",
     "src/main/view.ts",
     "src/main/outputs.ts",
     "src/main/test-seam.ts",
     "src/main/file-displays.ts",
     "src/shared/keys.ts",
     "src/shared/transition.ts",
-    "src/shared/overlays.ts",
     "src/shared/text-fit.ts",
     "src/main/songs.ts",
     "src/main/styling.ts",
     "src/main/saved.ts",
+    "src/main/service-file.ts",
+    "src/main/service-session.ts",
     "src/shared/lyrics.ts",
     "src/shared/style.ts",
     "src/main/media/media-show.ts",
@@ -28,7 +31,10 @@
     "src/main/media/audio-output.ts",
     "src/shared/media.ts",
     "src/shared/playback.ts",
-    "src/shared/audio.ts"
+    "src/shared/audio.ts",
+    "src/shared/notes.ts",
+    "src/shared/scripture.ts",
+    "src/main/notes-read.ts"
   ],
   "reporters": [
     "clear-text",
@@ -39,5 +45,5 @@
     "low": 80,
     "break": 80
   },
-  "concurrency": 2
+  "concurrency": 4
 }

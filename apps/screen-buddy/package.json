@@ -11,6 +11,7 @@
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run --coverage",
+    "schema": "vitest run --coverage.enabled=false src/main/examples.spec.ts",
     "e2e": "electron-vite build && playwright test",
     "mutation": "stryker run",
     "package": "electron-vite build && electron-builder --mac dir dmg --arm64 --publish never"
@@ -19,8 +20,10 @@
     "@fontsource-variable/bricolage-grotesque": "5.3.0",
     "@fontsource-variable/geist-mono": "5.3.0",
     "@fontsource-variable/inter": "5.3.0",
+    "fflate": "0.8.4",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "unpdf": "2.2.3"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
@@ -40,7 +43,7 @@
   },
   "build": {
     "appId": "org.onpar.screenbuddy",
-    "fileAssociations": [{ "ext": "screenbuddy", "name": "Screen Buddy presentation", "role": "Editor" }],
+    "fileAssociations": [{ "ext": ["screenbuddy", "screenbuddypack"], "name": "Screen Buddy presentation", "role": "Editor" }],
     "directories": {
       "output": "dist",
       "buildResources": "build"

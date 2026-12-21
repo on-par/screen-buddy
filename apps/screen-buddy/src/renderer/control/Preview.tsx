@@ -56,9 +56,10 @@ export function Preview({ snapshot, animate = false, label }: { snapshot: Snapsh
     if (!canvas) return undefined
     const entry = {
       canvas,
-      get snapshot() { return animate ? picture.current(snapshot, Date.now() + (snapshot.clockOffset ?? 0)) : snapshot },
+      get snapshot() { return animate ? picture.current(snapshot, Date.now()) : snapshot },
     }
-    const moving = (animate && (snapshot.transition.kind === 'fade' || Boolean(snapshot.stage) || snapshot.layers.some((l) => (l.kind === 'background' || l.kind === 'overlay')))) || hasFile(snapshot)
+    const ticking = snapshot.layers.some((l) => l.kind === 'overlay' && l.overlay.type !== 'message')
+    const moving = (animate && (snapshot.transition.kind === 'fade' || Boolean(snapshot.stage) || snapshot.layers.some((l) => l.kind === 'background'))) || hasFile(snapshot) || ticking
     const draw = () => paint(canvas, entry.snapshot, moving ? performance.now() / 1000 : STILL_SECONDS)
     draw()
     mounted.add(draw)

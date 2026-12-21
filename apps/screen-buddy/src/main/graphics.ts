@@ -17,7 +17,7 @@ export function isGraphicAction(action: Record<string, unknown>): boolean {
     case 'clock': return typeof c['hour24'] === 'boolean'
     case 'message': return typeof c['text'] === 'string' && (c['placement'] === 'chip' || c['placement'] === 'banner')
     case 'countdown': return ('itemId' in c)
-      ? typeof c['itemId'] === 'string' && !('seconds' in c)
+      ? typeof c['itemId'] === 'string' && !('seconds' in c) && (c['nextDay'] === undefined || typeof c['nextDay'] === 'boolean')
       : typeof c['seconds'] === 'number'
     default: return false
   }
@@ -34,8 +34,8 @@ function overlay(input: OverlayInput, service: Service, now: number): Overlay | 
   switch (input.type) {
     case 'clock': return { type: 'clock', hour24: input.hour24 }
     case 'message': {
-      const text = input.text.trim()
-      if (!text || /[\r\n]/.test(text)) return 'Enter a one-line message.'
+      const text = input.text.replace(/\s+/g, ' ').trim()
+      if (!text) return 'Type a message.'
       return { type: 'message', text, placement: input.placement }
     }
     case 'countdown': {
@@ -44,6 +44,8 @@ function overlay(input: OverlayInput, service: Service, now: number): Overlay | 
         : countdownTime(input.seconds, undefined)
       if (time && 'kind' in time && time.kind !== 'countdown') return 'Choose a countdown.'
       if (!time) return 'itemId' in input ? 'Choose a countdown.' : 'Enter a time, like 5:00.'
+      if (time.mode === 'until' && 'title' in time && 'itemId' in input && !input.nextDay &&
+          nextLocalTime(time.until, now) > new Date(now).setHours(23, 59, 59, 999)) return `${time.title} ends at a time that has passed.`
       const endsAt = time.mode === 'until' ? nextLocalTime(time.until, now) : now + time.seconds * 1000
       if (!Number.isSafeInteger(endsAt)) return 'Enter a time, like 5:00.'
       return { type: 'countdown', startedAt: now, endsAt,
@@ -63,14 +65,14 @@ export function pauseCountdown(service: Service, now: number, paused: boolean): 
   if ((pausedAt ?? now) >= timer.endsAt) return 'The countdown has finished.'
   if (paused) return { ...layer, content: { ...timer, pausedAt: pausedAt ?? now } }
   const shift = now - (pausedAt ?? now)
-  return { ...layer, content: { ...timer, startedAt: timer.startedAt + shift, endsAt: timer.endsAt + shift } }
+  return { ...layer, content: { ...timer, startedAt: (timer.startedAt ?? now) + shift, endsAt: timer.endsAt + shift } }
 }
 
 export function graphicFor(action: GraphicAction, service: Service, now: number): Graphic | string {
   const opacity = action.opacity ?? service.layers.find(l => l.kind === action.layer)?.opacity ?? 1
   if (action.layer === 'lowerThird') {
     const title = action.content.title.trim()
-    if (!title) return 'Enter a title.'
+    if (!title && !action.content.subtitle.trim()) return 'Add a title.'
     return { kind: 'lowerThird', content: { title, subtitle: action.content.subtitle.trim() }, opacity, cleared: false }
   }
   const content = overlay(action.content, service, now)

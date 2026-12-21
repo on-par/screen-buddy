@@ -26,8 +26,10 @@ export function MediaDrop() {
     function drop(event: DragEvent) {
       if (!event.dataTransfer?.types.includes('Files')) return
       event.preventDefault()
-      event.stopPropagation()
       setDragging(false)
+      const first = event.dataTransfer.files[0]
+      if (event.dataTransfer.files.length === 1 && first && /\.(docx|pdf|md|txt)$/i.test(first.name)) return
+      event.stopPropagation()
       if (busy) return
       const files = Array.from(event.dataTransfer.files)
       clearTimeout(timer)

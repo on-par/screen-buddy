@@ -1,4 +1,5 @@
 import type { LyricStyle, ResolvedStyle } from './style'
+import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
 
 // Show data shared by the main process, the control window and the outputs (spec 16, the parts that exist so far).
 import type { BackgroundSpec, FileRef, MediaAction, MediaItem, MediaSnapshotLayer } from './media'
@@ -28,6 +29,8 @@ export interface Slide {
   id: string
   content: { type: 'text'; lines: string[] }
   edited: boolean
+  /** A scripture slide's canonical reference, shown as its last line (spec 9.4, 16). */
+  reference?: string
 }
 
 export interface Section {
@@ -54,6 +57,8 @@ export interface SongItem {
 
 export interface TextItem extends Omit<SongItem, 'kind' | 'linesPerSlide' | 'credit'> {
   kind: 'text'
+  /** Speaker notes from notes import: shown in Build, never on screens (spec 9.3). */
+  notes?: string[]
 }
 
 export type CountdownItem = { kind: 'countdown'; id: string; title: string } & (
@@ -63,23 +68,30 @@ export type CountdownItem = { kind: 'countdown'; id: string; title: string } & (
 
 export type Item = SongItem | TextItem | MediaItem | CountdownItem
 
-export interface LowerThird { title: string; subtitle: string }
-type StaticOverlay = { type: 'clock'; hour24: boolean } | { type: 'message'; text: string; placement: 'chip' | 'banner' }
-export type Overlay = StaticOverlay | {
-  type: 'countdown'
-  itemId?: string
-  startedAt: number
-  endsAt: number
-  until?: string
-  pausedAt?: number
-}
-export type OverlayInput = StaticOverlay | { type: 'countdown'; itemId: string } | { type: 'countdown'; seconds: number }
-
 export type Layer =
   | { kind: 'background'; content: BackgroundSpec | null; cleared: boolean; opacity: number }
   | { kind: 'slide'; content: { itemId: string; slideId: string } | null; cleared: boolean; opacity: number }
   | { kind: 'lowerThird'; content: LowerThird | null; cleared: boolean; opacity: number }
   | { kind: 'overlay'; content: Overlay | null; cleared: boolean; opacity: number }
+
+/** Lower third content (spec 13.7): a name and a line under it. */
+export interface LowerThird {
+  title: string
+  subtitle: string
+}
+
+/** Overlay content (spec 13.7, 16). A countdown keeps when it ends, so every screen counts to the same moment. */
+export type Overlay =
+  | { type: 'countdown'; itemId?: string; endsAt: number; startedAt?: number; pausedAt?: number; until?: string }
+  | { type: 'clock'; hour24: boolean }
+  | { type: 'message'; text: string; placement: 'chip' | 'banner' }
+
+export type OverlayInput = Exclude<Overlay, { type: 'countdown' }> | { type: 'countdown'; itemId: string; nextDay?: boolean } | { type: 'countdown'; seconds: number }
+
+/** An overlay as an output draws it: a countdown carries its end and title, the clock its hour format. */
+export type OverlayPicture =
+  | { type: 'countdown'; endsAt: number; title: string; pausedAt?: number }
+  | Extract<Overlay, { type: 'clock' | 'message' }>
 
 export interface Service {
   id: string
@@ -154,6 +166,9 @@ export type Action =
   | { type: 'add_song_from_lyrics'; title: string; lyrics: string; linesPerSlide?: 1 | 2 | 3 | 4; after?: string }
   | { type: 'add_countdown'; title: string; seconds?: number; until?: string; after?: string }
   | { type: 'add_text_item'; title: string; text: string; after?: string }
+  | { type: 'import_notes'; name: string; text?: string; format?: 'txt' | 'md' | 'pdf' | 'paste'; paragraphs?: DocxParagraph[]; skipped?: Partial<Skipped> }
+  | { type: 'close_notes' }
+  | { type: 'add_notes'; items: NotesItemInput[]; after?: string }
   | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4 }
   | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[] }
   | { type: 'set_arrangement'; scope?: 'service' | 'library'; itemId: string; sectionIds: string[] }
@@ -165,19 +180,22 @@ export type Action =
   | { type: 'set_lyric_style'; scope: StyleScope; itemId?: string; style: LyricStyle }
   | { type: 'reset_lyric_style'; scope: StyleScope; itemId?: string; fields?: (keyof LyricStyle)[] }
   | { type: 'apply_style_to_all_songs'; from: StyleScope; itemId?: string }
+  /** Spec 10.6: refused while on air, and with unsaved changes unless `discard` is true. */
+  | { type: 'create_service'; name: string; discard?: boolean }
+  | { type: 'open_service'; path: string; discard?: boolean }
   | MediaAction
 
 /** Where a style edit is written (A1 5, Q-V): a song, the service, or all songs on this Mac. */
 export type StyleScope = 'item' | 'service' | 'app'
 
-export type ActionResult = { ok: true } | { ok: false; error: string }
+export type ActionResult = { ok: true } | { ok: false; error: string; detail?: string }
 
 /** What one output (or a preview) draws, bottom to top. Only visible layers are listed. */
 export type SnapshotLayer =
-  | { kind: 'lowerThird'; content: LowerThird; opacity: number }
-  | { kind: 'overlay'; content: Overlay; opacity: number }
   | { kind: 'background'; media: BackgroundSpec['media']; dim: number; opacity: number }
   | { kind: 'slide'; lines: string[]; opacity: number; style: ResolvedStyle }
+  | { kind: 'lowerThird'; title: string; subtitle: string; opacity: number }
+  | { kind: 'overlay'; overlay: OverlayPicture; opacity: number }
   | MediaSnapshotLayer
 
 export interface Snapshot {

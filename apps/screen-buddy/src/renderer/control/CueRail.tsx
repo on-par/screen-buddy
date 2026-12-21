@@ -35,7 +35,15 @@ export function CueRail({ view, railRef, onEdit, onPaste }: { view: ControlView;
           </button>
         </div>
       )}
-      {item?.countdown && <div className="rail-empty">Countdown · {item.countdown}</div>}
+      {item?.countdown && (
+        <div className="rail-empty countdown-card">
+          <span>Countdown · {item.countdown}</span>
+          <button type="button" className="btn primary"
+            onClick={() => void act({ type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', itemId: item.id } })}>
+            Start
+          </button>
+        </div>
+      )}
       <div className="cues">
         {item?.cues.map((cue) => {
           const state = cue.cueIndex === liveHere ? (view.onAir ? 'live' : 'selected') : cue.cueIndex === nextHere ? 'next' : ''

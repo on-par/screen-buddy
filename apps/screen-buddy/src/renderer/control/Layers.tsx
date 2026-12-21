@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { GraphicEditor } from './GraphicEditor'
 import type { ControlView, LayerView } from '../../shared/view'
+import { LayerEditor, type Editing } from './LayerEditor'
 import { Preview } from './Preview'
 import { toggle } from '../../shared/keys'
 import { act } from './parts'
@@ -28,11 +28,11 @@ function Opacity({ layer }: { layer: LayerView }) {
 
 /** Layers dock (spec 4.2): four pucks, top to bottom Overlay, Lower third, Slide, Background, then the clear buttons. */
 export function Layers({ view }: { view: ControlView }) {
-  const [editing, edit] = useState<'lowerThird' | 'overlay' | null>(null)
   const [adjusting, adjust] = useState(false)
   const slide = view.layers.find((l) => l.kind === 'slide')
   const anyShown = view.layers.some((l) => !l.empty && !l.cleared)
-  return (
+  const [editing, setEditing] = useState<Editing | null>(null)
+  return (<>
     <aside className="dock glass" aria-label="Layers">
       <div className="layers-head">
         <h2>Layers</h2>
@@ -43,19 +43,16 @@ export function Layers({ view }: { view: ControlView }) {
       {adjusting && <span className={view.onAir ? 'warn-text' : 'small mute'}>
         {view.onAir ? 'Changes affect live screens.' : 'Click a percentage to reset.'}
       </span>}
-      {view.layers.map((layer) => adjusting ? <Opacity key={layer.kind} layer={layer} /> : (
+      {view.layers.map((layer) => {
+        if (adjusting) return <Opacity key={layer.kind} layer={layer} />
+        const editable: Editing | null = layer.kind === 'lowerThird' || layer.kind === 'overlay' ? layer.kind : null
+        return (
         <div
           key={layer.kind}
           className={`puck layer-${layer.kind}${layer.cleared && !layer.empty ? ' cleared' : ''}`}
           aria-label={`${LAYER_NAMES[layer.kind]} layer`}
           data-state={layer.empty ? 'empty' : layer.cleared ? 'cleared' : 'filled'}
         >
-          {(layer.kind === 'lowerThird' || layer.kind === 'overlay') && (
-            <button className="graphic-edit" type="button" aria-haspopup="dialog"
-              aria-label={`Edit ${LAYER_NAMES[layer.kind].toLowerCase()}`}
-              title={`Edit ${LAYER_NAMES[layer.kind].toLowerCase()}`}
-              onClick={() => edit(layer.kind === 'lowerThird' ? 'lowerThird' : 'overlay')} />
-          )}
           {layer.thumb ? (
             <div className="thumb">
               <Preview snapshot={layer.thumb} label={layer.name} />
@@ -63,13 +60,18 @@ export function Layers({ view }: { view: ControlView }) {
           ) : (
             <div className="thumb empty">{layer.empty ? '+' : '♫'}</div>
           )}
-          <div className="text">
-            <div className="name">{layer.name}</div>
-            <div className="detail">
-              {layer.opacity < 1 && <span className="opacity-badge">{Math.round(layer.opacity * 100)}% · </span>}
-              {layer.detail}
+          {editable ? (
+            <button type="button" className="text layer-edit" aria-label={`Edit ${LAYER_NAMES[editable]}`} title="Edit"
+              aria-expanded={editing === editable} onClick={() => setEditing(editing === editable ? null : editable)}>
+              <div className="name">{layer.name}</div>
+              <div className="detail">{layer.detail}</div>
+            </button>
+          ) : (
+            <div className="text">
+              <div className="name">{layer.name}</div>
+              <div className="detail">{layer.detail}</div>
             </div>
-          </div>
+          )}
           <button
             type="button"
             className="layer-toggle"
@@ -77,12 +79,12 @@ export function Layers({ view }: { view: ControlView }) {
             aria-label={`${layer.cleared ? 'Restore' : 'Clear'} ${LAYER_NAMES[layer.kind]} ${layer.key}`}
             onClick={() => void act(toggle(layer.kind, view.layers))}
           >
-            {!layer.empty && (layer.cleared ? 'Restore ' : 'Clear ')}
+            {!layer.empty && <span className="word">{layer.cleared ? 'Restore ' : 'Clear '}</span>}
             <span className="kbd">{layer.key}</span>
           </button>
         </div>
-      ))}
-      {editing && <GraphicEditor layer={editing} view={view} close={() => edit(null)} />}
+      )
+      })}
       <div className="clears">
         <button
           type="button"
@@ -97,5 +99,6 @@ export function Layers({ view }: { view: ControlView }) {
         </button>
       </div>
     </aside>
-  )
+    {editing && <LayerEditor view={view} layer={editing} onClose={() => setEditing(null)} />}
+  </>)
 }

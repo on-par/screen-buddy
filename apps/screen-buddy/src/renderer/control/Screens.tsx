@@ -8,6 +8,8 @@ import { act, DisplayRows, Popover } from './parts'
 
 const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
+const CHIP_NAMES = { background: 'Background', slide: 'Slide', lowerThird: 'Lower third', overlay: 'Overlay' } as const
+
 function ScreenCard({ view, screen }: { view: ControlView; screen: ScreenView }) {
   const [menu, setMenu] = useState<'settings' | 'retry' | null>(null)
   const failed = screen.status === 'error'
@@ -38,10 +40,10 @@ function ScreenCard({ view, screen }: { view: ControlView; screen: ScreenView })
       </div>
       <div className="chips">
         <span className="chip">{screen.layout === 'stage' ? 'Stage' : 'Full'}</span>
-        {(['background', 'slide'] as const).filter(kind => !screen.snapshot.stage || kind === 'slide').map((kind) => (
+        {screen.carries.map((kind) => (
           <span key={kind} className={`chip layer-${kind}${lost ? ' dim' : ''}`}>
             <span className="swatch" />
-            {kind === 'background' ? 'Background' : 'Slide'}
+            {CHIP_NAMES[kind]}
           </span>
         ))}
         {lost && <span className="chip warn">Resumes when it returns</span>}

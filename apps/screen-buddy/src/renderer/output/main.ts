@@ -23,7 +23,7 @@ if (compositor) {
   })
   const frame = (ms: number): void => {
     const now = Date.now()
-    const visible = picture(snapshot, now + (snapshot.clockOffset ?? 0))
+    const visible = picture(snapshot, now)
     media.update(visible, now)
     const step = media.loadStep(snapshot, now)
     if (step !== 'hold') shown = visible

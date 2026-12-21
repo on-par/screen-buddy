@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { overlayText } from './overlays'
+import { overlayText } from '../shared/overlay'
 import { forScreen, snapshotOf } from '../main/snapshot'
 import { emptyService } from '../main/songs'
 
@@ -11,7 +11,7 @@ it('counts down by whole seconds on every output and holds at zero (37)', () => 
     { kind: 'overlay', content, opacity: 0.8, cleared: false },
   ] }, 1000)
   expect(full.layers.map(l => l.kind)).toEqual(['lowerThird', 'overlay'])
-  expect(forScreen(full, null, 'stage').layers).toEqual([{ kind: 'overlay', content, opacity: 0.8 }])
+  expect(forScreen(full, null, 'stage').layers).toEqual([{ kind: 'overlay', overlay: { type: 'countdown', endsAt: 62000, title: 'Countdown' }, opacity: 0.8 }])
   expect([1000, 1999, 2000, 61000, 62000, 70000].map(t => overlayText(content, t)))
     .toEqual(['1:01', '1:01', '1:00', '0:01', '0:00', '0:00'])
 })

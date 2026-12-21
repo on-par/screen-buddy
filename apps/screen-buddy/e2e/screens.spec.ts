@@ -3,7 +3,7 @@ import { addScreen, launch, laptop, type Launched } from './app'
 
 let launched: Launched
 test.afterEach(async () => {
-  await launched.app.close()
+  await launched.close()
 })
 
 test('Screens changes the layout, and confirms moving a live output to a window (24, 38, 43)', async () => {
@@ -34,7 +34,7 @@ test('Review opens Screens for multiple lost displays, and missing displays can 
   launched.displays([laptop])
   await launched.control.getByRole('button', { name: 'Review' }).click()
   await expect(launched.control.getByRole('heading', { name: 'Screens' })).toBeVisible()
-  await launched.app.close()
+  await launched.close()
   launched = await launch(undefined, [laptop], launched.userData)
   const { control } = launched
   const main = control.getByRole('article', { name: 'Main screen' })

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { AMAZING_GRACE } from '../src/main/amazing-grace.fixture'
-import { addScreen, addSong, launch, slides, type Launched } from './app'
+import { addScreen, addSong, launch, pickNext, slides, type Launched } from './app'
 
 const DOXOLOGY = `Praise God, from whom all blessings flow;
 Praise Him, all creatures here below;
@@ -12,7 +12,7 @@ Praise Father, Son, and Holy Ghost.`
 
 let launched: Launched
 test.afterEach(async () => {
-  await launched.app.close()
+  await launched.close()
 })
 
 test('paste lyrics, see them split, add two songs, edit a slide and run them with Space (1, 2, 10, 12, 13, 31)', async () => {
@@ -68,9 +68,10 @@ test('paste lyrics, see them split, add two songs, edit a slide and run them wit
   await expect.poll(() => slides(launched)).toEqual({ '2': 'Praise Him above, ye heavenly host;\nPraise Father, Son, and Holy Ghost.' })
 })
 
-test('the service is saved: songs and an edited slide come back after quitting and relaunching, and run with Space (13.11)', async () => {
+test('⌘S saves the service: songs and an edited slide come back after quitting and relaunching, and run with Space (13.11)', async () => {
   launched = await launch()
   const { control, userData } = launched
+  const file = join(userData, 'Sunday.screenbuddy')
   await addSong(control, 'Amazing Grace', AMAZING_GRACE)
   await control.getByRole('button', { name: 'Build', exact: true }).click()
   await control.getByRole('button', { name: /^Slide Amazing grace!/ }).click()
@@ -79,8 +80,11 @@ test('the service is saved: songs and an edited slide come back after quitting a
   await control.getByRole('button', { name: 'This service only' }).click()
   await expect(control.getByRole('button', { name: 'Slide Amazing grace! / How sweet the sound' })).toBeVisible()
   await addSong(control, 'Doxology', DOXOLOGY)
-  await launched.app.close()
-  expect(existsSync(join(userData, 'service.json'))).toBe(true)
+  await pickNext(launched, 'save', file)
+  await control.keyboard.press('Meta+S')
+  await expect.poll(() => launched.title()).toBe('Sunday')
+  expect(existsSync(file)).toBe(true)
+  await Promise.all([launched.app.waitForEvent('close'), launched.quit()])
 
   launched = await launch(undefined, undefined, userData)
   const strip = launched.control.getByRole('tablist', { name: 'Service items' })

@@ -87,6 +87,18 @@ canvas[role='img'] { display: block; width: 100%; height: 100%; }
 .puck .detail { font: var(--type-small); color: var(--color-mute); margin-top: 3px; }
 .layer-toggle { margin-left: auto; padding: 4px; flex-shrink: 0; color: var(--color-mute); font: var(--type-small); }
 .layer-toggle:enabled:hover { color: white; }
+.layer-edit { flex: 1; text-align: left; padding: 0 14px 0 0; background: none; border: 0; }
+.layer-edit:hover .name, .layer-edit[aria-expanded=true] .name { text-decoration: underline; }
+.service-column .layer-toggle .word { display: none; }
+.service-column > .layer-editor { left: calc(100% + 12px); top: 0; width: 300px; }
+.layer-editor form { display: flex; flex-direction: column; gap: 10px; }
+.layer-editor select {
+  height: 34px; background: #16161d; color: var(--color-text); border-radius: 8px; border: 1px solid var(--color-glass-edge); padding: 0 8px;
+}
+.segmented { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(0, 0, 0, 0.25); }
+.segmented button { flex: 1; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--color-mute); }
+.segmented button.on { background: rgba(255, 255, 255, 0.12); color: var(--color-text); }
+.countdown-card { display: flex; align-items: center; gap: var(--space-12); }
 .clears { display: flex; gap: var(--space-8); margin-top: 2px; }
 .btn {
   height: 36px; padding: 0 14px; border-radius: var(--radius-pill); font-weight: 600;

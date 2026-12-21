@@ -1,7 +1,7 @@
 import type { LayerKind } from '../shared/model'
 import { MAX_LYRICS } from '../shared/lyrics'
 import { positionAt } from '../shared/media'
-import { overlayText } from '../shared/overlays'
+import { overlayText } from '../shared/overlay'
 import { videoView } from './media/media-view'
 import { cuesOf, stepCue } from './cues'
 import { slideLines } from './media/media-show'
@@ -155,7 +155,7 @@ export function callTool(show: Show, toolName: string, args: Record<string, unkn
     case 'set_lower_third':
       return act({ type: 'set_layer_content', layer: 'lowerThird', content: args })
     case 'start_service_timer':
-      return act({ type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', itemId } })
+      return act({ type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', itemId, nextDay: true } })
     case 'control_media':
       return act({ type: String(args.command) + '_video' })
     case 'seek_media': {

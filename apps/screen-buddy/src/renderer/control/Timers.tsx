@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Action } from '../../shared/model'
-import { overlayText } from '../../shared/overlays'
+import { overlayText } from '../../shared/overlay'
 import type { ControlView } from '../../shared/view'
 import { act, Popover } from './parts'
 import './timers.css'
@@ -13,8 +13,8 @@ export function Timers({ view }: { view: ControlView }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const overlay = view.layers.find(layer => layer.kind === 'overlay')
-  const layer = overlay?.thumb?.layers[0]
-  const timer = layer?.kind === 'overlay' && layer.content.type === 'countdown' ? layer.content : null
+  const layer = overlay
+  const timer = layer?.content && 'type' in layer.content && layer.content.type === 'countdown' ? layer.content : null
   const offset = overlay?.thumb?.clockOffset ?? 0
   const [now, setNow] = useState(Date.now)
   const paused = timer?.pausedAt !== undefined
@@ -29,7 +29,7 @@ export function Timers({ view }: { view: ControlView }) {
     return () => window.clearInterval(interval)
   }, [endsAt, offset, paused])
 
-  const time = timer && overlayText(timer, Math.max(timer.startedAt, now + offset))
+  const time = timer && overlayText(timer, Math.max(timer.startedAt ?? 0, now + offset))
   const timers = view.items.filter(item => item.kind === 'countdown')
   const active = timers.find(item => item.id === timer?.itemId)
   const hidden = overlay?.cleared
@@ -43,7 +43,7 @@ export function Timers({ view }: { view: ControlView }) {
     else if (action.type === 'add_countdown') setAdding(false)
   }
   function start(source: { itemId: string } | { seconds: number }) {
-    void send({ type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', ...source } })
+    void send({ type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', ...source, ...('itemId' in source && { nextDay: true }) } })
   }
 
   return (
@@ -99,7 +99,7 @@ export function Timers({ view }: { view: ControlView }) {
                     {paused ? 'Resume' : 'Pause'}
                   </button>}
                 {(!timer.until || active) && <button type="button" className="btn" disabled={busy}
-                  onClick={() => start(active ? { itemId: active.id } : { seconds: (timer.endsAt - timer.startedAt) / 1000 })}>
+                  onClick={() => start(active ? { itemId: active.id } : { seconds: (timer.endsAt - (timer.startedAt ?? 0)) / 1000 })}>
                   Restart
                 </button>}
                 <button type="button" className="btn" disabled={busy}

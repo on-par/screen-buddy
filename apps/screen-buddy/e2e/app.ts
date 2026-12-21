@@ -3,8 +3,6 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { savedText } from '../src/main/saved'
-import { emptyService } from '../src/main/songs'
 
 export interface FakeDisplay {
   id: string
@@ -32,6 +30,12 @@ export interface Launched {
   displays(list: FakeDisplay[], operatorId?: string): void
   /** What each output drew, read through the output hook. */
   outputs(): Promise<Output[]>
+  /** Ends the app at once, asking nothing and tidying nothing (test teardown; a crash, as far as the app knows). */
+  close(): Promise<void>
+  /** Asks the app to quit, as ⌘Q does: a clean quit, or a question first (live, unsaved work). */
+  quit(): Promise<void>
+  /** The control window's title. */
+  title(): Promise<string | undefined>
 }
 
 /** The hidden audio window may open first, and a window's URL is set only once its page loads: look until the control page is there. */
@@ -46,7 +50,7 @@ async function controlWindow(app: ElectronApplication): Promise<Page> {
 
 function emptyProfile(): string {
   const dir = mkdtempSync(join(tmpdir(), 'screen-buddy-data-'))
-  writeFileSync(join(dir, 'service.json'), savedText({ service: emptyService(), appStyle: {} }))
+  writeFileSync(join(dir, 'workspace.json'), '{}')
   return dir
 }
 
@@ -61,19 +65,19 @@ export async function launch(
   displays(initial)
   const app = await electron.launch({
     args: [`--user-data-dir=${userData}`, resolve(import.meta.dirname, '..')],
-    env: { ...process.env, SCREEN_BUDDY_FAKE_DISPLAYS: file, ...env },
+    // Headless unless E2E_HEADED=1: windows open and draw but never show or take focus. CI runs headed.
+    env: { ...process.env, SCREEN_BUDDY_FAKE_DISPLAYS: file, SCREEN_BUDDY_HEADLESS: process.env['E2E_HEADED'] === '1' ? '0' : '1', ...env },
+  })
+  let closed = false
+  app.on('close', () => {
+    closed = true
+  })
+  // Headless runs log an uncaught main-process error instead of showing a dialog; a test must not leave one.
+  const uncaught: string[] = []
+  app.process().stderr?.on('data', (chunk: Buffer) => {
+    for (const line of chunk.toString().split('\n')) if (line.includes('main-uncaught')) uncaught.push(line)
   })
   const control = await controlWindow(app)
-  // Playwright's app.close() requests an ordinary quit, including in tests that finish live.
-  await app.evaluate(({ dialog }) => {
-    const original = dialog.showMessageBox.bind(dialog)
-    dialog.showMessageBox = async (parent, options?: Electron.MessageBoxOptions) => {
-      if (options?.buttons?.includes('Quit')) return { response: options.buttons.indexOf('Quit'), checkboxChecked: false }
-      if ('message' in parent) return original(parent)
-      if (!options) throw new Error('Missing dialog options')
-      return original(parent, options)
-    }
-  })
   await control.getByRole('heading', { name: 'Layers' }).waitFor()
   return {
     app,
@@ -86,8 +90,27 @@ export async function launch(
         const hook = (globalThis as { screenBuddyE2E?: { outputs(): Output[] } }).screenBuddyE2E
         return hook ? hook.outputs() : []
       }),
+    close: async () => {
+      if (!closed) {
+        await Promise.all([app.waitForEvent('close'), app.evaluate(({ app: electronApp }) => {
+          setTimeout(() => electronApp.exit(0), 10)
+        })])
+      }
+      if (uncaught.length) throw new Error(`The main process threw: ${uncaught.join(' | ')}`)
+    },
+    quit: () => app.evaluate(({ app: electronApp }) => {
+      setTimeout(() => electronApp.quit(), 10)
+    }),
+    title: () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('/control/'))?.getTitle()),
   }
 }
+
+/** The next native Save or Open dialog answers with `path` (main's dialogs cannot be clicked from a test). */
+export const pickNext = (launched: Launched, kind: 'save' | 'open', path: string): Promise<void> =>
+  launched.app.evaluate(({ dialog }, [which, picked]) => {
+    if (which === 'save') dialog.showSaveDialog = async () => ({ canceled: false, filePath: picked })
+    else dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] })
+  }, [kind, path] as const)
 
 /** Adds a screen through the Add screen popover. */
 export async function addScreen(control: Page, name: string, row: string): Promise<void> {

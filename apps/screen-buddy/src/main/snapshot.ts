@@ -4,16 +4,17 @@ import type { LyricStyle } from '../shared/style'
 import { type Cue, stepCue } from './cues'
 import { endOfCue, mediaLayer, withMedia } from './media/media-show'
 import { styleOf } from './styling'
+import { overlayLayer } from './overlays'
 
 /** The visible layers of the service, bottom to top: the layers with content that are not cleared. */
 export function visibleLayers(service: Service, appStyle: LyricStyle = {}): SnapshotLayer[] {
   return service.layers.flatMap((layer): SnapshotLayer[] => {
     if (layer.cleared) return []
-    if (layer.kind === 'lowerThird' && layer.content) return [{ kind: layer.kind, content: layer.content, opacity: layer.opacity }]
-    if (layer.kind === 'overlay' && layer.content) return [{ kind: layer.kind, content: layer.content, opacity: layer.opacity }]
     if (layer.kind === 'background' && layer.content) {
       return [{ kind: 'background', media: layer.content.media, dim: layer.content.dim, opacity: layer.opacity }]
     }
+    const overlay = overlayLayer(service, layer)
+    if (overlay) return [overlay]
     if (layer.kind === 'slide' && layer.content) {
       const { itemId, slideId } = layer.content
       const item = service.items.find((i) => i.id === itemId)
@@ -27,23 +28,25 @@ export function visibleLayers(service: Service, appStyle: LyricStyle = {}): Snap
 }
 
 /**
- * Full and Stage share the same cue, transition and clock (spec 1.1, Q-C).
+ * The full snapshot an output (or a preview) draws (spec 1.1, Q-C). Every Full screen carries every layer
+ * (the one implicit Look) until routing lands; `forScreen` trims it for Stage. Slides carry their resolved style (Q-V).
  */
 export function snapshotOf(service: Service, changedAt: number, appStyle: LyricStyle = {}, video: VideoPlayback | null = null, clockOffset = 0): Snapshot {
   const next = service.live.cueIndex === null ? null : stepCue(service, null, 1)
   return { ...(clockOffset && { clockOffset }), ...withMedia(visibleLayers(service, appStyle), video, next, video ? endOfCue(service, video) : undefined), transition: service.transition.kind === 'cut' ? { kind: 'cut' } : { kind: 'fade', seconds: service.transition.seconds }, at: changedAt }
 }
 
-/** Stage carries the words and the upcoming cue, never motion backgrounds. */
+/** Stage carries the words, the upcoming cue and the Overlay (AC 17), never backgrounds or the lower third. */
 export function forScreen(snapshot: Snapshot, next: Cue | null, layout: 'stage' | 'full'): Snapshot {
   if (layout === 'full') return snapshot
   const slide = snapshot.layers.find(layer => layer.kind === 'slide')
   const media = snapshot.layers.find(layer => layer.kind === 'media')
+  const overlay = snapshot.layers.find(layer => layer.kind === 'overlay')
   return {
-    ...(snapshot.clockOffset && { clockOffset: snapshot.clockOffset }),
-    layers: snapshot.layers.filter(l => l.kind === 'slide' || (l.kind === 'overlay' && l.content.type === 'countdown')),
+    layers: [...(slide ? [slide] : []), ...(overlay ? [overlay] : [])],
     transition: snapshot.transition,
     at: snapshot.at,
+    ...(snapshot.clockOffset && { clockOffset: snapshot.clockOffset }),
     stage: {
       ...(media && { currentOpacity: media.opacity }),
       current: slide?.lines ?? (media ? [media.media.name] : []),

@@ -1,6 +1,6 @@
 import { RelinkMedia } from './media/check-service'
 import { keepArrangement } from '../shared/lyrics'
-import { graphicFor, isGraphicAction, pauseCountdown, type Graphic } from './graphics'
+import { graphicFor, isGraphicAction, pauseCountdown } from './graphics'
 import { isOpacity, screenNameError } from '../shared/model'
 import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
@@ -9,6 +9,10 @@ import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
 import type { VideoPlayback } from '../shared/media'
 import { applyMedia, backgroundFor, isAudioCue, MEDIA_SHAPES, videoForCue } from './media/media-show'
+import { notesDocOf, type NotesDoc } from '../shared/notes'
+import type { AskView } from '../shared/view'
+import { fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
+import { emptyService } from './songs'
 
 /** The connected displays and which one is the operator's: the display the control window is on. */
 export interface World {
@@ -31,8 +35,10 @@ export interface ShowState {
   onAir: boolean
   selectedItemId: string | null
   world: World
-  /** The latest message for the operator; a new id means a new toast. */
-  notice: { id: number; text: string } | null
+  /** The latest message for the operator; a new id means a new toast. `undo` offers Undo on it (spec 9.5). */
+  notice: { id: number; text: string; undo?: boolean } | null
+  /** Notes waiting in the review sheet (spec 9.5); never saved. A new id opens the sheet again. */
+  review: { id: number; doc: NotesDoc } | null
   /** When the visible content last changed. */
   changedAt: number
   nextScreen: number
@@ -42,9 +48,22 @@ export interface ShowState {
   appStyle: LyricStyle
   /** The live video cue's clock, if one is live (A3). */
   video: VideoPlayback | null
+  /** The `.screenbuddy` file this service belongs to (null: not saved yet), its text as last read or written, and the fields this app does not know. */
+  file: { path: string | null; saved: string; extra: Extra }
+  /** Service files opened or saved, newest first. */
+  recent: string[]
+  /** The question the control window is asking, if any (restore, quit, can't open). */
+  ask: AskView | null
 }
 
-export type Applied = { ok: true; state: ShowState } | { ok: false; error: string }
+export type Applied = { ok: true; state: ShowState } | { ok: false; error: string; detail?: string }
+
+/** Reads and checks a service file (service-file.ts); main passes the real one, tests a fake. */
+export type OpenFile = (path: string) => Opened | OpenError
+
+/** Unsaved changes: the service no longer matches its file as last read or written (13.11 title dot). */
+export const isDirty = (state: Pick<ShowState, 'service' | 'file'>): boolean =>
+  fileText(state.service, state.file.path, state.file.extra) !== state.file.saved
 
 /** The next free number for a song id: one past the highest "song-N" in the service (a saved service keeps its ids). */
 const nextSongNumber = (service: Service): number =>
@@ -61,9 +80,13 @@ export function initialState(service: Service, world: World, now: number, appSty
     library = entry.library
     return entry.song
   })
+  const linked = { ...service, items }
   return {
     documentId: 0,
-    service: { ...service, items },
+    service: linked,
+    file: { path: null, saved: fileText(linked, null), extra: {} },
+    recent: [],
+    ask: null,
     library,
     screens,
     undo: [],
@@ -80,6 +103,7 @@ export function initialState(service: Service, world: World, now: number, appSty
     nextItem: nextSongNumber(service),
     appStyle,
     video: null,
+    review: null,
   }
 }
 
@@ -205,6 +229,11 @@ const isTextList = (value: unknown): value is string[] => Array.isArray(value) &
 const LINES: unknown[] = [1, 2, 3, 4]
 const LAYER_KINDS: unknown[] = ['background', 'slide', 'lowerThird', 'overlay'] satisfies LayerKind[]
 
+const isNotesSlide = (s: unknown) => isRecord(s) && isTextList(s['lines']) && (s['reference'] === undefined || isText(s['reference']))
+const isNotesSection = (s: unknown) => isRecord(s) && isText(s['name']) && Array.isArray(s['slides']) && s['slides'].every(isNotesSlide)
+const isNotesItem = (i: unknown) =>
+  isRecord(i) && isText(i['title']) && isTextList(i['notes']) && Array.isArray(i['sections']) && i['sections'].every(isNotesSection)
+
 function isTarget(target: unknown): boolean {
   return isRecord(target) && (target['type'] === 'window' || (target['type'] === 'display' && isText(target['displayId'])))
 }
@@ -232,8 +261,12 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   set_layer_opacity: a => LAYER_KINDS.includes(a.layer) && isOpacity(a.opacity),
   restore_layer: (a) => LAYER_KINDS.includes(a['layer']),
   clear_all: () => true,
+
   add_countdown: (a) => isText(a['title']) && (a['after'] === undefined || isText(a['after'])),
   add_text_item: (a) => isText(a['title']) && isText(a['text']) && (a['after'] === undefined || isText(a['after'])),
+  import_notes: (a) => isText(a['name']),
+  close_notes: () => true,
+  add_notes: (a) => Array.isArray(a['items']) && a['items'].every(isNotesItem) && (a['after'] === undefined || isText(a['after'])),
   add_library_song: (a) => isText(a['libraryId']),
   add_song_from_lyrics: (a) =>
     isText(a['title']) &&
@@ -252,28 +285,29 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   set_lyric_style: isStyleAction,
   reset_lyric_style: isStyleAction,
   apply_style_to_all_songs: isStyleAction,
+  create_service: (a) => isText(a['name']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean'),
+  open_service: (a) => isText(a['path']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean'),
   ...MEDIA_SHAPES,
 }
 const SHAPE_OF = new Map<unknown, (action: Record<string, unknown>) => boolean>(Object.entries(SHAPES))
 
 const isAction = (value: unknown): value is Action => isRecord(value) && SHAPE_OF.get(value['type'])?.(value) === true
 
-/** Only main can construct this action. A renderer cannot supply arbitrary file references. */
-export class OpenPresentation {
-  constructor(readonly service: Service) {}
+// Only a native import can supply file references. IPC cannot construct this action.
+export class ImportPresentation {
+  readonly type = 'import_presentation'
+  constructor(readonly service: Service, readonly discard = false) {}
 }
 
+const cannotRead: OpenFile = () => openError('READ_FAILED')
+
 /** The one action layer: every change to the show goes through here, whichever door it came in by. */
-export function apply(state: ShowState, input: unknown, now: number): Applied {
+export function apply(state: ShowState, input: unknown, now: number, open: OpenFile = cannotRead): Applied {
+  if (input instanceof ImportPresentation) return replaceService(state, input, now, open)
   if (input instanceof RelinkMedia) return input.apply(state, now)
-  if (input instanceof OpenPresentation) {
-    if (state.onAir) return fail('End the live show before opening another service.')
-    const fresh = initialState(input.service, state.world, now, state.appStyle, state.screens, state.library)
-    return { ok: true, state: { ...fresh, documentId: state.documentId + 1,
-      missing: state.missing, lostSince: state.lostSince, nextScreen: state.nextScreen } }
-  }
   const action = isAction(input) ? input : null
   if (action?.type === 'undo' || action?.type === 'redo') return travel(state, action.type, now)
+  if (action?.type === 'create_service' || action?.type === 'open_service') return replaceService(state, action, now, open)
   const result = perform(state, action, now)
   if (!result.ok) return result
   if (result.state.screens !== state.screens) {
@@ -284,6 +318,11 @@ export function apply(state: ShowState, input: unknown, now: number): Applied {
     if (!flags.length) return result
     return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), clearedFlags(flags)], redo: [] } }
   }
+  if (action?.type === 'set_layer_content' || action?.type === 'set_countdown_paused') {
+    const kind = action.type === 'set_countdown_paused' ? 'overlay' : action.layer
+    const graphic = state.service.layers.find(layer => layer.kind === kind)
+    if (graphic) return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), { graphic }], redo: [] } }
+  }
   if (result.state.service.items === state.service.items) return result
   if (result.state.library !== state.library && result.state.library.length === state.library.length) {
     const identities = result.state.library.map(songIdentity)
@@ -292,7 +331,7 @@ export function apply(state: ShowState, input: unknown, now: number): Applied {
   return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), checkpoint(state)], redo: [] } }
 }
 
-type Edit = ItemEditState | { graphic: Graphic } | { screens: Screen[] } | { cleared: Partial<Record<LayerKind, boolean>> }
+type Edit = ItemEditState | { graphic: Layer } | { screens: Screen[] } | { cleared: Partial<Record<LayerKind, boolean>> }
 
 function clearedFlags(layers: Service['layers']): Edit {
   return { cleared: Object.fromEntries(layers.map(l => [l.kind, l.cleared])) }
@@ -314,15 +353,6 @@ function samePicture(current: Item, restored: Item | undefined): boolean {
   return current.sections === restored.sections && current.style === restored.style && current.background === restored.background
 }
 
-function replaceGraphic(state: ShowState, graphic: Graphic, now: number, direction?: 'undo' | 'redo'): Applied {
-  const previous = state.service.layers.find((l): l is Graphic => l.kind === graphic.kind)
-  if (!previous) return fail('No such layer.')
-  const service = setLayer(state.service, graphic.kind, () => graphic)
-  const undo = direction === 'undo' ? state.undo.slice(0, -1) : [...state.undo.slice(-99), { graphic: previous }]
-  const redo = direction === 'undo' ? [...state.redo, { graphic: previous }] : direction === 'redo' ? state.redo.slice(0, -1) : []
-  return { ok: true, state: { ...state, service, changedAt: now, undo, redo } }
-}
-
 function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Applied {
   const target = state[direction].at(-1)
   if (!target) return fail('Nothing to ' + direction + '.')
@@ -336,7 +366,14 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
       [other]: [...state[other], { screens: state.screens }],
     }, state.world, now) }
   }
-  if ('graphic' in target) return replaceGraphic(state, target.graphic, now, direction)
+  if ('graphic' in target) {
+    const graphic = service.layers.find(layer => layer.kind === target.graphic.kind)
+    if (!graphic) return fail('Layer unavailable.')
+    return { ok: true, state: {
+      ...state, service: setLayer(service, graphic.kind, () => target.graphic), changedAt: now,
+      [direction]: state[direction].slice(0, -1), [other]: [...state[other], { graphic }],
+    } }
+  }
   if ('cleared' in target) {
     const previous = clearedFlags(service.layers.filter(l => target.cleared[l.kind] !== undefined))
     const layers = service.layers.map(l => ({ ...l, cleared: target.cleared[l.kind] ?? l.cleared }))
@@ -450,7 +487,8 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       const graphic = action.type === 'set_countdown_paused'
         ? pauseCountdown(state.service, now, action.paused)
         : graphicFor(action, state.service, now)
-      return typeof graphic === 'string' ? fail(graphic) : replaceGraphic(state, graphic, now)
+      if (typeof graphic === 'string') return fail(graphic)
+      return { ok: true, state: { ...state, service: setLayer(state.service, graphic.kind, () => graphic), changedAt: now } }
     }
     case 'set_layer_opacity': {
       // A level change must not restart the cue fade or the media clock.
@@ -486,6 +524,16 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     }
     case 'add_song_from_lyrics':
       return addSong(state, action)
+    case 'import_notes': {
+      // Spec 9.1, AC 69: opens the review sheet and adds nothing; only the operator's Add changes the service.
+      const doc = notesDocOf(action)
+      if (typeof doc === 'string') return fail(doc)
+      return { ok: true, state: { ...state, review: { id: (state.review?.id ?? 0) + 1, doc } } }
+    }
+    case 'close_notes':
+      return { ok: true, state: { ...state, review: null } }
+    case 'add_notes':
+      return addNotes(state, action)
     case 'edit_lyrics':
     case 'update_slide':
     case 'set_arrangement':
@@ -514,6 +562,37 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
   }
 }
 
+/**
+ * Spec 10.5, 10.6: a new or opened service replaces this one, with a fresh undo history. Refused while on air, and
+ * with unsaved changes unless the caller says to discard them. Screens, the library and the all-songs style stay.
+ */
+function replaceService(state: ShowState, action: Extract<Action, { type: 'create_service' | 'open_service' }> | ImportPresentation, now: number, open: OpenFile): Applied {
+  if (state.onAir) return fail('End the show before opening another service.')
+  if (!action.discard && isDirty(state)) return fail('This service has unsaved changes.')
+  let opened: Opened = { service: { ...emptyService(), name: action.type === 'create_service' && action.name.trim() || 'Untitled service' }, extra: {} }
+  const path = action.type === 'open_service' ? action.path : null
+  if (action instanceof ImportPresentation) opened = { service: action.service, extra: {} }
+  if (path !== null) {
+    const read = open(path)
+    if ('error' in read) return { ok: false, error: read.error, detail: read.detail }
+    opened = read
+  }
+  const base = initialState(opened.service, state.world, now, state.appStyle, state.screens, state.library)
+  return {
+    ok: true,
+    state: {
+      ...base,
+      documentId: state.documentId + 1,
+      lostSince: state.lostSince,
+      nextScreen: state.nextScreen,
+      notice: state.notice,
+      ask: state.ask,
+      recent: path === null ? state.recent : [path, ...state.recent.filter((p) => p !== path)].slice(0, 10),
+      file: { path, saved: action instanceof ImportPresentation ? '' : fileText(base.service, path, opened.extra), extra: opened.extra },
+    },
+  }
+}
+
 /** Spec 8 and AC 13: the song goes after the selected item (or `after`) and becomes the selected item. */
 function addSong(state: ShowState, action: Extract<Action, { type: 'add_song_from_lyrics' }>): Applied {
   const id = `song-${state.nextItem}`
@@ -521,6 +600,42 @@ function addSong(state: ShowState, action: Extract<Action, { type: 'add_song_fro
   if (typeof song === 'string') return fail(song)
   const entry = catalogSong(state.library, song)
   return addItem({ ...state, library: entry.library }, entry.song, action.after)
+}
+
+/** Spec 9.5 Add: one text item per chosen draft item, after `after`; the first is selected and the toast offers Undo. */
+function addNotes(state: ShowState, action: Extract<Action, { type: 'add_notes' }>): Applied {
+  let next = state
+  let after = action.after ?? state.selectedItemId ?? undefined
+  let first: string | null = null
+  let slides = 0
+  const titles: string[] = []
+  for (const input of action.items) {
+    const id = nextId(next, 'text')
+    const sections = input.sections.flatMap((section, s) => {
+      const sectionId = `${id}-s${s + 1}`
+      const made = section.slides.flatMap((slide, n) => {
+        const lines = slide.lines.map((l) => l.trim()).filter(Boolean)
+        if (!lines.length) return []
+        return [{ id: `${sectionId}-${n + 1}`, content: { type: 'text' as const, lines }, edited: false, ...(slide.reference ? { reference: slide.reference } : {}) }]
+      })
+      return made.length ? [{ id: sectionId, name: section.name.trim() || 'Notes', slides: made }] : []
+    })
+    if (!sections.length) continue
+    const item: Item = {
+      kind: 'text', id, title: input.title.trim() || 'Notes', sections, arrangement: sections.map((s) => s.id), themeId: 'deep',
+      ...(input.notes.length ? { notes: input.notes } : {}),
+    }
+    const added = addItem(next, item, after)
+    if (!added.ok) return added
+    next = added.state
+    after = id
+    first ??= id
+    titles.push(item.title)
+    slides += sections.reduce((n, s) => n + s.slides.length, 0)
+  }
+  if (!first) return fail('Choose at least one slide to add.')
+  const text = `Added ${joinNames(titles)} · ${slides} ${slides === 1 ? 'slide' : 'slides'}`
+  return { ok: true, state: { ...next, selectedItemId: first, review: null, notice: { id: (state.notice?.id ?? 0) + 1, text, undo: true } } }
 }
 
 function nextId(state: ShowState, kind: string): string {
@@ -639,9 +754,12 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       const at = items.indexOf(item)
       const selectedItemId =
         state.selectedItemId === item.id ? (items[at + 1] ?? items[at - 1] ?? null)?.id ?? null : state.selectedItemId
-      const service = isLive
+      const shown = isLive
         ? setLayer(deleted.service, 'slide', (l) => ({ kind: 'slide', content: null, cleared: l.cleared, opacity: l.opacity }))
         : deleted.service
+      // A deleted countdown leaves the Overlay, so a later item can never take over its place on screen.
+      const service = setLayer(shown, 'overlay', l => l.kind === 'overlay' && l.content?.type === 'countdown' && l.content.itemId === item.id
+        ? { ...l, content: null } : l)
       return { ok: true, state: { ...deleted, service, selectedItemId, video: isLive ? null : deleted.video } }
     }
   }

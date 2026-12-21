@@ -1,6 +1,7 @@
-import type { BackgroundSpec, VideoClock, VideoEnd } from './media'
-import type { Item, CueRef, LayerKind, ScreenStatus, Snapshot } from './model'
+import type { BackgroundSpec, VideoEnd, VideoClock } from './media'
+import type { Item, CueRef, LayerKind, LowerThird, Overlay, ScreenStatus, Snapshot } from './model'
 import type { LyricStyle } from './style'
+import type { NotesDoc } from './notes'
 
 // What the main process sends the control window: everything it renders, already worked out.
 
@@ -25,6 +26,8 @@ export interface LayerView {
   empty: boolean
   cleared: boolean
   thumb: Snapshot | null
+  /** What Lower third or Overlay holds, to fill its editor. */
+  content?: LowerThird | Overlay
 }
 
 export interface ScreenView {
@@ -32,6 +35,8 @@ export interface ScreenView {
   name: string
   kind: 'display' | 'window'
   layout: 'full' | 'stage'
+  /** The layers this screen carries, bottom to top: a Stage screen takes only Slide and Overlay (AC 17). */
+  carries: LayerKind[]
   status: ScreenStatus
   subtitle: string
   port: string
@@ -58,7 +63,6 @@ export interface SectionView {
 
 export interface ItemView {
   kind: Item['kind']
-  credit?: { title: string; subtitle: string }
   countdown?: string
   id: string
   title: string
@@ -69,9 +73,20 @@ export interface ItemView {
   arrangement: string[]
   /** The song's own style, if it has one (OWN STYLE badge). */
   style: LyricStyle | null
+  /** A text item's speaker notes (spec 9.3): shown in Build, never on screens. */
+  notes: string[]
+}
+
+/** A question for the operator, shown as a dialog in the control window (13.4, 13.11, 14.6). The answer goes back by id. */
+export interface AskView {
+  id: number
+  title: string
+  detail: string
+  answers: { id: string; label: string; tone: 'primary' | 'destructive' | 'plain' }[]
 }
 
 export interface ControlView {
+  ask: AskView | null
   songBackground: { name: string; spec: BackgroundSpec } | null
   defaultBackground: { name: string; spec: BackgroundSpec }
   onScreenItem: string | null
@@ -93,7 +108,9 @@ export interface ControlView {
   suggestedName: string
   lostChip: string | null
   banner: { screenId: string; title: string; detail: string } | null
-  notice: { id: number; text: string } | null
+  notice: { id: number; text: string; undo?: boolean } | null
+  /** Notes waiting in the review sheet (spec 9.5): a new id opens the sheet. */
+  review: { id: number; doc: NotesDoc } | null
   /** Lyric style levels above the songs (A1 5): this service's, and all songs' on this Mac. */
   serviceStyle: LyricStyle | null
   appStyle: LyricStyle
