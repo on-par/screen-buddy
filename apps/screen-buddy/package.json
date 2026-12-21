@@ -40,6 +40,7 @@
   },
   "build": {
     "appId": "org.onpar.screenbuddy",
+    "fileAssociations": [{ "ext": "screenbuddy", "name": "Screen Buddy presentation", "role": "Editor" }],
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -52,7 +53,10 @@
     "mac": {
       "icon": "build/icon.icns",
       "identity": null,
-      "category": "public.app-category.productivity"
+      "category": "public.app-category.productivity",
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Allow a computer on your local network to control presentations when you enable LAN MCP."
+      }
     }
   }
 }

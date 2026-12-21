@@ -3,13 +3,14 @@ import { countdownTime } from './songs'
 
 type GraphicAction = Extract<Action, { type: 'set_layer_content' }>
 export type Graphic = Extract<Layer, { kind: 'lowerThird' | 'overlay' }>
+const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 /** Shape check at the action boundary. Rebuild the payload below so extra fields never reach a service. */
 export function isGraphicAction(action: Record<string, unknown>): boolean {
   const { layer, opacity, content } = action
   if (opacity !== undefined && !(typeof opacity === 'number' && opacity >= 0 && opacity <= 1)) return false
-  if (!content || typeof content !== 'object') return false
-  const c = content as Record<string, unknown>
+  if (!record(content)) return false
+  const c = content
   if (layer === 'lowerThird') return typeof c['title'] === 'string' && typeof c['subtitle'] === 'string'
   if (layer !== 'overlay') return false
   switch (c['type']) {
@@ -45,9 +46,24 @@ function overlay(input: OverlayInput, service: Service, now: number): Overlay | 
       if (!time) return 'itemId' in input ? 'Choose a countdown.' : 'Enter a time, like 5:00.'
       const endsAt = time.mode === 'until' ? nextLocalTime(time.until, now) : now + time.seconds * 1000
       if (!Number.isSafeInteger(endsAt)) return 'Enter a time, like 5:00.'
-      return { type: 'countdown', startedAt: now, endsAt, ...('itemId' in input && { itemId: input.itemId }) }
+      return { type: 'countdown', startedAt: now, endsAt,
+        ...(time.mode === 'until' && { until: time.until }),
+        ...('itemId' in input && { itemId: input.itemId }) }
     }
+    default: return 'Choose an overlay.'
   }
+}
+
+/** A duration can be paused without disturbing its visibility. A wall-clock deadline stays fixed. */
+export function pauseCountdown(service: Service, now: number, paused: boolean): Graphic | string {
+  const layer = service.layers.find(l => l.kind === 'overlay')
+  if (!layer || layer.content?.type !== 'countdown') return 'Start a countdown first.'
+  const { pausedAt, ...timer } = layer.content
+  if (timer.until) return 'A countdown to a fixed time cannot be paused.'
+  if ((pausedAt ?? now) >= timer.endsAt) return 'The countdown has finished.'
+  if (paused) return { ...layer, content: { ...timer, pausedAt: pausedAt ?? now } }
+  const shift = now - (pausedAt ?? now)
+  return { ...layer, content: { ...timer, startedAt: timer.startedAt + shift, endsAt: timer.endsAt + shift } }
 }
 
 export function graphicFor(action: GraphicAction, service: Service, now: number): Graphic | string {

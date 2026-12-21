@@ -62,7 +62,14 @@ export type Item = SongItem | TextItem | MediaItem | CountdownItem
 
 export interface LowerThird { title: string; subtitle: string }
 type StaticOverlay = { type: 'clock'; hour24: boolean } | { type: 'message'; text: string; placement: 'chip' | 'banner' }
-export type Overlay = StaticOverlay | { type: 'countdown'; itemId?: string; startedAt: number; endsAt: number }
+export type Overlay = StaticOverlay | {
+  type: 'countdown'
+  itemId?: string
+  startedAt: number
+  endsAt: number
+  until?: string
+  pausedAt?: number
+}
 export type OverlayInput = StaticOverlay | { type: 'countdown'; itemId: string } | { type: 'countdown'; seconds: number }
 
 export type Layer =
@@ -122,6 +129,7 @@ export interface CueRef {
 export type Action =
   | { type: 'set_layer_content'; layer: 'lowerThird'; content: LowerThird; opacity?: number }
   | { type: 'set_layer_content'; layer: 'overlay'; content: OverlayInput; opacity?: number }
+  | { type: 'set_countdown_paused'; paused: boolean }
   | { type: 'add_screen'; layout?: Screen['layout']; name: string; target: { type: 'display'; displayId: string } | { type: 'window' } }
   | { type: 'assign_display'; screenId: string; displayId: string | null }
   | { type: 'remove_screen'; screenId: string }
@@ -142,6 +150,7 @@ export type Action =
   | { type: 'add_song_from_lyrics'; title: string; lyrics: string; linesPerSlide?: 1 | 2 | 3 | 4; after?: string }
   | { type: 'add_countdown'; title: string; seconds?: number; until?: string; after?: string }
   | { type: 'add_text_item'; title: string; text: string; after?: string }
+  | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4 }
   | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[] }
   | { type: 'set_arrangement'; scope?: 'service' | 'library'; itemId: string; sectionIds: string[] }
   | { type: 'rename_item'; scope?: 'service' | 'library'; itemId: string; title: string }

@@ -31,7 +31,7 @@ const listOf = <T>(value: unknown, check: (v: unknown) => v is T): value is T[] 
 const isStyle = (value: unknown): value is LyricStyle | undefined => value === undefined || typeof parseStyle(value) !== 'string'
 const LINES: unknown[] = [1, 2, 3, 4]
 const isMediaRef = (value: unknown): value is MediaRef =>
-  isFile(value) || (isRecord(value) && value['type'] === 'builtin' && value['id'] === 'aurora')
+  (isFile(value) && value.kind !== 'audio') || (isRecord(value) && value['type'] === 'builtin' && value['id'] === 'aurora')
 
 const isTextSlide = (value: unknown): boolean =>
   isRecord(value) &&
@@ -60,6 +60,7 @@ const isMediaSlide = (value: unknown): boolean => {
   const { content, video, duration, fit } = value
   if (fit !== undefined && fit !== 'fit' && fit !== 'fill') return false
   if (!isRecord(content) || content['type'] !== 'media' || !isFile(content['media'])) return false
+  if (content['media'].kind === 'audio' && (!video || typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0)) return false
   const videoOk =
     video === undefined ||
     (isRecord(video) && typeof video['sound'] === 'boolean' && typeof video['volume'] === 'number' && video['volume'] >= 0 && video['volume'] <= 1)

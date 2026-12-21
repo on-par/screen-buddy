@@ -3,7 +3,7 @@ import { clockText } from './media'
 
 export function overlayText(content: Overlay, now: number): string {
   if (content.type === 'message') return content.text
-  if (content.type === 'countdown') return clockText(Math.ceil((content.endsAt - now) / 1000))
+  if (content.type === 'countdown') return clockText(Math.ceil((content.endsAt - (content.pausedAt ?? now)) / 1000))
   const date = new Date(now)
   const hours = date.getHours()
   const minutes = String(date.getMinutes()).padStart(2, '0')

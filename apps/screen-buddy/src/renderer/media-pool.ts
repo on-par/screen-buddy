@@ -183,7 +183,7 @@ export function mediaPool(): MediaPool {
           const url = mediaUrl(layer.media.ref.path)
           if (layer.media.ref.kind === 'video') wanted.loops.add(url)
           else wanted.images.add(url)
-        } else if (layer.kind === 'media') {
+        } else if (layer.kind === 'media' && layer.media.kind !== 'audio') {
           const url = mediaUrl(layer.media.path)
           if (layer.media.kind === 'image') {
             wanted.images.add(url)

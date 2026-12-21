@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, type WebContents } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, type WebContents } from 'electron'
 import { amazingGraceService } from './amazing-grace.fixture'
 import type { DisplayProvider } from './displays'
 import { electronDisplays } from './electron-displays'
@@ -14,6 +14,8 @@ import { clock, testSeam } from './test-seam'
 import { warn } from '../shared/warn'
 import { mayUse as mediaMayUse, registerMediaScheme, startMedia } from './media/media-main'
 import { pageMayAct } from './media/media-show'
+import { controlMcp } from './mcp'
+import { installFileMenu } from './file-menu'
 
 const seam = testSeam(process.env, app.isPackaged)
 registerMediaScheme()
@@ -62,7 +64,23 @@ function start(): void {
     settle = setTimeout(() => show.controlMoved(), 250)
   })
 
-  // The control window's door to the action layer. A later API door calls the same `show.act`.
+  const mcp = controlMcp(show)
+  const isControl = (event: Electron.IpcMainInvokeEvent) =>
+    event.sender === controlContents && event.senderFrame === event.sender.mainFrame
+  ipcMain.handle('mcp:status', event => isControl(event) ? mcp.status() : { enabled: false, addresses: [] })
+  ipcMain.handle('mcp:enable', (event, enabled: unknown, address: unknown) =>
+    isControl(event) && typeof enabled === 'boolean' && (address === undefined || typeof address === 'string')
+      ? mcp.enable(enabled, address) : { enabled: false, addresses: [] })
+  ipcMain.handle('mcp:copy', async (event, field: unknown) => {
+    if (!isControl(event)) return false
+    const value = mcp.credential(field)
+    if (!value) return false
+    await clipboard.writeText(value)
+    return true
+  })
+  control.webContents.on('render-process-gone', () => mcp.stop())
+
+  // Both the control window and MCP use the same show actions.
   ipcMain.handle('show:view', () => show.view())
   ipcMain.handle('show:act', (_event, action: unknown) =>
     pageMayAct(action, show.state().service) ? show.act(action) : { ok: false, error: 'Add media with Add media.' },
@@ -75,6 +93,7 @@ function start(): void {
     if (!control.isDestroyed()) control.webContents.send('show:view', show.view())
   })
   loadPage(control, 'control')
+  installFileMenu(control, show)
 
   // Before-quit runs before Electron can close any output or the hidden audio window.
   let confirming = false
@@ -103,6 +122,7 @@ function start(): void {
     app.off('before-quit', confirmLiveQuit)
     clearTimeout(settle)
     unsubscribe()
+    mcp.stop()
     stopMedia()
     offSave()
     show.stop()

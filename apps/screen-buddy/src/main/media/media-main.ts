@@ -2,8 +2,8 @@
 // A thin adapter: the decisions are in media-show, media-scheme, media-import and audio-output.
 import { createReadStream, readFileSync, existsSync } from 'node:fs'
 import { writeAtomic } from '../saved'
-import { stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { open, stat } from 'node:fs/promises'
+import { extname, isAbsolute, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { app, BrowserWindow, dialog, ipcMain, protocol, type WebContents } from 'electron'
 import { isOutputId, parseChoice, type AudioChoice, type AudioDevice } from '../../shared/audio'
@@ -15,7 +15,8 @@ import { loadPage, securePreferences } from '../pages'
 import { audioCue, audioMayUse, runAudio, type AudioOutputPort, type ChoiceStore } from './audio-output'
 import { importOutcome, parseProbe, type ProbeResult } from './media-import'
 import { referencedPaths } from './media-show'
-import { byteRange, contentType, servedPath } from './media-scheme'
+import { checkMedia, RelinkMedia } from './check-service'
+import { byteRange, contentType, mediaExtensions as extensions, servedPath } from './media-scheme'
 
 /** Call before the app is ready: the media scheme streams (video seeks) and allows CORS so WebGL may read frames. */
 export function registerMediaScheme(): void {
@@ -52,6 +53,14 @@ function choiceStore(): ChoiceStore {
       }
     },
   }
+}
+
+const readable = async (path: string) => {
+  const handle = await open(path, 'r')
+  try {
+    const info = await handle.stat()
+    return info.isFile() && info.size > 0
+  } finally { await handle.close() }
 }
 
 export function startMedia(control: BrowserWindow, show: Show): () => void {
@@ -111,10 +120,24 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
   })
 
   let lastPlan = ''
+  let audioError = false
+  const audioView = () => ({ ...audio.view(), audioError })
+  const sendAudioView = () => {
+    if (!control.isDestroyed()) control.webContents.send('audio:view', audioView())
+  }
+  ipcMain.on('audio:failed', (event, url: unknown) => {
+    if (event.sender !== audioWindow.webContents || typeof url !== 'string' || audioCue(show.state())?.url !== url) return
+    audioError = true
+    sendAudioView()
+  })
   const sendPlan = () => {
     const plan = { cue: audioCue(show.state(), audio.view().masterVolume), ...audio.route() }
     const text = JSON.stringify(plan)
     if (text === lastPlan || audioWindow.isDestroyed()) return
+    if (audioError) {
+      audioError = false
+      sendAudioView()
+    }
     lastPlan = text
     audioWindow.webContents.send('audio:plan', plan)
   }
@@ -122,9 +145,6 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
     lastPlan = ''
     sendPlan()
   })
-  const sendAudioView = () => {
-    if (!control.isDestroyed()) control.webContents.send('audio:view', audio.view())
-  }
   const offShow = show.onChange(sendPlan)
   const offAudio = audio.onChange(() => {
     sendPlan()
@@ -159,29 +179,89 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
     })
   }
 
-  const pick = async (filters: Electron.FileFilter[]): Promise<string | null> => {
+  const pickMedia = async (background = false): Promise<string | null> => {
+    const filters = background
+      ? [{ name: 'Images and videos', extensions: extensions.filter(ext => !contentType(ext).startsWith('audio/')) }]
+      : [{ name: 'Images, videos and audio', extensions }]
     const result = await dialog.showOpenDialog(control, { properties: ['openFile'], filters })
     return result.canceled ? null : (result.filePaths[0] ?? null)
   }
-  const IMAGES = ['png', 'jpg', 'jpeg', 'webp']
-  const VIDEOS = ['mp4', 'mov', 'm4v', 'webm']
+  const cancelled: ActionResult = { ok: false, error: 'Import cancelled because another service opened.' }
 
-  /** Picks a file, probes it and hands the operator's result back; a refused file adds nothing (G7). */
-  const importFile = async (filters: Electron.FileFilter[], then: (action: Extract<ReturnType<typeof importOutcome>, { action: unknown }>['action']) => ActionResult) => {
-    const path = await pick(filters)
-    if (!path) return { ok: true } satisfies ActionResult
+  /** Both Finder drops and the native picker go through the same playback check (G7). */
+  const importFile = async (path: string | null, then: (action: Extract<ReturnType<typeof importOutcome>, { action: unknown }>['action']) => ActionResult): Promise<ActionResult> => {
+    if (!path) return { ok: true }
+    const documentId = show.state().documentId
+    if (!extensions.includes(extname(path).slice(1).toLowerCase())) {
+      return { ok: false, error: 'Choose an image, video or audio file in a supported format.' }
+    }
+    try {
+      const info = await stat(path)
+      if (!info.isFile() || !info.size) return { ok: false, error: 'Choose a non-empty media file.' }
+    } catch (error) {
+      warn('media-import', error)
+      return { ok: false, error: 'Could not read this file.' }
+    }
     const outcome = importOutcome(path, await probe(path))
-    if ('error' in outcome) return { ok: false, error: outcome.error } satisfies ActionResult
+    if ('error' in outcome) return { ok: false, error: outcome.error }
+    if (documentId !== show.state().documentId) return cancelled
     return then(outcome.action)
   }
 
-  ipcMain.handle('media:add', () =>
-    importFile([{ name: 'Images and videos', extensions: [...VIDEOS, ...IMAGES] }], (action) => show.act(action)),
-  )
   const denied = { ok: false, error: 'Use the control window.' }
-  ipcMain.handle('media:background', (event, itemId: unknown, confirmed: unknown) => {
+  const isControl = (event: Electron.IpcMainInvokeEvent) =>
+    event.sender === control.webContents && event.senderFrame === event.sender.mainFrame
+  let scan = 0
+  ipcMain.handle('media:check', (event, decode: unknown) => {
+    if (!isControl(event)) return []
+    const id = ++scan
+    const { service, documentId } = show.state()
+    return checkMedia(service, readable, decode === true ? probe : null, () => scan === id && show.state().documentId === documentId)
+  })
+  ipcMain.handle('media:relink', async (event, oldPath: unknown) => {
+    if (!isControl(event) || typeof oldPath !== 'string') return denied
+    const { service, documentId, onAir } = show.state()
+    if (onAir) return { ok: false, error: 'End the show before relinking media.' }
+    if (!referencedPaths(service).has(oldPath)) return { ok: false, error: 'This file is no longer in the service.' }
+    const kind = fileRef(oldPath).kind
+    const result = await dialog.showOpenDialog(control, {
+      title: 'Find replacement ' + kind,
+      properties: ['openFile'],
+      filters: [{ name: kind, extensions: extensions.filter(ext => contentType(ext).startsWith(kind + '/')) }],
+    })
+    if (result.canceled) return { ok: true }
+    if (documentId !== show.state().documentId) return cancelled
+    return importFile(result.filePaths[0] ?? null, action => show.act(new RelinkMedia(oldPath, action.file, action.duration)))
+  })
+  ipcMain.handle('media:add', async (event) =>
+    event.sender === control.webContents ? importFile(await pickMedia(), action => show.act(action)) : denied,
+  )
+  ipcMain.handle('media:drop', async (event, paths: unknown): Promise<ActionResult> => {
+    if (event.sender !== control.webContents || event.senderFrame !== event.sender.mainFrame) return denied
+    if (!Array.isArray(paths) || !paths.length) return { ok: false, error: 'Drop files from Finder.' }
+    const documentId = show.state().documentId
+    let firstError = ''
+    let added = 0
+    // Probe in Finder order and avoid opening multiple video decoders at once.
+    for (const path of paths) {
+      if (documentId !== show.state().documentId) return cancelled
+      if (typeof path !== 'string' || !isAbsolute(path)) {
+        firstError ||= 'Drop files from Finder.'
+        continue
+      }
+      const result = await importFile(path, action => show.act(action))
+      if (result.ok) added++
+      else if (!firstError) {
+        const { name } = fileRef(path)
+        firstError = result.error.startsWith(name + ':') ? result.error : name + ': ' + result.error
+      }
+    }
+    return firstError ? { ok: false, error: `Added ${added} of ${paths.length}. ${firstError}` } : { ok: true }
+  })
+  ipcMain.handle('media:background', async (event, itemId: unknown, confirmed: unknown) => {
     if (event.sender !== control.webContents) return denied
-    return importFile([{ name: 'Videos and images', extensions: [...VIDEOS, ...IMAGES] }], (action) => {
+    return importFile(await pickMedia(true), (action) => {
+      if (action.file.kind === 'audio') return { ok: false, error: 'Choose an image or video for the background.' }
       if (show.state().onAir && confirmed !== true) {
         return { ok: false, error: 'The show went live. Choose the background again to apply it.' }
       }
@@ -189,7 +269,7 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
       return show.act(itemId === undefined ? { type: 'set_default_background', spec } : { type: 'set_item_background', itemId, spec })
     })
   })
-  ipcMain.handle('audio:view', () => audio.view())
+  ipcMain.handle('audio:view', audioView)
   ipcMain.handle('audio:volume', (event, level: unknown) => event.sender === control.webContents ? audio.setMasterVolume(level) : denied)
   ipcMain.handle('audio:choose', (_event, deviceId: unknown) => audio.choose(deviceId))
 

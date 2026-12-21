@@ -1,14 +1,15 @@
 // Media and sound controls in the Layers dock (A2, A3, A4): Add media, the background for all songs, the live
 // video's transport and the sound output. Thin: it renders views from main and sends actions.
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type PointerEvent } from 'react'
 import type { AudioView } from '../../shared/audio'
-import { clockText, positionAt, type BackgroundSpec } from '../../shared/media'
+import { clockText, positionAt } from '../../shared/media'
 import type { ActionResult } from '../../shared/model'
 import type { ControlView, VideoView } from '../../shared/view'
 import { warn } from '../../shared/warn'
 import { act, Popover } from './parts'
 import { media, mediaUsers } from './Preview'
 import './media.css'
+import { MediaDock } from './MediaDock'
 
 const ask = (where: string, call: () => Promise<ActionResult>): Promise<ActionResult | null> =>
   call().catch((error: unknown) => {
@@ -25,7 +26,7 @@ export function useAudioView(): AudioView | null {
   return view
 }
 
-/** Ticks while a video is live so the time remaining counts down. */
+/** Ticks while a media cue is live so the time remaining counts down. */
 function useNow(active: boolean): number {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -50,11 +51,77 @@ function Volume({ label, value, change, disabled = false }: {
   )
 }
 
-function Transport({ video, audio }: { video: VideoView; audio: AudioView | null }) {
+/** Preview the destination locally. Only release seeks the live outputs. */
+function Timeline({ video, position, disabled }: { video: VideoView; position: number; disabled: boolean }) {
+  const [preview, setPreview] = useState<number | null>(null)
+  const [error, setError] = useState('')
+  const { duration, itemId, slideId } = video
+  const shown = preview ?? position
+  const elapsed = clockText(shown >= duration ? duration : Math.floor(shown))
+  const remaining = clockText(duration - shown)
+  function atPointer(event: PointerEvent<HTMLInputElement>) {
+    const { left, width } = event.currentTarget.getBoundingClientRect()
+    return Math.min(1, Math.max(0, (event.clientX - left) / width)) * duration
+  }
+  async function seek(seconds: number) {
+    const result = await act({ type: 'seek_video', itemId, slideId, seconds })
+    setError(result?.ok ? '' : result?.error ?? 'Could not seek.')
+  }
+  return (
+    <div className="timeline" data-preview={preview !== null}>
+      <div className="transport-time">
+        <span className="remaining" aria-label="Time remaining">
+          {shown < duration ? '−' : ''}{remaining}
+        </span>
+        <span className="mute mono">{elapsed} of {clockText(duration)}</span>
+      </div>
+      <input type="range" aria-label={video.audioOnly ? 'Seek audio' : 'Seek video'}
+        aria-valuetext={`${elapsed} elapsed, ${remaining} remaining`}
+        title="Drag to seek on release" min={0} max={duration} step="any" value={shown}
+        disabled={disabled || duration <= 0}
+        style={{ backgroundSize: `${duration ? 100 * shown / duration : 0}% 4px, 100% 4px` }}
+        onPointerDown={event => {
+          if (event.button !== 0 || !event.isPrimary) return
+          // Own the drag so Escape can abandon it without the browser firing a final seek.
+          event.preventDefault()
+          event.currentTarget.focus()
+          event.currentTarget.setPointerCapture(event.pointerId)
+          setPreview(atPointer(event))
+        }}
+        onPointerMove={event => {
+          if (preview !== null && event.isPrimary) setPreview(atPointer(event))
+        }}
+        onChange={event => void seek(event.currentTarget.valueAsNumber)}
+        onPointerUp={event => {
+          if (preview !== null && event.isPrimary) void seek(atPointer(event))
+          setPreview(null)
+        }}
+        onPointerCancel={() => setPreview(null)}
+        onLostPointerCapture={() => setPreview(null)}
+        onBlur={() => setPreview(null)}
+        onKeyDown={event => {
+          if (preview !== null) {
+            event.stopPropagation()
+            event.preventDefault()
+            if (event.key === 'Escape') setPreview(null)
+          } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+            event.stopPropagation()
+            event.preventDefault()
+            const jump = event.shiftKey ? 5 : 1
+            void seek(position + (event.key === 'ArrowLeft' ? -jump : jump))
+          }
+        }} />
+      {error && <span className="warn-text" role="alert">{error}</span>}
+    </div>
+  )
+}
+
+function Transport({ video, audio, onAir, cleared }: { video: VideoView; audio: AudioView | null; onAir: boolean; cleared: boolean }) {
   const now = useNow(true)
+  const path = decodeURIComponent(video.url.replace(/^sb-media:\/\/file\//, ''))
   // Keep the live video loaded in this window too: its state here tells us if it is loading or failed.
   useEffect(() => {
-    const path = decodeURIComponent(video.url.replace(/^sb-media:\/\/file\//, ''))
+    if (video.audioOnly) return undefined
     const user = {
       snapshot: {
         layers: [{ kind: 'media' as const, media: { type: 'file' as const, path, kind: 'video' as const, name: video.title }, opacity: 1, clock: video.clock }],
@@ -66,32 +133,28 @@ function Transport({ video, audio }: { video: VideoView; audio: AudioView | null
     return () => {
       mediaUsers.delete(user)
     }
-  }, [video])
-  const path = decodeURIComponent(video.url.replace(/^sb-media:\/\/file\//, ''))
-  const status = media.status({ type: 'file', path, kind: 'video', name: video.title }, now)
+  }, [path, video])
+  const status = video.audioOnly ? (audio?.audioError ? 'error' : 'ready')
+    : media.status({ type: 'file', path, kind: 'video', name: video.title }, now)
   const position = positionAt(video.clock, video.duration, now)
   const ended = position >= video.duration
-  const tag = status === 'error' ? 'ERROR' : status === 'loading' ? 'LOADING' : ended ? 'ENDED' : video.clock.playing ? 'PLAYING' : 'PAUSED'
+  const standby = video.audioOnly && !onAir
+  const active = video.queued || (video.clock.playing && !ended)
+  const tag = video.queued ? 'QUEUED' : status === 'error' ? 'ERROR' : status === 'loading' ? 'LOADING' : ended ? 'ENDED' : video.clock.playing ? 'PLAYING' : 'PAUSED'
   const silent = video.sound && audio && audio.status !== 'ok' ? audio.status : null
   return (
-    <section className="transport" aria-label="Video transport">
+    <section className="transport" aria-label={video.audioOnly ? 'Audio transport' : 'Video transport'}>
       <div className="transport-head">
         <strong>{video.title}</strong>
         <span className={`tag ${tag.toLowerCase()}`}>{tag}</span>
       </div>
-      <div className="transport-time">
-        <span className="remaining" aria-label="Time remaining">
-          {position < video.duration ? '\u2212' : ''}
-          {clockText(video.duration - position)}
-        </span>
-        <span className="mute mono">
-          {clockText(position)} of {clockText(video.duration)}
-        </span>
-      </div>
-      <progress max={video.duration || 1} value={position} />
+      <Timeline video={video} position={position} disabled={status === 'error'} />
+      {cleared && <button type="button" className="btn warn" onClick={() => void act({ type: 'restore_layer', layer: 'slide' })}>
+        Restore {video.audioOnly ? 'audio' : 'video'} cue
+      </button>}
       {status === 'error' ? (
         <div className="transport-row">
-          <span className="warn-text">This video can't be loaded.</span>
+          <span className="warn-text">This {video.audioOnly ? 'audio file' : 'video'} can't be loaded.</span>
           <button type="button" className="btn warn" onClick={() => void act({ type: 'restart_video' })}>Try again</button>
         </div>
       ) : (
@@ -99,9 +162,10 @@ function Transport({ video, audio }: { video: VideoView; audio: AudioView | null
           <button
             type="button"
             className="btn"
-            onClick={() => void act({ type: video.clock.playing && !ended ? 'pause_video' : 'play_video' })}
+            disabled={cleared && video.audioOnly}
+            onClick={() => void act({ type: active ? 'pause_video' : 'play_video' })}
           >
-            {video.clock.playing && !ended ? 'Pause' : 'Play'}
+            {standby ? video.queued ? 'Unqueue' : 'Queue' : active ? 'Pause' : 'Play'}
           </button>
           <button type="button" className="btn" onClick={() => void act({ type: 'restart_video' })}>Restart</button>
           <button
@@ -116,9 +180,10 @@ function Transport({ video, audio }: { video: VideoView; audio: AudioView | null
       )}
       <Volume label="Volume" value={video.volume} change={volume =>
         void act({ type: 'set_cue_video', itemId: video.itemId, slideId: video.slideId, volume })} />
-      <span className="small mute">K Play/pause · R Restart · M Sound</span>
+      {standby && <span className="small mute">{video.queued ? 'Audio starts at this position when you go live.' : 'Queue to start audio when you go live.'}</span>}
+      <span className="small mute">K {standby ? 'Queue/unqueue' : 'Play/pause'} · R Restart · M Sound</span>
       <span className="small mute">⇧← / ⇧→ Jump 5 seconds</span>
-      {silent === 'missing' && <div className="warn-text">Sound output not found. The picture still plays.</div>}
+      {silent === 'missing' && <div className="warn-text">Sound output not found. {video.audioOnly ? 'Choose another output.' : 'The picture still plays.'}</div>}
       {silent === 'none' && <div className="warn-text">Choose a sound output. Cues stay silent until you pick one.</div>}
     </section>
   )
@@ -179,41 +244,6 @@ function SoundOutput({ audio, picking, setPicking }: Picker & { audio: AudioView
 
 type RequestChange = (description: string, apply: () => void) => void
 
-function BackgroundPicker({ song, request, live, onError }: {
-  song: string | undefined; live: boolean; request: RequestChange; onError: (text: string) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const [own, setOwn] = useState(false)
-  const itemId = own ? song : undefined
-  const pick = (spec?: BackgroundSpec | null) => {
-    setOpen(false)
-    request('Change the background?', () => {
-      const result = spec === undefined
-        ? ask('media-background', () => window.media.background(itemId, live))
-        : act(itemId ? { type: 'set_item_background', itemId, spec } : { type: 'set_default_background', spec })
-      void result.then(r => r && !r.ok && onError(r.error))
-    })
-  }
-  return (
-    <div className="anchor">
-      <button type="button" className="btn" onClick={() => setOpen(true)}>Background…</button>
-      {open && (
-        <Popover onClose={() => setOpen(false)} label="Background">
-          <h3>Background</h3>
-          {song && <div className="media-row">
-            <button type="button" className="btn" aria-pressed={!own} onClick={() => setOwn(false)}>All songs</button>
-            <button type="button" className="btn" aria-pressed={own} onClick={() => setOwn(true)}>This song</button>
-          </div>}
-          <button type="button" className="row" onClick={() => pick()}>Video or image… <small>Loops, muted</small></button>
-          <button type="button" className="row" onClick={() => pick({ media: { type: 'media', ref: { type: 'builtin', id: 'aurora' } }, dim: 0 })}>Aurora</button>
-          <button type="button" className="row" onClick={() => pick({ media: { type: 'color', value: '#0b0c10' }, dim: 0 })}>Plain dark</button>
-          <button type="button" className="row" onClick={() => pick(null)}>{itemId ? 'Use default' : 'None'}</button>
-        </Popover>
-      )}
-    </div>
-  )
-}
-
 export function MediaControls({ view, audio, ...picker }: Picker & { view: ControlView; audio: AudioView | null }) {
   const context = JSON.stringify([view.onAir, view.live, view.selectedItemId])
   const [pending, setPending] = useState<{ context: string; description: string; apply(): void } | null>(null)
@@ -239,7 +269,7 @@ export function MediaControls({ view, audio, ...picker }: Picker & { view: Contr
           <button type="button" className="btn destructive" onClick={() => { setPending(null); pending.apply() }}>Apply live</button>
         </div>
       </Popover>}
-      {cue && <div className="media-row" role="group" aria-label="Picture size">
+      {cue && !view.video?.audioOnly && <div className="media-row" role="group" aria-label="Picture size">
         {(['fit', 'fill'] as const).map(fit => (
           <button key={fit} type="button" className="btn" aria-pressed={cue.fit === fit}
             onClick={() => cue.fit !== fit && request(fit === 'fill' ? 'Crop to fill the screen?' : 'Show the whole picture?',
@@ -248,23 +278,15 @@ export function MediaControls({ view, audio, ...picker }: Picker & { view: Contr
           </button>
         ))}
       </div>}
-      {view.video && <Transport video={view.video} audio={audio} />}
-      <div className="media-row">
-        <button
-          type="button"
-          className="btn"
-          onClick={() => void ask('media-add', () => window.media.add()).then((r) => r && !r.ok && setError(r.error))}
-        >
-          Add media…
-        </button>
-        <BackgroundPicker live={view.onAir} key={song} song={song} request={request} onError={setError} />
-      </div>
+      {view.video && <Transport key={JSON.stringify([view.video.itemId, view.video.slideId])} video={view.video} audio={audio}
+        onAir={view.onAir} cleared={view.layers.some(layer => layer.kind === 'slide' && layer.cleared)} />}
       <SoundOutput audio={audio} {...picker} />
       {error && (
         <div className="warn-text" role="alert">
           {error}
         </div>
       )}
+      <MediaDock key={song} view={view} request={request} onError={setError} />
     </aside>
   )
 }

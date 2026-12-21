@@ -5,7 +5,7 @@ import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { joinNames, statusOf, type ShowState } from './show'
 import { forScreen, snapshotOf, visibleLayers } from './snapshot'
 import { backgroundFor, mediaLayer, slideLines } from './media/media-show'
-import { mediaLayerText, videoView } from './media/media-view'
+import { backgroundText, mediaLayerText, videoView } from './media/media-view'
 import { styleOf } from './styling'
 
 const LAYER_TEXT: Record<LayerKind, { name: string; key: string; hint: string }> = {
@@ -32,7 +32,8 @@ function layerView(state: ShowState, layer: Layer, clockOffset: number): LayerVi
   const text = LAYER_TEXT[kind]
   const shown = visibleLayers({ ...state.service, layers: [{ ...layer, cleared: false }] }, state.appStyle)
   const base = { kind, key: text.key, cleared: layer.cleared }
-  if (!shown.length) return { ...base, name: text.name, detail: text.hint, empty: true, thumb: null }
+  const media = mediaLayerText(state, layer)
+  if (!shown.length && !media) return { ...base, name: text.name, detail: text.hint, empty: true, thumb: null }
   if ((layer.kind === 'lowerThird' || layer.kind === 'overlay') && layer.content) {
     const detail = layer.kind === 'lowerThird' ? layer.content.title
       : layer.content.type === 'message' ? layer.content.text : layer.content.type === 'clock' ? 'Clock' : 'Countdown'
@@ -41,7 +42,6 @@ function layerView(state: ShowState, layer: Layer, clockOffset: number): LayerVi
   }
   const { itemId, cueIndex } = state.service.live
   const item = state.service.items.find((i) => i.id === itemId)
-  const media = mediaLayerText(state, layer)
   const name = media?.name ?? (kind === 'slide' && item ? item.title : 'Aurora')
   const detail = base.cleared
     ? 'Cleared'
@@ -50,7 +50,7 @@ function layerView(state: ShowState, layer: Layer, clockOffset: number): LayerVi
       : kind === 'slide' && item && cueIndex !== null
       ? `${findCue(state.service, { itemId: item.id, cueIndex })?.sectionName} · slide ${cueIndex + 1} of ${cuesOf(item).length}`
       : 'Built-in · procedural'
-  return { ...base, name, detail, empty: false, thumb: still(shown) }
+  return { ...base, name, detail, empty: false, thumb: shown.length ? still(shown) : null }
 }
 
 function screenView(state: ShowState, snapshot: Snapshot, screen: ShowState['screens'][number]): ScreenView {
@@ -120,6 +120,8 @@ const songParts = (state: ShowState, item: SongItem | TextItem): Pick<ItemView, 
 /** Everything the control window shows, worked out from the show state. */
 export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const { service } = state
+  const selected = service.items.find(item => item.id === state.selectedItemId)
+  const own = selected?.kind === 'song' && selected.background ? backgroundFor(service, selected) : undefined
   const snapshot = snapshotOf(service, state.changedAt, state.appStyle, state.video, clockOffset)
   const next = stepCue(service, state.selectedItemId, 1)
   const screens = state.screens.map((s) => screenView(state, forScreen(snapshot, next, s.layout), s))
@@ -130,6 +132,8 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const nextItem = service.items.find((i) => i.id === next?.itemId)
   return {
     onScreenItem: service.layers.find(l => l.kind === 'slide')?.content?.itemId ?? null,
+    songBackground: own ? backgroundText(own, false).name : null,
+    defaultBackground: service.defaultBackground ? backgroundText(service.defaultBackground, true).name : 'Aurora',
     canUndo: state.undo.length > 0,
     canRedo: state.redo.length > 0,
     library: state.library.map(song => ({
@@ -149,6 +153,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
         lines: slideLines(cue.slide),
         thumb: cueThumb(state, item, cue),
         ...(cue.slide.content.type === 'media' && { media: cue.slide.content.media.kind }),
+        ...('duration' in cue.slide && { duration: cue.slide.duration }),
       })),
       ...(item.kind === 'song' || item.kind === 'text' ? songParts(state, item) : { linesPerSlide: 1, sections: [], arrangement: [], style: null }),
     })),

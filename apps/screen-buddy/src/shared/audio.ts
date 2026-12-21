@@ -54,7 +54,7 @@ export function parseChoice(value: unknown): AudioChoice | null {
   return isOutputId(deviceId) && typeof label === 'string' ? { deviceId, label, ...volume } : null
 }
 
-/** The cue sound the audio window plays: the live video's own file, on the same clock as the screens. */
+/** The cue sound the audio window plays: the active video or audio file, on the same clock as the screens. */
 export interface AudioCue {
   url: string
   clock: VideoClock
@@ -72,6 +72,7 @@ export interface AudioPlan {
 export const validVolume = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1
 
 export interface AudioView {
+  audioError?: boolean
   masterVolume: number
   status: AudioStatus
   /** The saved device's name, present or not. */

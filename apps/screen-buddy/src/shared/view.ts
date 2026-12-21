@@ -11,7 +11,8 @@ export interface CueView {
   lines: string[]
   thumb: Snapshot
   /** Set on a media cue. */
-  media?: 'image' | 'video'
+  media?: 'image' | 'video' | 'audio'
+  duration?: number
 }
 
 export interface LayerView {
@@ -60,7 +61,7 @@ export interface ItemView {
   id: string
   title: string
   cues: CueView[]
-  linesPerSlide: number
+  linesPerSlide: 1 | 2 | 3 | 4
   sections: SectionView[]
   /** Play order: section ids, repeats allowed. */
   arrangement: string[]
@@ -69,6 +70,8 @@ export interface ItemView {
 }
 
 export interface ControlView {
+  songBackground: string | null
+  defaultBackground: string
   onScreenItem: string | null
   canUndo: boolean
   canRedo: boolean
@@ -98,6 +101,8 @@ export interface ControlView {
 }
 
 export interface VideoView {
+  audioOnly?: boolean
+  queued?: boolean
   itemId: string
   slideId: string
   title: string

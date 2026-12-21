@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { GraphicEditor } from './GraphicEditor'
 import type { ControlView } from '../../shared/view'
 import { Preview } from './Preview'
 import { toggle } from '../../shared/keys'
@@ -7,6 +9,7 @@ const LAYER_NAMES = { background: 'Background', slide: 'Slide', lowerThird: 'Low
 
 /** Layers dock (spec 4.2): four pucks, top to bottom Overlay, Lower third, Slide, Background, then the clear buttons. */
 export function Layers({ view }: { view: ControlView }) {
+  const [editing, edit] = useState<'lowerThird' | 'overlay' | null>(null)
   const slide = view.layers.find((l) => l.kind === 'slide')
   const anyShown = view.layers.some((l) => !l.empty && !l.cleared)
   return (
@@ -19,12 +22,18 @@ export function Layers({ view }: { view: ControlView }) {
           aria-label={`${LAYER_NAMES[layer.kind]} layer`}
           data-state={layer.empty ? 'empty' : layer.cleared ? 'cleared' : 'filled'}
         >
+          {(layer.kind === 'lowerThird' || layer.kind === 'overlay') && (
+            <button className="graphic-edit" type="button" aria-haspopup="dialog"
+              aria-label={`Edit ${LAYER_NAMES[layer.kind].toLowerCase()}`}
+              title={`Edit ${LAYER_NAMES[layer.kind].toLowerCase()}`}
+              onClick={() => edit(layer.kind === 'lowerThird' ? 'lowerThird' : 'overlay')} />
+          )}
           {layer.thumb ? (
             <div className="thumb">
               <Preview snapshot={layer.thumb} label={layer.name} />
             </div>
           ) : (
-            <div className="thumb empty">+</div>
+            <div className="thumb empty">{layer.empty ? '+' : '♫'}</div>
           )}
           <div className="text">
             <div className="name">{layer.name}</div>
@@ -42,6 +51,7 @@ export function Layers({ view }: { view: ControlView }) {
           </button>
         </div>
       ))}
+      {editing && <GraphicEditor layer={editing} view={view} close={() => edit(null)} />}
       <div className="clears">
         <button
           type="button"

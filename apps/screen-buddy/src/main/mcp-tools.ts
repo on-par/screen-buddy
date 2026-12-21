@@ -1,0 +1,182 @@
+import type { LayerKind } from '../shared/model'
+import { MAX_LYRICS } from '../shared/lyrics'
+import { positionAt } from '../shared/media'
+import { overlayText } from '../shared/overlays'
+import { videoView } from './media/media-view'
+import { cuesOf, stepCue } from './cues'
+import { slideLines } from './media/media-show'
+import type { Show } from './outputs'
+
+type Field =
+  | { type: 'boolean' }
+  | { type: 'integer'; minimum: number; maximum?: number }
+  | { type: 'string'; minLength?: number; maxLength?: number; enum?: string[]; pattern?: string; description?: string }
+
+const itemIdSchema: Field = { type: 'string', minLength: 1, description: 'Item ID from get_show.' }
+const layer: Field = { type: 'string', enum: ['background', 'slide', 'lowerThird', 'overlay'] satisfies LayerKind[] }
+const line: Field = { type: 'string', pattern: '^[^\\r\\n]*$' }
+const requiredLine: Field = { ...line, minLength: 1 }
+
+function valid(field: Field, value: unknown): boolean {
+  switch (field.type) {
+    case 'boolean': return typeof value === 'boolean'
+    case 'integer': return typeof value === 'number' && Number.isSafeInteger(value)
+      && value >= field.minimum && value <= (field.maximum ?? Number.MAX_SAFE_INTEGER)
+    default: return typeof value === 'string'
+      && (!field.minLength || value.trim().length >= field.minLength)
+      && (!field.maxLength || value.length <= field.maxLength)
+      && (!field.enum || field.enum.includes(value))
+      && (!field.pattern || new RegExp(field.pattern).test(value))
+  }
+}
+
+function tool(name: string, description: string, readOnlyHint: boolean, properties: Record<string, Field> = {}) {
+  return {
+    name,
+    description,
+    inputSchema: { type: 'object', properties, required: Object.keys(properties), additionalProperties: false },
+    annotations: { readOnlyHint, openWorldHint: false },
+  }
+}
+
+export const tools = [
+  tool('get_show', 'Read on-air status, last cue, next cue, layers and service order.', true),
+  tool('list_screens', 'Read output layouts and connection status, and detected non-operator displays.', true),
+  tool('list_cues', 'Read one item’s cues in play order, including repeated sections and zero-based indices.', true, { itemId: itemIdSchema }),
+  tool('search_library', 'Find songs by title or first line. Use an empty query to list all songs.', true, { query: line }),
+  tool('add_library_song', 'Insert a library song after the selection and select it without taking it live.', false, {
+    libraryId: { type: 'string', minLength: 1, description: 'Library ID from search_library.' },
+  }),
+  tool('add_song_from_lyrics', 'Save a song in the library and insert it after the selection without taking it live. Use blank lines or section labels to split lyrics.', false, {
+    title: requiredLine, lyrics: { type: 'string', minLength: 1, maxLength: MAX_LYRICS }, linesPerSlide: { type: 'integer', minimum: 1, maximum: 4 },
+  }),
+  tool('set_lower_third', 'Show a lower third immediately on live full screens. Use an empty subtitle for title only.', false, {
+    title: requiredLine, subtitle: line,
+  }),
+  tool('set_message', 'Replace the live overlay with a one-line message on full screens immediately.', false, {
+    text: requiredLine, placement: { type: 'string', enum: ['chip', 'banner'] },
+  }),
+  tool('set_clock', 'Replace the live overlay with the presentation Mac’s clock on full screens immediately.', false, {
+    hour24: { type: 'boolean' },
+  }),
+  tool('start_countdown', 'Replace the live overlay with a countdown on full and stage screens, starting now.', false, {
+    seconds: { type: 'integer', minimum: 1 },
+  }),
+  tool('start_service_timer', 'Start a saved countdown item on the overlay, replacing the current overlay.', false, { itemId: itemIdSchema }),
+  tool('set_countdown_paused', 'Pause or resume a duration countdown. Fixed local deadlines cannot be paused.', false, { paused: { type: 'boolean' } }),
+  tool('control_media', 'Control the active audio or video cue. Off air, play queues audio for Go Live.', false, {
+    command: { type: 'string', enum: ['play', 'pause', 'restart'] },
+  }),
+  tool('seek_media', 'Move the active audio or video cue to a position in whole seconds.', false, {
+    itemId: itemIdSchema, seconds: { type: 'integer', minimum: 0 },
+  }),
+  tool('go_to_cue', 'Take a cue immediately. Changes live outputs when on air and may start media.', false, {
+    itemId: itemIdSchema, cueIndex: { type: 'integer', minimum: 0 },
+  }),
+  tool('next', 'Take the next cue immediately, including on live outputs. May start media.', false),
+  tool('prev', 'Take the previous cue immediately, including on live outputs. May start media.', false),
+  tool('clear_layer', 'Hide one layer immediately, including on live outputs.', false, { layer }),
+  tool('restore_layer', 'Show a cleared layer immediately, including on live outputs.', false, { layer }),
+  tool('clear_all', 'Hide all layers immediately, including on live outputs. The show stays running.', false),
+]
+
+interface ToolResult {
+  content: { type: 'text'; text: string }[]
+  isError?: boolean
+}
+
+const success = (data: unknown): ToolResult => ({ content: [{ type: 'text', text: JSON.stringify(data) }] })
+const failure = (text: string): ToolResult => ({ content: [{ type: 'text', text }], isError: true })
+
+export function callTool(show: Show, toolName: string, args: Record<string, unknown>): ToolResult {
+  const entry = tools.find(t => t.name === toolName)
+  if (!entry) return failure('Unknown tool.')
+  const { properties, required } = entry.inputSchema
+  if (Object.keys(args).length !== required.length) {
+    return failure('Arguments do not match the tool schema.')
+  }
+  for (const [key, field] of Object.entries(properties)) {
+    if (!Object.hasOwn(args, key) || !valid(field, args[key])) return failure('Missing or invalid argument: ' + key)
+  }
+
+  const { itemId } = args
+  function act(action: unknown): ToolResult {
+    const result = show.act(action)
+    return result.ok ? success(result) : failure(result.error)
+  }
+
+  switch (toolName) {
+    case 'get_show': {
+      const { onAir, service, selectedItemId } = show.state()
+      const next = stepCue(service, selectedItemId, 1)
+      const media = videoView(show.state())
+      const overlay = service.layers.find(candidate => candidate.kind === 'overlay')?.content
+      const now = Date.now()
+      return success({
+        onAir, selectedItemId, live: { itemId: service.live.itemId, cueIndex: service.live.cueIndex },
+        media: media && {
+          itemId: media.itemId, kind: media.audioOnly ? 'audio' : 'video', duration: media.duration,
+          position: positionAt(media.clock, media.duration, now), queued: !!media.queued,
+          playing: media.clock.playing && now < media.clock.startAt + media.duration * 1000,
+        },
+        timer: overlay?.type === 'countdown'
+          ? { remaining: overlayText(overlay, now), paused: overlay.pausedAt !== undefined, until: overlay.until } : null,
+        next: next && { itemId: next.itemId, cueIndex: next.cueIndex },
+        layers: service.layers.map(({ kind, cleared, content }) => ({ kind, cleared, empty: content === null })),
+        items: service.items.map(({ id, kind, title }) => ({ itemId: id, kind, title })),
+      })
+    }
+    case 'list_screens': {
+      const { screens, displays } = show.view()
+      return success({
+        screens: screens.map(({ id, name, kind, layout, status, port }) => ({ id, name, kind, layout, status, port })),
+        displays,
+      })
+    }
+    case 'list_cues': {
+      const item = show.state().service.items.find(candidate => candidate.id === itemId)
+      if (!item) return failure('No such service item.')
+      return success(cuesOf(item).map(({ cueIndex, sectionName, slide }) => ({
+        itemId, cueIndex, section: sectionName, lines: slideLines(slide),
+      })))
+    }
+    case 'search_library': {
+      const query = String(args.query).trim().toLowerCase()
+      return success(show.view().library
+        .filter(song => [song.title, song.firstLine].some(value => value.toLowerCase().includes(query)))
+        .map(({ id, title, firstLine }) => ({ libraryId: id, title, firstLine })))
+    }
+    case 'add_library_song':
+    case 'add_song_from_lyrics': {
+      const result = show.act({ ...args, type: toolName })
+      return result.ok ? success({ itemId: show.state().selectedItemId }) : failure(result.error)
+    }
+    case 'set_lower_third':
+      return act({ type: 'set_layer_content', layer: 'lowerThird', content: args })
+    case 'start_service_timer':
+      return act({ type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', itemId } })
+    case 'control_media':
+      return act({ type: String(args.command) + '_video' })
+    case 'seek_media': {
+      const video = show.state().video
+      if (!video || video.itemId !== itemId) return failure('That media cue is not active.')
+      return act({ type: 'seek_video', itemId, slideId: video.slideId, seconds: args.seconds })
+    }
+    case 'set_message':
+    case 'set_clock':
+    case 'start_countdown': {
+      const type = toolName === 'set_message' ? 'message' : toolName === 'set_clock' ? 'clock' : 'countdown'
+      return act({ type: 'set_layer_content', layer: 'overlay', content: { type, ...args } })
+    }
+    case 'set_countdown_paused':
+    case 'go_to_cue':
+    case 'next':
+    case 'prev':
+    case 'clear_layer':
+    case 'restore_layer':
+    case 'clear_all':
+      return act({ ...args, type: toolName })
+    default:
+      return failure('Unknown tool.')
+  }
+}

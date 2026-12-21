@@ -1,3 +1,4 @@
+import { MediaThumbnail } from './MediaThumbnail'
 import { useState } from 'react'
 import type { Action } from '../../shared/model'
 import type { ControlView } from '../../shared/view'
@@ -75,6 +76,7 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
               if (from < 0 || from === to) return
               void send({ type: 'move_item', itemId: id, before: from < to ? view.items[to + 1]?.id ?? null : i.id })
             }}>
+            {i.cues[0]?.media && <MediaThumbnail cue={i.cues[0]} compact />}
             <span>{i.title}</span>
             {i.style && <OwnStyle />}
             <small data-kind={i.kind} />

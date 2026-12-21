@@ -1,3 +1,5 @@
+import type { MediaCheck } from '../shared/check-service'
+import type { McpCopyField, McpStatus } from '../shared/mcp'
 import type { AudioDevice, AudioPlan, AudioView } from '../shared/audio'
 import type { Action, ActionResult, FrameReport, Snapshot } from '../shared/model'
 import type { ControlView } from '../shared/view'
@@ -5,6 +7,11 @@ import type { ControlView } from '../shared/view'
 // What the preload scripts expose to the pages.
 declare global {
   interface Window {
+    mcp: {
+      copy(field: McpCopyField): Promise<boolean>
+      status(): Promise<McpStatus>
+      enable(enabled: boolean, address?: string): Promise<McpStatus>
+    }
     buddy: {
       view(): Promise<ControlView>
       act(action: Action): Promise<ActionResult>
@@ -12,8 +19,11 @@ declare global {
     }
     /** Media and sound doors (control window). */
     media: {
+      check(decode: boolean): Promise<MediaCheck[]>
+      relink(path: string): Promise<ActionResult>
       /** Opens the native picker, checks the file, and adds it as a cue. */
       add(): Promise<ActionResult>
+      drop(files: File[]): Promise<ActionResult>
       /** Opens the native picker and makes the file the background for all songs. */
       background(itemId: string | undefined, confirmed: boolean): Promise<ActionResult>
       audioView(): Promise<AudioView>
@@ -24,7 +34,8 @@ declare global {
     audio: {
       onPlan(listener: (plan: AudioPlan) => void): void
       devices(devices: AudioDevice[]): void
-      onProbe(listener: (request: { id: number; url: string; kind: 'image' | 'video' }) => void): void
+      onProbe(listener: (request: { id: number; url: string; kind: 'image' | 'video' | 'audio' }) => void): void
+      failed(url: string): void
       probed(id: number, result: unknown): void
     }
     output: {

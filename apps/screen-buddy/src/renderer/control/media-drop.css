@@ -1,0 +1,15 @@
+.media-drop {
+  position: fixed; inset: 12px; z-index: 50; pointer-events: none;
+  display: grid; place-items: center; background: rgb(13 14 18 / 55%);
+  border: 2px dashed var(--layer-slide); border-radius: var(--radius-card);
+}
+.media-drop .glass {
+  display: grid; gap: var(--space-8); text-align: center;
+  padding: var(--space-26); border-radius: var(--radius-panel);
+}
+.media-drop strong { font: var(--type-heading); }
+.media-drop-notice {
+  position: fixed; bottom: var(--space-22); left: 50%; transform: translateX(-50%);
+  max-width: var(--toast-width); overflow-wrap: anywhere; z-index: 30; pointer-events: none;
+  padding: var(--space-12) var(--space-16); border-radius: var(--radius-preview);
+}

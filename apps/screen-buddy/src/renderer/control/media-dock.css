@@ -1,0 +1,23 @@
+.media-controls > * { flex-shrink: 0; }
+.media-dock { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
+.media-dock .popover { margin: 0; overflow-wrap: anywhere; }
+.media-dock .media-row .btn { padding-inline: 8px; }
+.media-source { display: flex; gap: 8px; justify-content: space-between; }
+.media-source strong, .media-grid button > span:last-child {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.media-source .mute { flex: none; }
+.media-dock input {
+  padding: 7px 10px; color: inherit; font: var(--type-small); user-select: text;
+  border-radius: 8px; border: 1px solid var(--color-glass-edge); background: rgba(0,0,0,.2);
+}
+.media-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.media-grid button {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; border-radius: 9px;
+  border: 1px solid transparent; background: rgba(255,255,255,.04); padding: 4px 4px 6px;
+}
+.media-grid button:hover { background: var(--color-selected); border-color: var(--color-accent); }
+.media-grid button[data-live='true'] { border-color: var(--color-live); }
+.media-grid .media-still { border-radius: 6px; aspect-ratio: 16 / 9; height: auto; }
+.media-grid .media-still canvas { position: absolute; inset: 0; }
+.media-controls > .popover { position: sticky; top: 0; z-index: 1; overflow-wrap: anywhere; }

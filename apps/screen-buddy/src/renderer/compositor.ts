@@ -4,6 +4,7 @@ import type { FrameReport, Snapshot, SnapshotLayer } from '../shared/model'
 import { BUILT_IN_STYLE, cssFont, displayLines, fontLoadKey, outlinePx, placeBlock, shadowOf, type ResolvedStyle } from '../shared/style'
 import { fitText, slideTextBox } from '../shared/text-fit'
 import { backgroundName, fitScale } from '../shared/media'
+import { overlayText } from '../shared/overlays'
 import type { MediaFrames } from './media-pool'
 
 const VERTEX = `#version 300 es
@@ -138,12 +139,56 @@ export interface Compositor {
   readonly canvas: HTMLCanvasElement
 }
 
-const report = (layer: SnapshotLayer): FrameReport['layers'][number] =>
-  layer.kind === 'slide'
-    ? { kind: 'slide', text: displayLines(layer.lines, layer.style.caps).join('\n'), font: layer.style.font.family, color: layer.style.color, opacity: layer.opacity }
-    : layer.kind === 'media'
-      ? { kind: 'media', media: layer.media.name, opacity: layer.opacity }
-      : { kind: 'background', media: backgroundName(layer.media), opacity: layer.opacity }
+type Graphic = Extract<SnapshotLayer, { kind: 'lowerThird' | 'overlay' }>
+
+function graphicText(layer: Graphic, now: number): string {
+  return layer.kind === 'overlay' ? overlayText(layer.content, now)
+    : [layer.content.title, layer.content.subtitle].filter(Boolean).join('\n')
+}
+
+const isBanner = (layer: SnapshotLayer): boolean =>
+  layer.kind === 'overlay' && layer.content.type === 'message' && layer.content.placement === 'banner'
+
+/** Render just the horizontal strip occupied by a graphic, so ticking clocks do not cache whole frames. */
+function graphicStrip(width: number, height: number, text: string, lower: boolean, banner: boolean) {
+  const surface = document.createElement('canvas')
+  surface.width = width
+  surface.height = height
+  const ctx = surface.getContext('2d')
+  if (!ctx) {
+    console.warn('[screen-buddy] graphic failed code=NO_2D_CONTEXT')
+    return surface
+  }
+  const [title = '', subtitle] = lower ? text.split('\n') : [text]
+  const font = (fraction: number) => '650 ' + Math.min(height * fraction, width * 0.055) + 'px "Inter Variable", sans-serif'
+  ctx.font = font(lower ? 0.36 : 0.5)
+  const pad = width * 0.02
+  const box = banner ? width : lower ? width * 0.56 : Math.min(width * 0.9, ctx.measureText(title).width + 2 * pad)
+  const x = banner ? 0 : lower ? 0.05 * width : width * 0.95 - box
+  ctx.fillStyle = 'rgba(12,16,28,0.92)'
+  ctx.fillRect(x, 0, box, height)
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = lower ? 'left' : 'center'
+  ctx.fillStyle = '#FFFFFF'
+  ctx.fillText(title, x + (lower ? pad : box / 2), height * (subtitle ? 0.34 : 0.5), box - 2 * pad)
+  if (subtitle) {
+    ctx.font = font(0.25)
+    ctx.fillStyle = '#DBEAFE'
+    ctx.fillText(subtitle, x + pad, height * 0.73, box - 2 * pad)
+  }
+  return surface
+}
+
+function report(layer: SnapshotLayer, now: number): FrameReport['layers'][number] {
+  const { kind, opacity } = layer
+  switch (kind) {
+    case 'slide':
+      return { kind, text: displayLines(layer.lines, layer.style.caps).join('\n'), font: layer.style.font.family, color: layer.style.color, opacity }
+    case 'media': return { kind, media: layer.media.name, opacity }
+    case 'background': return { kind, media: backgroundName(layer.media), opacity }
+    default: return { kind, text: graphicText(layer, now), opacity }
+  }
+}
 
 /** `onFontLoaded` runs after a lyric font settles, so still pictures can be drawn again with their text. */
 export function createCompositor(
@@ -278,6 +323,20 @@ export function createCompositor(
       gl.viewport(0, 0, width, height)
       gl.clearColor(0, 0, 0, 1)
       gl.clear(gl.COLOR_BUFFER_BIT)
+      const now = Date.now() + (snapshot.clockOffset ?? 0)
+      const drawGraphic = (layer: Graphic) => {
+        const lower = layer.kind === 'lowerThird'
+        const banner = isBanner(layer)
+        const text = graphicText(layer, now)
+        const h = Math.max(1, Math.round(height * (lower ? 0.16 : 0.1)))
+        const bottom = lower ? (snapshot.layers.some(isBanner) ? 0.19 : 0.06) : banner ? 0.05 : snapshot.stage ? 0.025 : 0.85
+        const key = JSON.stringify(['graphic', width, h, text, lower, banner])
+        const texture = textureFor(key, () => graphicStrip(width, h, text, lower, banner))
+        gl.viewport(0, Math.round(height * bottom), width, h)
+        drawTexture(texture, layer.opacity, 0, { x: 1, y: 1 })
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+        gl.viewport(0, 0, width, height)
+      }
       if (snapshot.stage) {
         const stage = snapshot.stage
         const opacity = stage.opacity ?? 1
@@ -307,7 +366,10 @@ export function createCompositor(
         gl.viewport(0, 0, width, clockHeight)
         drawTexture(clockTexture(width), opacity, 0, { x: 1, y: 1 })
         gl.drawArrays(gl.TRIANGLES, 0, 3)
-        return { layers: snapshot.layers.map(report) }
+        for (const layer of snapshot.layers) {
+          if (layer.kind === 'overlay' && layer.content.type === 'countdown') drawGraphic(layer)
+        }
+        return { layers: snapshot.layers.map(layer => report(layer, now)) }
       }
       const frameSize = { width, height }
       for (const layer of snapshot.layers) {
@@ -331,6 +393,9 @@ export function createCompositor(
           const frame = media?.frame(layer.media)
           if (!frame) continue
           drawTexture(mediaTexture(frame), layer.opacity, 0, fitScale(frame, frameSize, layer.fit ?? 'fit'))
+        } else if (layer.kind === 'overlay' || layer.kind === 'lowerThird') {
+          drawGraphic(layer)
+          continue
         } else {
           if (!fontReady(layer.style.font)) continue
           const key = JSON.stringify([width, height, layer.style, layer.lines])
@@ -339,7 +404,7 @@ export function createCompositor(
         }
         gl.drawArrays(gl.TRIANGLES, 0, 3)
       }
-      return { layers: snapshot.layers.map(report) }
+      return { layers: snapshot.layers.map(layer => report(layer, now)) }
     },
   }
 }

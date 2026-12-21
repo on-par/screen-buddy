@@ -2,36 +2,24 @@ import { useEffect, useRef, useState } from 'react'
 import { keyAction } from '../../shared/keys'
 import type { LinesPerSlide } from '../../shared/lyrics'
 import { resolveStyle } from '../../shared/style'
-import { Build, type Draft } from './Build'
+import { Build, Lines, type Draft } from './Build'
 import { StylePanel } from './StylePanel'
 import type { ControlView } from '../../shared/view'
 import { CueRail } from './CueRail'
 import { MonitorIcon } from './icons'
+import { McpSettings } from './McpSettings'
+import { CheckService } from './CheckService'
+import { Timers } from './Timers'
 import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
+import { MediaDrop } from './MediaDrop'
 import { MediaControls, useAudioView } from './MediaControls'
 import { act, Popover, useShake } from './parts'
 import { warn } from '../../shared/warn'
 import { Canvas, ScreenMenu } from './Screens'
 
 type Tab = 'build' | 'show' | 'screens'
-const LINE_CHOICES: LinesPerSlide[] = [1, 2, 3, 4]
-
-/** The Build view's lines-per-slide control (spec 4.3), in the toolbar. */
-function Lines({ lines, setLines }: { lines: LinesPerSlide; setLines: (n: LinesPerSlide) => void }) {
-  return (
-    <div className="lines" role="group" aria-label="Lines per slide">
-      Lines
-      {LINE_CHOICES.map((n) => (
-        <button key={n} type="button" aria-pressed={n === lines} onClick={() => setLines(n)}>
-          {n}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-function Toolbar({ view, soundMissing, tab, setTab, lines, setLines, onStyle }: { soundMissing: boolean; view: ControlView; tab: Tab; setTab: (tab: Tab) => void; lines: LinesPerSlide; setLines: (n: LinesPerSlide) => void; onStyle: () => void }) {
+function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio: ReturnType<typeof useAudioView>; view: ControlView; tab: Tab; setTab: (tab: Tab) => void; lines: LinesPerSlide | null; setLines: (n: LinesPerSlide) => void; onStyle: () => void }) {
   const [confirming, setConfirming] = useState(false)
   const noScreens = !view.screens.length
   return (
@@ -45,7 +33,7 @@ function Toolbar({ view, soundMissing, tab, setTab, lines, setLines, onStyle }: 
         <button type="button" className="tab" aria-current={tab === 'show' ? 'page' : undefined} onClick={() => setTab('show')}>Show</button>
         <button type="button" className="tab" aria-current={tab === 'screens' ? 'page' : undefined} onClick={() => setTab('screens')}>Screens</button>
       </nav>
-      {tab === 'build' && <Lines lines={lines} setLines={setLines} />}
+      {tab === 'build' && lines && <Lines lines={lines} setLines={setLines} />}
       <button type="button" className="btn style-button" title="Lyric style (T)" onClick={onStyle}>
         Style
       </button>
@@ -57,7 +45,10 @@ function Toolbar({ view, soundMissing, tab, setTab, lines, setLines, onStyle }: 
         <option value="0">Cut</option>
         {[0.4, 0.2, 0.6, 0.8, 1, 1.5, 2].map(s => <option key={s} value={s}>Fade {s}s</option>)}
       </select>}
-      {soundMissing && <span className="chip-warn">Sound output not found</span>}
+      <CheckService view={view} audio={audio} />
+      <Timers view={view} />
+      <McpSettings />
+      {audio?.status === 'missing' && <span className="chip-warn">Sound output not found</span>}
       {view.lostChip && (
         <span className="chip-warn" role="status">
           <MonitorIcon size={14} />
@@ -245,7 +236,8 @@ export function App() {
   const styledItem = tab === 'build' && buildMode === 'new' ? null : view.selectedItemId
   return (
     <>
-      <Toolbar soundMissing={audio?.status === 'missing'} view={view} tab={tab} setTab={setTab} lines={lines} setLines={setLines} onStyle={() => setStyling((open) => !open)} />
+      <MediaDrop />
+      <Toolbar audio={audio} view={view} tab={tab} setTab={setTab} lines={buildMode === 'new' ? lines : null} setLines={setLines} onStyle={() => setStyling((open) => !open)} />
       {audio?.status === 'missing' && (
         <div className="banner glass" role="status" style={view.banner ? { marginTop: 'calc(var(--banner-height) + 8px)' } : undefined}>
           <strong>Sound output not found</strong>

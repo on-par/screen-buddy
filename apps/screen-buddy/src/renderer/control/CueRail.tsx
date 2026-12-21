@@ -1,3 +1,4 @@
+import { MediaThumbnail } from './MediaThumbnail'
 import type { ControlView } from '../../shared/view'
 import { Preview } from './Preview'
 import { act } from './parts'
@@ -46,7 +47,7 @@ export function CueRail({ view, railRef, onEdit, onPaste }: { view: ControlView;
               onClick={() => void act({ type: 'go_to_cue', itemId: item.id, cueIndex: cue.cueIndex })}
             >
               <div className="thumb">
-                <Preview snapshot={cue.thumb} label={cue.lines.join('\n')} />
+                {cue.media ? <MediaThumbnail cue={cue} /> : <Preview snapshot={cue.thumb} label={cue.lines.join('\n')} />}
               </div>
               <div className="meta">
                 <span className="mono">{cue.number}</span>
