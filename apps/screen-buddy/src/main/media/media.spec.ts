@@ -145,6 +145,7 @@ describe('image and video cues (A3)', () => {
       clock: { playing: true, startAt: now() + 150 },
       sound: true,
       volume: 1,
+      end: 'hold',
     })
     expect(show.view().layers.find((l) => l.kind === 'slide')).toMatchObject({ detail: 'Video · 1:15 · sound on' })
   })
@@ -230,7 +231,7 @@ describe('image and video cues (A3)', () => {
     ok({ type: 'go_to_cue', itemId: 'media-3', cueIndex: 0 }, { type: 'prev' })
     expect(show.view().video).toBeNull()
     for (const type of ['play_video', 'pause_video', 'restart_video'] as const) {
-      expect(show.act({ type })).toEqual({ ok: false, error: 'No video is live.' })
+      expect(show.act({ type })).toEqual({ ok: false, error: 'No video or audio cue is live.' })
     }
   })
 
@@ -255,13 +256,14 @@ describe('image and video cues (A3)', () => {
       { type: 'set_cue_video', itemId: 'media-3' },
       { type: 'seek_video', seconds: Number.NaN },
       { type: 'seek_video' },
-      { type: 'add_media', file: { ...CLIP, kind: 'audio' }, duration: 3 },
       { type: 'add_media', file: CLIP, duration: -1 },
       { type: 'add_media', file: { ...CLIP, name: 3 }, duration: 3 },
       { type: 'add_media', file: CLIP },
     ]) {
       expect(show.act(action)).toEqual({ ok: false, error: 'Unknown action.' })
     }
+    // An audio file is a cue of its own now, not a malformed action.
+    expect(show.act({ type: 'add_media', file: { ...CLIP, kind: 'audio' }, duration: 3 })).toEqual({ ok: true })
   })
 })
 

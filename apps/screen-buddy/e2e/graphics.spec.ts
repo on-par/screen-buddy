@@ -2,8 +2,12 @@ import { expect, test } from '@playwright/test'
 import { addScreen, launch } from './app'
 
 test('a bottom banner leaves the lower third readable above it', async () => {
-  const { control, close } = await launch()
+  const launched = await launch()
+  const { control } = launched
   try {
+    // Previews draw through WebGL2; a GPU-less runner has none, so the card stays blank there.
+    const webgl2 = (await control.evaluate('Boolean(document.createElement("canvas").getContext("webgl2"))')) === true
+    test.skip(!webgl2, 'No WebGL2 on this machine: previews cannot draw.')
     await addScreen(control, 'Main', 'Projector')
     const graphic = control.getByRole('article', { name: 'Main screen' }).locator('canvas')
     const hasText = (x: number, y: number) => graphic.evaluate((canvas: { width: number; height: number; getContext(type: string): { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } | null }, [left, top]: [number, number]) => {
@@ -27,6 +31,6 @@ test('a bottom banner leaves the lower third readable above it', async () => {
     await expect.poll(() => hasText(0.35, 0.85)).toBe(true)
     await expect.poll(() => hasText(0.05, 0.63)).toBe(true)
   } finally {
-    await close()
+    await launched.close()
   }
 })

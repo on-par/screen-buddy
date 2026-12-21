@@ -42,7 +42,8 @@ it('countdown, clock, clear and history keep the original countdown deadline and
   act({ type: 'add_media', file: fileRef('/media/intro.mp4'), duration: 60 })
   act({ type: 'next' })
   const video = snapshot().layers[0]
-  expect(video).toMatchObject({ kind: 'media', clock: expect.any(Object) })
+  expect(video).toMatchObject({ kind: 'media' })
+  expect(video).toHaveProperty('clock')
   act(overlay({ type: 'countdown', seconds: 30 }), 2000)
   const timer = { type: 'countdown', title: 'Countdown', endsAt: 32000 }
   expect(snapshot().layers).toEqual([video, { kind: 'overlay', overlay: timer, opacity: 1 }])

@@ -333,5 +333,4 @@ button.card-title:hover { background: rgba(255, 255, 255, 0.08); }
 @media (max-width: 1450px) {
   .toolbar { gap: 7px; }
   .toolbar .brand { font-size: 0; gap: 0; }
-  .toolbar > .chip-warn { display: none; }
 }

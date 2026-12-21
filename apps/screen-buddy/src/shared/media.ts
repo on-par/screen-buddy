@@ -121,7 +121,8 @@ const TYPES = new Map(Object.entries({
 export const mediaExtensions = [...TYPES.keys()]
 
 export function contentType(path: string): string {
-  const extension = (path.split('.').at(-1) ?? '').toLowerCase()
+  const name = path.split('/').at(-1) ?? path
+  const extension = name.includes('.') ? (name.split('.').at(-1) ?? '').toLowerCase() : ''
   return TYPES.get(extension) ?? 'application/octet-stream'
 }
 
