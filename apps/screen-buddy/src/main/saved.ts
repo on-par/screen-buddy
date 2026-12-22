@@ -4,8 +4,8 @@
 // It also holds the item checks the service file uses, and reads service.json, where builds before slice 2 kept the service.
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Item, MediaRef, Screen, Service, SongItem } from '../shared/model'
-import type { MediaItem } from '../shared/media'
+import { isOpacity, type Item, type MediaRef, type Screen, type Service, type SongItem } from '../shared/model'
+import { isVideoEnd, type MediaItem } from '../shared/media'
 import { parseStyle, type LyricStyle } from '../shared/style'
 import { isFile, isSpec } from './media/media-show'
 import type { ShowState } from './show'
@@ -19,6 +19,13 @@ export interface Saved {
   appStyle: LyricStyle
 }
 
+/** The file's text. Only what the operator built is kept: nothing is live after a relaunch. */
+export function savedText(state: Pick<ShowState, 'service' | 'appStyle'>): string {
+  const { name, items, style, defaultBackground, transition } = state.service
+  const layerOpacity = Object.fromEntries(state.service.layers.map(layer => [layer.kind, layer.opacity]))
+  return JSON.stringify({ version: VERSION, service: { name, items, style, defaultBackground, transition, layerOpacity }, appStyle: state.appStyle })
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const isText = (value: unknown): value is string => typeof value === 'string'
 const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText)
@@ -26,7 +33,7 @@ const listOf = <T>(value: unknown, check: (v: unknown) => v is T): value is T[] 
 const isStyle = (value: unknown): value is LyricStyle | undefined => value === undefined || typeof parseStyle(value) !== 'string'
 const LINES: unknown[] = [1, 2, 3, 4]
 const isMediaRef = (value: unknown): value is MediaRef =>
-  isFile(value) || (isRecord(value) && value['type'] === 'builtin' && value['id'] === 'aurora')
+  (isFile(value) && value.kind !== 'audio') || (isRecord(value) && value['type'] === 'builtin' && value['id'] === 'aurora')
 
 const isTextSlide = (value: unknown): boolean =>
   isRecord(value) &&
@@ -55,10 +62,12 @@ const isMediaSlide = (value: unknown): boolean => {
   const { content, video, duration, fit } = value
   if (fit !== undefined && fit !== 'fit' && fit !== 'fill') return false
   if (!isRecord(content) || content['type'] !== 'media' || !isFile(content['media'])) return false
+  if (content['media'].kind === 'audio' && (!video || typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0)) return false
   const videoOk =
     video === undefined ||
-    (isRecord(video) && typeof video['sound'] === 'boolean' && typeof video['volume'] === 'number' && video['volume'] >= 0 && video['volume'] <= 1)
-  return videoOk && (duration === undefined || (typeof duration === 'number' && duration >= 0))
+    (isRecord(video) && (video['end'] === undefined || (content['media'].kind === 'video' && isVideoEnd(video['end']))) &&
+      typeof video['sound'] === 'boolean' && typeof video['volume'] === 'number' && video['volume'] >= 0 && video['volume'] <= 1)
+  return videoOk && (duration === undefined || (typeof duration === 'number' && Number.isFinite(duration) && duration >= 0))
 }
 
 const isMedia = (value: Record<string, unknown>): value is Record<string, unknown> & MediaItem =>
@@ -100,8 +109,17 @@ export function savedFrom(data: unknown): Saved | string {
     transition['seconds'] >= 0 && transition['seconds'] <= 2 ? { kind: 'fade' as const, seconds: transition['seconds'] } : null
   if (new Set(items.map((i) => i.id)).size !== items.length) return 'BAD_SERVICE'
   if (!isStyle(style) || (defaultBackground !== undefined && !isSpec(defaultBackground)) || !isStyle(appStyle)) return 'BAD_STYLE'
+  const base = emptyService()
+  if (service.layerOpacity !== undefined) {
+    if (!isRecord(service.layerOpacity)) return 'BAD_STYLE'
+    for (const layer of base.layers) {
+      const opacity = service.layerOpacity[layer.kind]
+      if (!isOpacity(opacity)) return 'BAD_STYLE'
+      layer.opacity = opacity
+    }
+  }
   return {
-    service: { ...emptyService(), name, items, ...(fade && { transition: fade }), ...(style ? { style } : {}), ...(defaultBackground ? { defaultBackground } : {}) },
+    service: { ...base, name, items, ...(fade && { transition: fade }), ...(style ? { style } : {}), ...(defaultBackground ? { defaultBackground } : {}) },
     appStyle: appStyle ?? {},
   }
 }

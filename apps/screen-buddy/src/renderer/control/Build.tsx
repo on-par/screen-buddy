@@ -1,13 +1,29 @@
 // Build view (spec 4.3, mockup 02): lyric paper, section clusters, arrangement strip, footer with Add to service.
 // The split itself is the shared pure function (spec 8); this file only renders it and sends actions.
-import { useMemo, useState } from 'react'
-import { splitLyrics, type LinesPerSlide } from '../../shared/lyrics'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { keepArrangement, splitLyrics, type LinesPerSlide } from '../../shared/lyrics'
 import type { Snapshot } from '../../shared/model'
 import type { ControlView, ItemView } from '../../shared/view'
 import { SongScope, type SongEdit } from './SongScope'
 import { MusicIcon } from './icons'
 import { act, Popover } from './parts'
 import { Preview } from './Preview'
+
+const LINE_CHOICES: LinesPerSlide[] = [1, 2, 3, 4]
+
+/** The Build view's lines-per-slide control (spec 4.3), in the toolbar. */
+export function Lines({ lines, setLines }: { lines: LinesPerSlide; setLines: (n: LinesPerSlide) => void }) {
+  return (
+    <div className="lines" role="group" aria-label="Lines per slide">
+      Lines
+      {LINE_CHOICES.map((n) => (
+        <button key={n} type="button" aria-pressed={n === lines} onClick={() => setLines(n)}>
+          {n}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 const SECTION_COLORS = ['#5eead4', '#a5b4fc', '#fcd34d', '#f9a8d4']
 const PLACEHOLDER = 'Paste lyrics here. Add labels like Verse 1 or Chorus if you want, or just leave blank lines between parts.'
@@ -187,6 +203,7 @@ export function Build({
   onImport: () => void
 }) {
   const [error, setError] = useState<string | null>(null)
+  const [editingSong, setEditingSong] = useState<ItemView | null>(null)
   const item = mode === 'item' ? (view.items.find((i) => i.id === view.selectedItemId) ?? null) : null
   const [pending, setPending] = useState<SongEdit | null>(null)
   const applyEdit = (change: SongEdit) => {
@@ -261,6 +278,9 @@ export function Build({
         <div className="paper collapsed glass">
           <MusicIcon />
           <strong>{item?.title}</strong>
+          {item?.kind === 'song' && (
+            <button type="button" className="btn" onClick={() => setEditingSong(item)}>Edit lyrics</button>
+          )}
           <span className="mute">Click a slide to edit it. It changes everywhere that section repeats.</span>
           {item?.notes.length ? (
             <ul className="notes-list" aria-label="Speaker notes">{item.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
@@ -268,6 +288,8 @@ export function Build({
         </div>
       )}
 
+      {editingSong && <LyricEditor item={editingSong} live={view.onAir && view.onScreenItem === editingSong.id}
+        close={() => setEditingSong(null)} />}
       {pending && <SongScope title={item?.title ?? ''} onChoose={scope => {
         setPending(null)
         if (scope) applyEdit({ ...pending, scope })
@@ -320,5 +342,55 @@ export function Build({
         </button>
       </div>
     </div>
+  )
+}
+
+function LyricEditor({ item, live, close }: { item: ItemView; live: boolean; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => { dialog.current?.showModal() }, [])
+  const [lyrics, setLyrics] = useState(() => item.sections.map(section =>
+    [section.name, ...section.slides.flatMap(slide => slide.lines)].join('\n')).join('\n\n'))
+  const [lines, setLines] = useState(item.linesPerSlide)
+  const [choosing, setChoosing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const split = useMemo(() => splitLyrics(lyrics, lines), [lyrics, lines])
+  const keep = split.ok && keepArrangement(item, split)
+  const save = async (scope: 'service' | 'library' | null) => {
+    setChoosing(false)
+    if (!scope) return
+    setBusy(true)
+    const result = await act({ type: 'edit_lyrics', itemId: item.id, linesPerSlide: lines, lyrics, scope })
+    setBusy(false)
+    if (result?.ok) close()
+    else setError(result?.error ?? 'Could not save lyrics.')
+  }
+  return (
+    <dialog ref={dialog} className="lyric-editor glass" aria-label="Edit lyrics" onCancel={close}>
+      <header>
+        <h2>{item.title}</h2>
+        <Lines lines={lines} setLines={setLines} />
+      </header>
+      <div className="lyric-columns">
+        <textarea aria-label="Lyrics" spellCheck={false} value={lyrics}
+          onChange={event => { setError(''); setLyrics(event.target.value) }} />
+        <div className="lyric-split" aria-label="Slide preview">
+          {split.ok ? split.sections.map((section, index) => (
+            <section key={index}>
+              <strong>{section.name}</strong>
+              {section.slides.map((slide, i) => <p key={i}>{slide.join('\n')}</p>)}
+            </section>
+          )) : <span role="alert">{split.error}</span>}
+        </div>
+      </div>
+      <span className="mute">Saving rebuilds slide breaks. {keep ? 'Your arrangement stays the same.' : 'The new section order replaces your arrangement.'}</span>
+      {live && <span className="warn-text">Take another cue or end the show before saving this song.</span>}
+      {error && <span role="alert" className="warn-text">{error}</span>}
+      <footer>
+        <button type="button" className="btn" onClick={close}>Cancel</button>
+        <button type="button" className="btn primary" disabled={busy || live || !split.ok} onClick={() => setChoosing(true)}>Save lyrics</button>
+      </footer>
+      {choosing && <SongScope title={item.title} onChoose={scope => void save(scope)} />}
+    </dialog>
   )
 }

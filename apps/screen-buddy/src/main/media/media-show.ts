@@ -3,6 +3,9 @@
 import type { Item, Service, SnapshotLayer } from '../../shared/model'
 import {
   fileRef,
+  isVideoEnd,
+  positionAt,
+  type VideoEnd,
   mediaUrl,
   type BackgroundSpec,
   type FileRef,
@@ -22,7 +25,7 @@ export const mediaCues = (item: MediaItem): Cue[] =>
     itemId: item.id,
     cueIndex,
     slide,
-    sectionName: slide.content.media.kind === 'video' ? 'Video' : 'Image',
+    sectionName: slide.content.media.kind === 'audio' ? 'Audio' : slide.content.media.kind === 'video' ? 'Video' : 'Image',
   }))
 
 /** The words of a cue's slide; a media slide has none. */
@@ -50,19 +53,33 @@ export function backgroundFor(service: Service, item: Item | undefined): Backgro
   return service.defaultBackground ?? THEME_BACKGROUND
 }
 
-/** The video clock for a cue that just went live: a video starts from 0 a little ahead (G11); anything else has none. */
-export function videoForCue(item: Item | undefined, slideId: string, now: number): VideoPlayback | null {
+/** Off-air audio waits for Go Live. Video previews and live cues share the scheduled clock. */
+export function videoForCue(item: Item | undefined, slideId: string, now: number, onAir = true): VideoPlayback | null {
   const slide = mediaSlide(item, slideId)
-  if (!item || !slide || slide.content.media.kind !== 'video') return null
-  return { itemId: item.id, slideId, duration: slide.duration ?? 0, playing: true, startAt: now + START_AHEAD_MS }
+  if (!item || !slide || slide.content.media.kind === 'image') return null
+  const base = { itemId: item.id, slideId, duration: slide.duration ?? 0 }
+  return !onAir && slide.content.media.kind === 'audio'
+    ? { ...base, playing: false, position: 0, queued: true }
+    : { ...base, playing: true, startAt: now + START_AHEAD_MS }
 }
 
-export const clockOf = (video: VideoPlayback): VideoClock =>
-  video.playing ? { playing: true, startAt: video.startAt } : { playing: false, position: video.position }
+export function isAudioCue(service: Service, playback: VideoPlayback): boolean {
+  const item = service.items.find(i => i.id === playback.itemId)
+  return mediaSlide(item, playback.slideId)?.content.media.kind === 'audio'
+}
+
+export function endOfCue(service: Service, video: VideoPlayback): VideoEnd {
+  const item = service.items.find(i => i.id === video.itemId)
+  return mediaSlide(item, video.slideId)?.video?.end ?? 'hold'
+}
+
+export const clockOf = (video: VideoPlayback, end?: VideoEnd): VideoClock =>
+  video.playing ? { playing: true, startAt: video.startAt, ...(end === 'loop' && { loop: true }) }
+    : { playing: false, position: video.position }
 
 /** Gives the live media layer its clock and lists the next cue's video to load ahead (Q-X 5). */
-export function withMedia(layers: SnapshotLayer[], video: VideoPlayback | null, next: Cue | null): { layers: SnapshotLayer[]; preload?: string[] } {
-  const timed = layers.map((l) => (l.kind === 'media' && video && l.media.kind === 'video' ? { ...l, clock: clockOf(video) } : l))
+export function withMedia(layers: SnapshotLayer[], video: VideoPlayback | null, next: Cue | null, end?: VideoEnd): { layers: SnapshotLayer[]; preload?: string[] } {
+  const timed = layers.map((l) => (l.kind === 'media' && video && l.media.kind === 'video' ? { ...l, clock: clockOf(video, end) } : l))
   const media = next?.slide.content.type === 'media' ? next.slide.content.media : null
   return media?.kind === 'video' ? { layers: timed, preload: [mediaUrl(media.path)] } : { layers: timed }
 }
@@ -91,7 +108,7 @@ export const isFile = (value: unknown): value is FileRef =>
   value['type'] === 'file' &&
   isText(value['path']) &&
   value['path'].startsWith('/') &&
-  (value['kind'] === 'image' || value['kind'] === 'video') &&
+  (value['kind'] === 'image' || value['kind'] === 'video' || value['kind'] === 'audio') &&
   isText(value['name'])
 
 export function isSpec(value: unknown): value is BackgroundSpec {
@@ -101,7 +118,7 @@ export function isSpec(value: unknown): value is BackgroundSpec {
   const ok =
     media['type'] === 'color'
       ? isText(media['value']) && /^#[0-9a-f]{6}$/i.test(media['value'])
-      : media['type'] === 'media' && (isFile(media['ref']) || (isRecord(media['ref']) && media['ref']['type'] === 'builtin' && media['ref']['id'] === 'aurora'))
+      : media['type'] === 'media' && ((isFile(media['ref']) && media['ref'].kind !== 'audio') || (isRecord(media['ref']) && media['ref']['type'] === 'builtin' && media['ref']['id'] === 'aurora'))
   return ok && typeof dim === 'number' && dim >= 0 && dim <= 0.8
 }
 
@@ -112,11 +129,13 @@ export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, u
   set_default_background: (a) => a['spec'] === null || isSpec(a['spec']),
   play_video: () => true,
   pause_video: () => true,
-  seek_video: (a) => typeof a['seconds'] === 'number' && Number.isFinite(a['seconds']),
+  seek_video: (a) => typeof a['seconds'] === 'number' && Number.isFinite(a['seconds']) &&
+    ((a['itemId'] === undefined && a['slideId'] === undefined) || (isText(a['itemId']) && isText(a['slideId']))),
   restart_video: () => true,
   set_cue_video: (a) =>
     isText(a['itemId']) &&
     isText(a['slideId']) &&
+    (a['end'] === undefined || isVideoEnd(a['end'])) &&
     (a['fit'] === undefined || a['fit'] === 'fit' || a['fit'] === 'fill') &&
     (a['sound'] === undefined || typeof a['sound'] === 'boolean') &&
     (a['volume'] === undefined || isUnit(a['volume'])),
@@ -137,10 +156,12 @@ export function pageMayAct(action: unknown, service: Service): boolean {
 const fail = (error: string): Applied => ({ ok: false, error })
 
 /** Pauses, plays, seeks or restarts the live video. Seeks and starts are scheduled a little ahead (G11). */
-function transport(video: VideoPlayback, action: MediaAction, now: number): VideoPlayback {
-  const position = video.playing ? Math.min(Math.max((now - video.startAt) / 1000, 0), video.duration) : video.position
+function transport(video: VideoPlayback, action: MediaAction, now: number, queue: boolean, end: VideoEnd): VideoPlayback {
+  const position = positionAt(clockOf(video, end), video.duration, now)
   const base = { itemId: video.itemId, slideId: video.slideId, duration: video.duration }
-  const playFrom = (seconds: number): VideoPlayback => ({ ...base, playing: true, startAt: now + START_AHEAD_MS - seconds * 1000 })
+  const playFrom = (seconds: number): VideoPlayback => queue
+    ? { ...base, playing: false, position: seconds, queued: true }
+    : { ...base, playing: true, startAt: now + START_AHEAD_MS - seconds * 1000 }
   switch (action.type) {
     case 'pause_video':
       return { ...base, playing: false, position }
@@ -150,11 +171,11 @@ function transport(video: VideoPlayback, action: MediaAction, now: number): Vide
       return video.playing ? video : playFrom(position)
     case 'seek_video': {
       const seconds = Math.min(Math.max(action.seconds, 0), video.duration)
-      return video.playing ? playFrom(seconds) : { ...base, playing: false, position: seconds }
+      return video.playing ? playFrom(seconds) : { ...video, position: seconds }
     }
     default:
       // Restart: 0:00, keeping play or pause (A3 §5.4).
-      return video.playing ? playFrom(0) : { ...base, playing: false, position: 0 }
+      return video.playing ? playFrom(0) : { ...video, position: 0 }
   }
 }
 
@@ -171,7 +192,7 @@ export function applyMedia(state: ShowState, action: MediaAction, now: number): 
         id: `${id}-1`,
         content: { type: 'media', media: { ...file, name: action.file.name } },
         edited: false,
-        ...(file.kind === 'video' && { video: { sound: true, volume: 1 }, duration: action.duration ?? 0 }),
+        ...(file.kind !== 'image' && { video: { sound: true, volume: 1 }, duration: action.duration ?? 0 }),
       }
       const item: MediaItem = { kind: 'media', id, title: action.file.name.replace(/\.[^.]+$/, ''), slides: [slide], loop: false }
       return { ok: true, state: { ...state, service: { ...service, items: [...service.items, item] }, selectedItemId: id } }
@@ -203,14 +224,37 @@ export function applyMedia(state: ShowState, action: MediaAction, now: number): 
       const item = service.items.find((i) => i.id === action.itemId)
       const slide = mediaSlide(item, action.slideId)
       if (!item || item.kind !== 'media' || !slide || (!slide.video && (!action.fit || action.volume !== undefined || action.sound !== undefined))) return fail('No such video cue.')
-      const video = slide.video && { ...slide.video, ...(action.sound !== undefined && { sound: action.sound }), ...(action.volume !== undefined && { volume: action.volume }) }
+      if (slide.content.media.kind === 'audio' && action.fit) return fail('Audio has no picture fit.')
+      if (action.end && (slide.content.media.kind !== 'video' || !slide.video)) return fail('Choose a video for an end mode.')
+      const video = slide.video && { ...slide.video, ...(action.end && { end: action.end }), ...(action.sound !== undefined && { sound: action.sound }), ...(action.volume !== undefined && { volume: action.volume }) }
       const slides = item.slides.map((s) => (s.id === slide.id ? { ...s, ...(video && { video }), ...(action.fit && { fit: action.fit }) } : s))
       const items = service.items.map((i) => (i.id === item.id ? { ...item, slides } : i))
-      return { ok: true, state: { ...state, service: { ...service, items } } }
+      let playback = state.video
+      if (action.end && playback?.playing && playback.itemId === item.id && playback.slideId === slide.id) {
+        const previous = slide.video?.end ?? 'hold'
+        const position = positionAt(clockOf(playback, previous), playback.duration, now)
+        if (previous === 'loop' && action.end !== 'loop' && playback.startAt < now) {
+          // Leaving a loop continues the current pass, even after multiple wraps.
+          playback = { ...playback, startAt: now - position * 1000 }
+        } else if (position >= playback.duration) {
+          // Choosing a new end mode on a finished clip must not unexpectedly take another cue.
+          playback = { itemId: item.id, slideId: slide.id, duration: playback.duration, playing: false, position }
+        }
+      }
+      return { ok: true, state: { ...state, service: { ...service, items }, video: playback } }
     }
     default: {
-      if (!state.video) return fail('No video is live.')
-      return { ok: true, state: { ...state, video: transport(state.video, action, now), changedAt: now } }
+      if (!state.video) return fail('No video or audio cue is live.')
+      if (action.type === 'seek_video' && action.itemId !== undefined &&
+          (action.itemId !== state.video.itemId || action.slideId !== state.video.slideId)) {
+        return fail('The active cue changed.')
+      }
+      const audioOnly = isAudioCue(service, state.video)
+      if (audioOnly && action.type === 'play_video' && service.layers.some(layer => layer.kind === 'slide' && layer.cleared)) {
+        return fail('Restore the Slide layer before playing audio.')
+      }
+      const queue = !state.onAir && audioOnly
+      return { ok: true, state: { ...state, video: transport(state.video, action, now, queue, endOfCue(service, state.video)), changedAt: now } }
     }
   }
 }

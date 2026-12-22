@@ -25,7 +25,7 @@ export function mediaLayerText(state: ShowState, layer: Layer): { name: string; 
   const slide = item?.kind === 'media' ? item.slides.find((s) => s.id === slideId) : undefined
   if (!item || !slide) return null
   if (!slide.video) return { name: item.title, detail: 'Image' }
-  return { name: item.title, detail: `Video · ${clockText(slide.duration ?? 0)} · sound ${slide.video.sound ? 'on' : 'off'}` }
+  return { name: item.title, detail: `${slide.content.media.kind === 'audio' ? 'Audio' : 'Video'} · ${clockText(slide.duration ?? 0)} · sound ${slide.video.sound ? 'on' : 'off'}` }
 }
 
 /** The transport for the live video cue, or null when none is live. */
@@ -36,12 +36,15 @@ export function videoView(state: ShowState): VideoView | null {
   const slide = item?.kind === 'media' ? item.slides.find((s) => s.id === video.slideId) : undefined
   if (!item || !slide) return null
   return {
+    ...(slide.content.media.kind === 'audio' && { audioOnly: true }),
+    ...(!video.playing && video.queued && { queued: true }),
     itemId: item.id,
     slideId: slide.id,
     title: item.title,
     url: mediaUrl(slide.content.media.path),
     duration: video.duration,
-    clock: clockOf(video),
+    clock: clockOf(video, slide.video?.end),
+    ...(slide.content.media.kind === 'video' && { end: slide.video?.end ?? 'hold' }),
     sound: slide.video?.sound ?? false,
     volume: slide.video?.volume ?? 1,
   }

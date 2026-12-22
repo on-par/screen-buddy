@@ -22,9 +22,22 @@
 .tag { font: 700 9.5px/1 var(--font-mono); letter-spacing: var(--type-mono-tracking); padding: 4px 7px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.1); }
 .tag.playing { color: #5eead4; }
 .tag.error, .tag.loading { color: var(--color-warn); }
-.transport-time { display: flex; align-items: baseline; gap: var(--space-8); }
-.remaining { font: 700 30px/1 var(--font-mono); }
-.transport progress { width: 100%; height: 4px; accent-color: #fff; }
+.transport-time { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px; }
+.remaining { font: 700 26px/1 var(--font-mono); }
+.timeline { color: #c4b5fd; }
+.timeline[data-preview=true] { color: #5eead4; }
+.timeline input {
+  appearance: none; display: block; width: 100%; height: 24px; margin: 0; padding: 0;
+  cursor: pointer; touch-action: none; border-radius: 4px;
+  color: inherit; background: linear-gradient(currentColor, currentColor) left center no-repeat,
+    linear-gradient(#ffffff30, #ffffff30) left center no-repeat;
+}
+.timeline input::-webkit-slider-thumb {
+  appearance: none; width: 13px; height: 13px; border-radius: 50%; background: currentColor;
+  box-shadow: 0 1px 4px #0008; transition: transform 100ms;
+}
+.timeline input:is(:hover, :active)::-webkit-slider-thumb { transform: scale(1.25); }
+.timeline input:disabled { cursor: default; opacity: 0.45; }
 .transport-row { display: flex; gap: 6px; align-items: center; }
 .transport-row .btn { flex: 1; white-space: nowrap; padding: 0 4px; height: 32px; }
 .media-controls .popover {
@@ -39,3 +52,9 @@
 }
 .media-controls .volume input { flex: 1; min-width: 0; padding: 0; accent-color: #b48cff; }
 .volume span { font: var(--type-mono); min-width: 36px; text-align: right; }
+.video-end { display: flex; align-items: center; gap: var(--space-8); }
+.video-end select {
+  flex: 1; min-width: 0; padding: 5px 8px; border-radius: 8px;
+  border: 1px solid var(--color-glass-edge); color: inherit;
+  background: rgba(0, 0, 0, .2); color-scheme: dark; font: inherit;
+}

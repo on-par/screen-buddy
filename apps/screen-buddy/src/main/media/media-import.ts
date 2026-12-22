@@ -10,6 +10,12 @@ export const CANT_PLAY = "Media can't be played. Convert it to H.264 MP4."
 /** The add_media action for a playable file, or the message for one that is refused (nothing is added). */
 export function importOutcome(path: string, probe: ProbeResult): { action: Extract<MediaAction, { type: 'add_media' }> } | { error: string } {
   const file = fileRef(path)
+  if (file.kind === 'audio') {
+    if (!probe.ok || !probe.duration || probe.duration < 0 || !Number.isFinite(probe.duration)) {
+      return { error: file.name + ': Could not decode audio. Try MP3 or WAV.' }
+    }
+    return { action: { type: 'add_media', file, duration: probe.duration } }
+  }
   if (!probe.ok || !probe.width || !probe.height) return { error: `${file.name}: ${CANT_PLAY}` }
   const duration = file.kind === 'video' && probe.duration !== null && Number.isFinite(probe.duration) ? probe.duration : null
   if (file.kind === 'video' && !duration) return { error: `${file.name}: ${CANT_PLAY}` }

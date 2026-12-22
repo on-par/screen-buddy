@@ -5,7 +5,7 @@
 export interface FileRef {
   type: 'file'
   path: string
-  kind: 'image' | 'video'
+  kind: 'image' | 'video' | 'audio'
   name: string
 }
 
@@ -15,8 +15,14 @@ export interface BackgroundSpec {
   dim: number
 }
 
-/** Per-cue video settings (A3 §10). `end` is 'stop' only so far: hold the last frame. */
+export const VIDEO_ENDS = { hold: 'Hold last frame', loop: 'Loop', clear: 'Clear slide', advance: 'Next cue' }
+export type VideoEnd = keyof typeof VIDEO_ENDS
+export const isVideoEnd = (value: unknown): value is VideoEnd =>
+  typeof value === 'string' && Object.hasOwn(VIDEO_ENDS, value)
+
+/** Older videos default to holding their last frame. */
 export interface VideoSettings {
+  end?: VideoEnd
   sound: boolean
   volume: number
 }
@@ -26,9 +32,9 @@ export interface MediaSlide {
   id: string
   content: { type: 'media'; media: FileRef }
   edited: boolean
-  /** Video only. */
+  /** Timed media only. */
   video?: VideoSettings
-  /** Seconds, from the import probe. Video only. */
+  /** Seconds, from the import probe. Timed media only. */
   duration?: number
 }
 
@@ -49,10 +55,10 @@ export type VideoPlayback = {
   itemId: string
   slideId: string
   duration: number
-} & ({ playing: true; startAt: number } | { playing: false; position: number })
+} & ({ playing: true; startAt: number } | { playing: false; position: number; queued?: boolean })
 
 /** What a renderer needs to play the live video cue in step with the others. */
-export type VideoClock = { playing: true; startAt: number } | { playing: false; position: number }
+export type VideoClock = { playing: true; startAt: number; loop?: boolean } | { playing: false; position: number }
 
 /** Actions on media (catalog names from A2 §13 and A3 §10). */
 export type MediaAction =
@@ -61,9 +67,9 @@ export type MediaAction =
   | { type: 'set_item_background'; itemId: string; spec: BackgroundSpec | null }
   | { type: 'play_video' }
   | { type: 'pause_video' }
-  | { type: 'seek_video'; seconds: number }
+  | { type: 'seek_video'; seconds: number; itemId?: string; slideId?: string }
   | { type: 'restart_video' }
-  | { type: 'set_cue_video'; itemId: string; slideId: string; sound?: boolean; volume?: number; fit?: 'fit' | 'fill' }
+  | { type: 'set_cue_video'; itemId: string; slideId: string; end?: VideoEnd; sound?: boolean; volume?: number; fit?: 'fit' | 'fill' }
 
 /** The live media cue on the Slide layer, as an output draws it. */
 export interface MediaSnapshotLayer {
@@ -71,7 +77,7 @@ export interface MediaSnapshotLayer {
   kind: 'media'
   media: FileRef
   opacity: number
-  /** Video only. */
+  /** Timed media only. */
   clock?: VideoClock
 }
 
@@ -93,13 +99,39 @@ export function pathOfUrl(url: string): string | null {
   }
 }
 
-const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif'])
+const TYPES = new Map(Object.entries({
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  flac: 'audio/flac',
+  ogg: 'audio/ogg',
+  opus: 'audio/ogg',
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+}))
 
-/** The file's kind by extension: images by name, everything else is tried as video. */
-export function fileRef(path: string): FileRef {
+export const mediaExtensions = [...TYPES.keys()]
+
+export function contentType(path: string): string {
   const name = path.split('/').at(-1) ?? path
   const extension = name.includes('.') ? (name.split('.').at(-1) ?? '').toLowerCase() : ''
-  return { type: 'file', path, kind: IMAGE_EXTENSIONS.has(extension) ? 'image' : 'video', name }
+  return TYPES.get(extension) ?? 'application/octet-stream'
+}
+
+/** The file's kind by extension: unknown formats are tried as video. */
+export function fileRef(path: string): FileRef {
+  const name = path.split('/').at(-1) ?? path
+  const type = contentType(name)
+  const kind = type.startsWith('audio/') ? 'audio' : type.startsWith('image/') ? 'image' : 'video'
+  return { type: 'file', path, kind, name }
 }
 
 /** How much to scale a picture of `src` size on a `dst` frame: fit shows it all (bars), fill covers (crop). */
@@ -115,9 +147,16 @@ export function fitScale(
   return { x: ratio, y: 1 }
 }
 
+/** Output sync needs negative targets before the scheduled start. Loop from the same clock on every device. */
+export function playbackTarget(clock: VideoClock, duration: number, now: number): number {
+  if (!clock.playing) return clock.position
+  const elapsed = (now - clock.startAt) / 1000
+  return clock.loop && duration > 0 && elapsed >= duration ? elapsed % duration : elapsed
+}
+
 /** Seconds into the video at `now`, clamped to its length. */
 export function positionAt(clock: VideoClock, duration: number, now: number): number {
-  const position = clock.playing ? (now - clock.startAt) / 1000 : clock.position
+  const position = playbackTarget(clock, duration, now)
   return Math.min(Math.max(position, 0), duration)
 }
 

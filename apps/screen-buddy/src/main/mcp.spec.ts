@@ -1,0 +1,94 @@
+import { request } from 'node:http'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { DisplayInfo } from '../shared/model'
+import { FakeDisplays } from './fake-displays'
+import { controlMcp } from './mcp'
+import { runShow } from './outputs'
+import { readServiceFile } from './service-session'
+import { emptyService } from './songs'
+
+const laptop: DisplayInfo = { id: '1', label: 'Built-in', bounds: { x: 0, y: 0, width: 1512, height: 982 } }
+
+function setUp() {
+  const windows = { open: () => ({ show: () => undefined, close: () => undefined }) }
+  const control = { getBounds: () => ({ x: 10, y: 10, width: 1440, height: 900 }), setBounds: () => undefined }
+  const show = runShow(new FakeDisplays([laptop]), windows, control, emptyService(), () => 1_000, {}, [], [], readServiceFile)
+  return { show, mcp: controlMcp(show) }
+}
+
+interface Reply { status: number; body: string }
+
+/** A raw HTTP request, so a test can send any Host, Origin or token, as another program on the network could. */
+function send(headers: Record<string, string>, body: unknown, method = 'POST', path = '/mcp'): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port: 7412, path, method, headers, agent: false }, (res) => {
+      let text = ''
+      res.setEncoding('utf8')
+      res.on('data', (chunk: string) => { text += chunk })
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body: text }))
+    })
+    req.on('error', reject)
+    req.end(body === undefined ? undefined : JSON.stringify(body))
+  })
+}
+
+const call = (id: number, name: string, args: Record<string, unknown> = {}) =>
+  ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })
+
+let stop: (() => unknown) | undefined
+afterEach(() => { stop?.() })
+
+describe('local MCP', () => {
+  it('is off until enabled, and hands out no credentials while off', () => {
+    const { mcp } = setUp()
+    expect(mcp.status().enabled).toBe(false)
+    expect(mcp.credential('token')).toBeUndefined()
+  })
+
+  it('answers only a caller with the session token, the right Host and no foreign Origin', async () => {
+    const { mcp } = setUp()
+    stop = mcp.stop
+    expect(await mcp.enable(true)).toMatchObject({ enabled: true, url: 'http://127.0.0.1:7412/mcp' })
+    const token = String(mcp.credential('token'))
+    const good = { Host: '127.0.0.1:7412', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+    const ping = { jsonrpc: '2.0', id: 1, method: 'ping' }
+
+    expect((await send({ ...good, Authorization: '' }, ping)).status).toBe(401)
+    expect((await send({ ...good, Authorization: `Bearer ${token.slice(1)}x` }, ping)).status).toBe(401)
+    // DNS rebinding: a web page that renamed itself to this address still sends its own Host or Origin.
+    expect((await send({ ...good, Host: 'evil.example:7412' }, ping)).status).toBe(403)
+    expect((await send({ ...good, Origin: 'https://evil.example' }, ping)).status).toBe(403)
+    expect((await send(good, ping, 'GET')).status).toBe(405)
+    expect((await send(good, ping, 'POST', '/other')).status).toBe(404)
+    expect((await send({ ...good, 'Content-Type': 'text/plain' }, ping)).status).toBe(415)
+
+    const ok = await send(good, ping)
+    expect(ok.status).toBe(200)
+    expect(JSON.parse(ok.body)).toEqual({ jsonrpc: '2.0', id: 1, result: {} })
+  })
+
+  it('runs tools against the show, never from a notification, and stops answering once turned off', async () => {
+    const { show, mcp } = setUp()
+    stop = mcp.stop
+    await mcp.enable(true)
+    const headers = { Host: '127.0.0.1:7412', Authorization: `Bearer ${String(mcp.credential('token'))}`, 'Content-Type': 'application/json' }
+    const song = { title: 'Amazing Grace', lyrics: 'Amazing grace, how sweet the sound\nThat saved a wretch like me', linesPerSlide: 2 }
+
+    const notification = { jsonrpc: '2.0', method: 'tools/call', params: { name: 'add_song_from_lyrics', arguments: song } }
+    expect((await send(headers, notification)).status).toBe(202)
+    expect(show.state().service.items).toHaveLength(0)
+
+    const added = await send(headers, call(2, 'add_song_from_lyrics', song))
+    expect(JSON.parse(added.body)).toMatchObject({ id: 2, result: { content: [{ type: 'text' }] } })
+    expect(added.body).not.toContain('isError')
+    expect(show.state().service.items.map((i) => i.title)).toEqual(['Amazing Grace'])
+
+    expect(JSON.parse((await send(headers, call(3, 'delete_everything'))).body)).toMatchObject({ error: { code: -32602 } })
+    expect(JSON.parse((await send(headers, { jsonrpc: '2.0', id: 4, method: 'nope' })).body)).toMatchObject({ error: { code: -32601 } })
+    expect((await send(headers, '{not json')).status).toBe(400)
+
+    expect(mcp.stop().enabled).toBe(false)
+    expect(mcp.credential('token')).toBeUndefined()
+    await expect(send(headers, { jsonrpc: '2.0', id: 5, method: 'ping' })).rejects.toThrow()
+  })
+})

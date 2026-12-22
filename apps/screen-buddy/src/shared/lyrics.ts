@@ -216,3 +216,9 @@ export function splitLyrics(text: string, linesPerSlide: LinesPerSlide): SplitRe
   const sections = drafts.map((d) => ({ name: d.name, slides: d.body.flatMap((s) => splitStanza(s, linesPerSlide)) }))
   return { ok: true, sections, arrangement }
 }
+
+/** Keep custom repeats when editing the same sections. Explicit repeats or a new structure define a new order. */
+export function keepArrangement(before: { sections: { name: string }[] }, after: { sections: { name: string }[]; arrangement: unknown[] }): boolean {
+  return before.sections.length === after.sections.length && after.sections.length === after.arrangement.length &&
+    before.sections.every((section, index) => section.name === after.sections[index]?.name)
+}

@@ -153,7 +153,7 @@ function roundedBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: numb
 }
 
 /** Lower third (spec 13.7): title over subtitle in a dark box, bottom left, inside the safe area. */
-function lowerThirdCanvas(title: string, subtitle: string, width: number, height: number): HTMLCanvasElement {
+function lowerThirdCanvas(title: string, subtitle: string, width: number, height: number, banner: boolean): HTMLCanvasElement {
   const [canvas, ctx] = drawingSurface(width, height)
   if (!ctx) return canvas
   const titleSize = height * 0.05
@@ -166,7 +166,7 @@ function lowerThirdCanvas(title: string, subtitle: string, width: number, height
   const boxWidth = Math.min(width * 0.88, Math.max(titleWidth, subWidth) + pad * 3)
   const boxHeight = pad * 2 + (title ? titleSize * 1.2 : 0) + (subtitle ? subSize * 1.3 : 0)
   const x = width * 0.06
-  const y = height * 0.9 - boxHeight
+  const y = height * (banner ? 0.77 : 0.9) - boxHeight
   roundedBox(ctx, x, y, boxWidth, boxHeight, 'rgba(13, 14, 18, 0.86)')
   ctx.fillStyle = '#6366F1'
   ctx.fillRect(x, y + pad, pad * 0.3, boxHeight - pad * 2)
@@ -375,7 +375,7 @@ export function createCompositor(
   return {
     canvas,
     draw(snapshot, width, height, seconds) {
-      const now = Date.now()
+      const now = Date.now() + (snapshot.clockOffset ?? 0)
       const overlayTexture = (layer: Extract<SnapshotLayer, { kind: 'overlay' }>, w: number, h: number, strip: boolean) => {
         const text = overlayText(layer.overlay, now)
         return textureFor(JSON.stringify([w, h, strip, layer.overlay, text]), () => overlayCanvas(layer.overlay, text, w, h, strip))
@@ -408,7 +408,7 @@ export function createCompositor(
           if (layer.lines.length === stage.current.length && layer.lines.every((line, i) => line === stage.current[i])) hasCurrent = true
           words(layer.lines, 5, '#FFFFFF', currentHeight, layer.opacity)
         }
-        if (!hasCurrent) words(stage.current, 5, '#FFFFFF', currentHeight, opacity)
+        if (!hasCurrent) words(stage.current, 5, '#FFFFFF', currentHeight, opacity * (stage.currentOpacity ?? 1))
         gl.viewport(0, clockHeight, width, nextHeight)
         drawSolid('#16161d', opacity, 0)
         gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -437,17 +437,18 @@ export function createCompositor(
             gl.uniform1f(gl.getUniformLocation(aurora, 'uDim'), layer.dim)
           } else {
             // A background file covers the screen; until it has a frame (or when it is missing) it is plain dark.
-            const frame = media?.frame(bg.ref)
+            const frame = media?.frame(bg.ref, 'background')
             if (frame) drawTexture(mediaTexture(frame), layer.opacity, layer.dim, fitScale(frame, frameSize, 'fill'))
             else drawSolid(PLAIN_DARK, layer.opacity, layer.dim)
           }
         } else if (layer.kind === 'media') {
-          const frame = media?.frame(layer.media)
+          const frame = media?.frame(layer.media, 'cue')
           if (!frame) continue
           drawTexture(mediaTexture(frame), layer.opacity, 0, fitScale(frame, frameSize, layer.fit ?? 'fit'))
         } else if (layer.kind === 'lowerThird') {
           const { title, subtitle } = layer
-          drawTexture(textureFor(JSON.stringify([width, height, 'lowerThird', title, subtitle]), () => lowerThirdCanvas(title, subtitle, width, height)), layer.opacity, 0, { x: 1, y: 1 })
+          const banner = snapshot.layers.some(l => l.kind === 'overlay' && l.overlay.type === 'message' && l.overlay.placement === 'banner')
+          drawTexture(textureFor(JSON.stringify([width, height, 'lowerThird', title, subtitle, banner]), () => lowerThirdCanvas(title, subtitle, width, height, banner)), layer.opacity, 0, { x: 1, y: 1 })
         } else if (layer.kind === 'overlay') {
           drawTexture(overlayTexture(layer, width, height, false), layer.opacity, 0, { x: 1, y: 1 })
         } else {

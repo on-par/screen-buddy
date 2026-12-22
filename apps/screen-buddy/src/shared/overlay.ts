@@ -1,6 +1,6 @@
 // What an overlay reads at a moment: the countdown's time left, the clock, or the message (spec 13.7).
 import { clockText } from './media'
-import type { OverlayPicture } from './model'
+import type { Overlay, OverlayPicture } from './model'
 
 /** "9:41 AM" or "09:41" in local time. */
 export function clockFace(now: number, hour24: boolean): string {
@@ -12,8 +12,8 @@ export function clockFace(now: number, hour24: boolean): string {
 }
 
 /** The overlay's text at `now`. A countdown stops at 0:00. */
-export function overlayText(overlay: OverlayPicture, now: number): string {
-  if (overlay.type === 'countdown') return clockText((overlay.endsAt - now) / 1000)
+export function overlayText(overlay: OverlayPicture | Overlay, now: number): string {
+  if (overlay.type === 'countdown') return clockText(Math.ceil((overlay.endsAt - (overlay.pausedAt ?? now)) / 1000))
   if (overlay.type === 'clock') return clockFace(now, overlay.hour24)
   return overlay.text
 }

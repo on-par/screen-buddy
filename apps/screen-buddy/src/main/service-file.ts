@@ -89,7 +89,13 @@ function isLayers(value: unknown, items: Item[]): value is Layer[] {
     if (!isLayerContent({ layer: layer['kind'], content }) || !isRecord(content)) return false
     // A running countdown names a Countdown item and the moment it ends (spec 13.7).
     return content['type'] !== 'countdown' ||
-      (typeof content['endsAt'] === 'number' && items.some((item) => item.kind === 'countdown' && item.id === content['itemId']))
+      (Number.isSafeInteger(content['endsAt']) &&
+        (content['startedAt'] === undefined || Number.isSafeInteger(content['startedAt'])) &&
+        (content['pausedAt'] === undefined || Number.isSafeInteger(content['pausedAt'])) &&
+        (content['until'] === undefined || typeof content['until'] === 'string') &&
+        (content['itemId'] === undefined
+          ? Number.isSafeInteger(content['startedAt'])
+          : items.some((item) => item.kind === 'countdown' && item.id === content['itemId'])))
   })
 }
 

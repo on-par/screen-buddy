@@ -1,0 +1,17 @@
+.media-still {
+  position: relative; display: block; width: 100%; height: 100%; overflow: hidden;
+  background: #090a0f; pointer-events: none;
+}
+.media-still canvas { display: block; width: 100%; height: 100%; }
+.media-still b {
+  position: absolute; bottom: 6px; right: 6px; padding: 4px 6px; border-radius: 5px;
+  color: white; background: rgba(0, 0, 0, .78); font: 600 11px/1 var(--font-mono);
+}
+.service-tab .media-still { flex: none; width: 46px; height: 26px; border-radius: 5px; }
+.service-tab .media-still b { inset: auto 1px 1px auto; padding: 2px 3px; font-size: 9px; }
+.media-still b.unavailable { color: var(--color-warn); }
+.media-still.audio-tile {
+  display: grid; place-items: center; color: #99f6e4;
+  background: linear-gradient(135deg, #123038, #181935);
+}
+.audio-tile svg { position: absolute; width: 35%; height: 45%; }

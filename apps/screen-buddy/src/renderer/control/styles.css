@@ -319,3 +319,18 @@ button.card-title:hover { background: rgba(255, 255, 255, 0.08); }
 @media (prefers-reduced-motion: no-preference) {
   .status-dot.opening { animation: opening-pulse 600ms ease-in-out infinite alternate; }
 }
+
+.mcp-toggle[data-enabled='true'] { color: var(--color-ok); }
+.popover.mcp-settings { width: 408px; max-height: calc(100vh - 110px); overflow: auto; gap: var(--space-12); padding: var(--space-16); }
+.mcp-settings strong { color: var(--color-warn); }
+.mcp-settings code { font: var(--type-mono); font-size: 12px; }
+.mcp-access { display: flex; gap: var(--space-8); }
+.mcp-access select { flex: 1; color: var(--color-text); }
+.mcp-fingerprint { overflow-wrap: anywhere; user-select: text; }
+.popover.service-check { width: 368px; max-height: calc(100vh - 108px); overflow: auto; white-space: normal; overflow-wrap: anywhere; }
+.service-check > * { flex-shrink: 0; }
+.service-check .row > div { min-width: 0; }
+@media (max-width: 1450px) {
+  .toolbar { gap: 7px; }
+  .toolbar .brand { font-size: 0; gap: 0; }
+}

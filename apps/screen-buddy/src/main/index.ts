@@ -2,7 +2,9 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import { basename } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu, type WebContents } from 'electron'
+import { portableFilter, presentationFiles } from './file-menu'
+import { controlMcp } from './mcp'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type WebContents } from 'electron'
 import { amazingGraceService } from './amazing-grace.fixture'
 import type { DisplayProvider } from './displays'
 import { electronDisplays } from './electron-displays'
@@ -64,6 +66,21 @@ function start(): void {
   const files = workspaceFiles(folder)
   const sample = { ...amazingGraceService(), transition: { kind: 'fade' as const, seconds: 0.4 } }
   const show = runShow(displays, outputs, control, firstRun ? sample : emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile)
+  const mcp = controlMcp(show)
+  const isControl = (event: Electron.IpcMainInvokeEvent) =>
+    event.sender === controlContents && event.senderFrame === event.sender.mainFrame
+  ipcMain.handle('mcp:status', event => isControl(event) ? mcp.status() : { enabled: false, addresses: [] })
+  ipcMain.handle('mcp:enable', (event, enabled: unknown, address: unknown) =>
+    isControl(event) && typeof enabled === 'boolean' && (address === undefined || typeof address === 'string')
+      ? mcp.enable(enabled, address) : { enabled: false, addresses: [] })
+  ipcMain.handle('mcp:copy', async (event, field: unknown) => {
+    if (!isControl(event)) return false
+    const value = mcp.credential(field)
+    if (!value) return false
+    await clipboard.writeText(value)
+    return true
+  })
+  control.webContents.on('render-process-gone', () => mcp.stop())
   show.setFile({ recent: files.recent })
   // The first run shows Amazing Grace on its first cue, as an untouched new service (not unsaved work).
   if (firstRun) {
@@ -72,6 +89,7 @@ function start(): void {
   }
   const offSave = show.onChange(() => files.save(show.state()))
   const session = serviceSession(show, folder, files.legacy(), () => app.quit())
+  const presentations = presentationFiles(control, show, session)
   const title = () => {
     if (control.isDestroyed()) return
     control.setTitle(session.title())
@@ -91,9 +109,9 @@ function start(): void {
     },
     saveAs,
     open: async () => {
-      const answer = await dialog.showOpenDialog(control, { properties: ['openFile'], filters })
+      const answer = await dialog.showOpenDialog(control, { properties: ['openFile'], filters: [...filters, portableFilter] })
       const [path] = answer.filePaths
-      if (!answer.canceled && path) session.open(path)
+      if (!answer.canceled && path) await presentations.openFile(path)
     },
     create: () => session.create(),
   }
@@ -105,6 +123,7 @@ function start(): void {
       submenu: [
         { label: 'New Service', accelerator: 'CmdOrCtrl+N', registerAccelerator: false, click: run(commands.create) },
         { label: 'Open…', accelerator: 'CmdOrCtrl+O', registerAccelerator: false, click: run(commands.open) },
+        { label: 'Export Portable Presentation…', click: run(presentations.exportFile) },
         { type: 'separator' },
         { label: 'Save', accelerator: 'CmdOrCtrl+S', registerAccelerator: false, click: run(commands.save) },
         { label: 'Save As…', accelerator: 'Shift+CmdOrCtrl+S', registerAccelerator: false, click: run(commands.saveAs) },
@@ -183,16 +202,19 @@ function start(): void {
   loadPage(control, 'control')
   control.webContents.once('did-finish-load', () => {
     session.start()
+  presentations.listen()
     title()
   })
 
   control.on('closed', () => {
     clearTimeout(settle)
     unsubscribe()
+    mcp.stop()
     stopMedia()
     offSave()
     offTitle()
     session.ended()
+    presentations.stop()
     session.stop()
     app.off('before-quit', beforeQuit)
     show.stop()

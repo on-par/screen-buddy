@@ -35,7 +35,7 @@ export function keyAction(press: KeyPress, layers: { kind: LayerKind; cleared: b
     const { clock, duration, itemId, slideId, sound } = video
     const position = positionAt(clock, duration, now)
     switch (press.key.toLowerCase()) {
-      case 'k': return { type: clock.playing && position < duration ? 'pause_video' : 'play_video' }
+      case 'k': return { type: video.queued || (clock.playing && position < duration) ? 'pause_video' : 'play_video' }
       case 'r': return { type: 'restart_video' }
       case 'm': return { type: 'set_cue_video', itemId, slideId, sound: !sound }
     }

@@ -20,6 +20,9 @@ export interface DisplayInfo {
 
 export type LayerKind = 'background' | 'slide' | 'lowerThird' | 'overlay'
 
+export const isOpacity = (value: unknown): value is number =>
+  typeof value === 'number' && value >= 0 && value <= 1
+
 export type MediaRef = { type: 'builtin'; id: 'aurora' } | FileRef
 
 export interface Slide {
@@ -79,18 +82,15 @@ export interface LowerThird {
 
 /** Overlay content (spec 13.7, 16). A countdown keeps when it ends, so every screen counts to the same moment. */
 export type Overlay =
-  | { type: 'countdown'; itemId: string; endsAt: number }
+  | { type: 'countdown'; itemId?: string; endsAt: number; startedAt?: number; pausedAt?: number; until?: string }
   | { type: 'clock'; hour24: boolean }
   | { type: 'message'; text: string; placement: 'chip' | 'banner' }
 
-/** What the operator puts on Lower third or Overlay. A countdown is named by its item; Start works out when it ends. */
-export type LayerContentInput =
-  | { layer: 'lowerThird'; content: LowerThird }
-  | { layer: 'overlay'; content: { type: 'countdown'; itemId: string } | Extract<Overlay, { type: 'clock' | 'message' }> }
+export type OverlayInput = Exclude<Overlay, { type: 'countdown' }> | { type: 'countdown'; itemId: string; nextDay?: boolean } | { type: 'countdown'; seconds: number }
 
 /** An overlay as an output draws it: a countdown carries its end and title, the clock its hour format. */
 export type OverlayPicture =
-  | { type: 'countdown'; endsAt: number; title: string }
+  | { type: 'countdown'; endsAt: number; title: string; pausedAt?: number }
   | Extract<Overlay, { type: 'clock' | 'message' }>
 
 export interface Service {
@@ -142,6 +142,9 @@ export interface CueRef {
 
 /** Everything the operator (or a later API) can ask the show to do. Names follow spec 10.6. */
 export type Action =
+  | { type: 'set_layer_content'; layer: 'lowerThird'; content: LowerThird; opacity?: number }
+  | { type: 'set_layer_content'; layer: 'overlay'; content: OverlayInput; opacity?: number }
+  | { type: 'set_countdown_paused'; paused: boolean }
   | { type: 'add_screen'; layout?: Screen['layout']; name: string; target: { type: 'display'; displayId: string } | { type: 'window' } }
   | { type: 'assign_display'; screenId: string; displayId: string | null }
   | { type: 'remove_screen'; screenId: string }
@@ -156,9 +159,9 @@ export type Action =
   | { type: 'next' }
   | { type: 'prev' }
   | { type: 'clear_layer'; layer: LayerKind }
+  | { type: 'set_layer_opacity'; layer: LayerKind; opacity: number }
   | { type: 'restore_layer'; layer: LayerKind }
   | { type: 'clear_all' }
-  | ({ type: 'set_layer_content' } & LayerContentInput)
   | { type: 'add_library_song'; libraryId: string }
   | { type: 'add_song_from_lyrics'; title: string; lyrics: string; linesPerSlide?: 1 | 2 | 3 | 4; after?: string }
   | { type: 'add_countdown'; title: string; seconds?: number; until?: string; after?: string }
@@ -166,6 +169,7 @@ export type Action =
   | { type: 'import_notes'; name: string; text?: string; format?: 'txt' | 'md' | 'pdf' | 'paste'; paragraphs?: DocxParagraph[]; skipped?: Partial<Skipped> }
   | { type: 'close_notes' }
   | { type: 'add_notes'; items: NotesItemInput[]; after?: string }
+  | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4 }
   | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[] }
   | { type: 'set_arrangement'; scope?: 'service' | 'library'; itemId: string; sectionIds: string[] }
   | { type: 'rename_item'; scope?: 'service' | 'library'; itemId: string; title: string }
@@ -195,7 +199,8 @@ export type SnapshotLayer =
   | MediaSnapshotLayer
 
 export interface Snapshot {
-  stage?: { opacity?: number; current: string[]; next: string[] }
+  clockOffset?: number
+  stage?: { opacity?: number; currentOpacity?: number; current: string[]; next: string[] }
   layers: SnapshotLayer[]
   transition: { kind: 'cut' } | { kind: 'fade'; seconds: number }
   /** When this content takes effect (ms since epoch). */

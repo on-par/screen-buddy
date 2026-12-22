@@ -2,7 +2,7 @@
 
 Lyrics and slides for worship, church and events. An Electron app for macOS that puts content on any number of screens.
 
-First launch previews Amazing Grace. Choose Use a window to rehearse, or add a detected display. Choose Full for the audience or Stage for current and upcoming words and a clock. Click Lower third or Overlay in Layers to put up a name, a clock, a message or a countdown; a Countdown item has Start in its card. F3 and F4 clear them. Go Live opens the outputs. Screens lets you move or rename them. A disconnected display automatically rejoins the current cue when it can be identified safely.
+First launch previews Amazing Grace. Choose Use a window to rehearse, or add a detected display. Choose Full for the audience or Stage for current and upcoming words and a clock. Go Live opens the outputs. Screens lets you move or rename them. A disconnected display automatically rejoins the current cue when it can be identified safely.
 
 ## Run
 
@@ -11,6 +11,65 @@ nvm use          # Node 24
 npm ci
 npm run dev --workspace screen-buddy
 ```
+
+## Build and move a presentation
+
+Drag images, videos or audio from Finder onto the control window. Screen Buddy checks each file and appends playable cues in drop order. Supported formats include PNG, JPEG, WebP, GIF, MP4, MOV, M4V, WebM, MP3, WAV, M4A, AAC, FLAC, OGG and Opus. Playback depends on the codec.
+
+Select a song in Show, then choose **Edit slides → Edit lyrics**. Change the words or choose one to four lines per slide. Review the new slide breaks before saving to this service or updating the library song. Take another cue before editing the song currently on air.
+
+Use **File → Save** (⌘S) or **Save As** (⇧⌘S) to create a portable `.screenbuddy` file with the service order, songs, text, countdown items, styles, transitions, media and backgrounds. Finish applying edits before saving. Fonts must be available on the destination Mac.
+
+Use **File → Open** (⌘O) or **New Service** (⌘N) while off air. Opening keeps this Mac’s screen assignments, matches songs against its library and stores embedded media locally. Live cues, temporary graphics and playback positions reset. Screen Buddy automatically recovers the last working service on launch. Use Save to update the portable file explicitly.
+
+## Run media and timers
+
+- In Show, search the **Media** dock by title, filename or type. Choose a tile to take that cue. The dock asks before taking it live.
+- Select a song and choose **Background → This song** to pick an image or muted looping video from the dock or disk. **Use default** removes that song’s override. **All songs** changes the default for songs without an override.
+- Preview **Dim** from 0% to 80% for **This song** or **All songs**, then choose **Apply dim**. To remove dimming, choose **No dim** and apply it.
+- Open **Layers → Opacity** to adjust Background, Slide, Lower third and Overlay independently. Changes appear immediately on live screens. Click a percentage to restore that layer to 100%.
+- While off air, choose a sound output and start with the master volume low. In **Check Service** or **Sound output**, choose **Play test tone** to hear a 440 Hz tone for 1.5 seconds. Going live stops the tone.
+- Choose a sound output before playing audio. Taking an audio cue replaces the slide and keeps the background and overlays. Audio waits off air at the queued position until **Go Live**. Use **Unqueue** to prevent that start. Taking another cue stops the previous track. Clearing the Slide layer pauses it.
+- Drag the video or audio timeline to preview the destination time. Release to seek or press Escape to cancel. With the timeline focused, use the left and right arrows for one second or hold Shift for five seconds. K toggles playback or queuing, R restarts and M toggles sound.
+- Select a video and set **At end** to **Hold last frame** (the default), **Loop**, **Clear slide** or **Next cue**. The setting applies in rehearsal and live. **Next cue** holds the last frame if the video ends the service.
+- Open **Timers** to start a preset or save a duration or local deadline in the service. One timer at a time occupies the overlay on Full and Stage screens. **Hide** keeps it counting. Duration timers can pause and resume. A deadline counts down to the next occurrence of the chosen local time.
+
+## MCP control
+
+MCP starts off. Choose **MCP** on the toolbar. For local use, keep **This Mac only** and choose **Enable MCP**. Copy the URL and token into a Streamable HTTP client with the header `Authorization: Bearer <token>`.
+
+### Control from another computer
+
+1. Join both computers to the same trusted private IPv4 subnet. In **MCP → Allow connections**, select the presentation Mac’s LAN address and choose **Enable LAN MCP**. Turn off an existing session first. Allow local network access and incoming connections if macOS asks.
+2. Use **Copy URL** for the HTTPS endpoint on port 7412. Use **Copy PEM** to save the session certificate as `screen-buddy.pem` on the client. Compare `openssl x509 -in screen-buddy.pem -noout -fingerprint -sha256` with the fingerprint shown on the Mac. Configure the client to trust this certificate for this endpoint only.
+3. Transfer the bearer token privately and set the same Authorization header as above. Start with `get_show` and `list_screens`.
+
+**For clients that launch a command**, use this alternative with Node 24 on the other computer. Copy [screen-buddy-mcp.ts](apps/screen-buddy/src/main/screen-buddy-mcp.ts) there. Choose **Copy private JSON** on the Mac, transfer it securely, and save it in a file readable only by your account outside the repo. It includes the token, URL and certificate. Configure the MCP client with the following command and two absolute paths, replacing the examples.
+
+```json
+{
+  "mcpServers": {
+    "screen-buddy": {
+      "command": "node",
+      "args": ["/path/to/screen-buddy-mcp.ts", "/private/path/to/connection.json"]
+    }
+  }
+}
+```
+
+The adapter trusts the supplied certificate and forwards commands in order. Turning MCP off or quitting revokes access. Each new LAN session needs fresh credentials. Replace the private JSON and restart the adapter, or update the direct client's certificate and token. The certificate expires after seven days. If the Mac's address changes, restart LAN MCP. Keep certificate validation on and keep the port off the public internet.
+
+### Presentation controls
+
+- Inspect the service with `get_show`, then pass an `itemId` to `list_cues` for slide text and zero-based cue indices.
+- Use `search_library`, `add_library_song` or `add_song_from_lyrics` to prepare the service. Added songs are saved without going live.
+- Use `go_to_cue` with `itemId` and `cueIndex`, or step with `next` and `prev`.
+- Use `control_media` with a `command` of `play`, `pause` or `restart`. Use `seek_media` with the active `itemId` and whole `seconds`. Read the playhead and timer with `get_show`.
+- Use `start_service_timer` with a countdown `itemId` or `set_countdown_paused` with a boolean `paused` for a duration timer.
+- Use `set_lower_third`, `set_message`, `set_clock` or `start_countdown`. The operator can also choose **Lower third** or **Overlay** in the Layers dock.
+- Use `clear_layer` and `restore_layer` with a `layer` of `background`, `slide`, `lowerThird` or `overlay`. `clear_all` hides every layer while leaving the show running.
+
+**Cue and graphic commands affect live screens immediately.** Rehearse with a window first. Only the operator can start and end the show.
 
 ## Verify
 

@@ -1,6 +1,7 @@
 // The hidden audio window (G10): the only place sound plays. It follows main's plan (which file, which device,
 // muted or not) on the same clock as the screens, reports the Mac's sound outputs, and probes imports (G7).
 import { outputDevices } from '../../shared/audio'
+import { playbackTarget } from '../../shared/media'
 import { syncStep } from '../../shared/playback'
 import type { AudioPlan } from '../../shared/audio'
 
@@ -8,6 +9,12 @@ const warnCode = (where: string, error: unknown): void =>
   console.warn(`[screen-buddy] ${where} failed code=${error instanceof Error ? error.name : 'unknown'}`)
 
 const sound = document.createElement('audio')
+sound.addEventListener('error', () => {
+  const url = sound.getAttribute('src')
+  if (!url) return
+  console.warn(`[screen-buddy] audio-cue failed code=${sound.error?.code ?? 'UNKNOWN'}`)
+  window.audio.failed(url)
+})
 sound.preload = 'auto'
 sound.muted = true
 let plan: AudioPlan = { cue: null, sinkId: null, muted: true }
@@ -36,6 +43,7 @@ function follow(): void {
         switching = false
         sink = null
         warnCode('audio-sink', error)
+        if (plan.cue && plan.sinkId === wanted) window.audio.failed(plan.cue.url)
       },
     )
   }
@@ -50,7 +58,9 @@ function follow(): void {
   if (sound.getAttribute('src') !== cue.url) sound.src = cue.url
   sound.volume = cue.volume
   if (sound.readyState < HTMLMediaElement.HAVE_METADATA) return
-  const target = cue.clock.playing ? (Date.now() - cue.clock.startAt) / 1000 : cue.clock.position
+  const loop = cue.clock.playing && !!cue.clock.loop
+  if (sound.loop !== loop) sound.loop = loop
+  const target = playbackTarget(cue.clock, cue.duration, Date.now())
   const step = syncStep(sound.currentTime, target, cue.clock.playing, cue.duration)
   if (step.seek !== null) sound.currentTime = step.seek
   sound.playbackRate = step.rate
@@ -59,6 +69,7 @@ function follow(): void {
 }
 
 window.audio.onPlan((next) => {
+  if (sound.error && next.cue && next.cue.url === sound.getAttribute('src')) sound.load()
   plan = next
   asked = null
   follow()
@@ -103,22 +114,26 @@ window.audio.onProbe(({ id, url, kind }) => {
     )
     return
   }
-  const video = document.createElement('video')
-  video.muted = true
-  video.preload = 'auto'
+  const element = document.createElement(kind)
+  element.muted = true
+  element.preload = 'auto'
+  const controller = new AbortController()
+  const options = { signal: controller.signal }
   const timer = setTimeout(() => finish({ ok: false, code: 'TIMEOUT' }), 10_000)
   const finish = (result: unknown) => {
     clearTimeout(timer)
-    video.removeAttribute('src')
-    video.load()
+    controller.abort()
+    element.removeAttribute('src')
+    element.load()
     done(result)
   }
-  video.addEventListener('loadeddata', () =>
-    finish({ ok: true, duration: video.duration, width: video.videoWidth, height: video.videoHeight }),
-  )
-  video.addEventListener('error', () => {
-    console.warn(`[screen-buddy] probe-video failed code=${video.error?.code ?? 'unknown'}`)
-    finish({ ok: false, code: `MEDIA_ERR_${video.error?.code ?? 0}` })
-  })
-  video.src = url
+  element.addEventListener('loadeddata', () => {
+    const video = element instanceof HTMLVideoElement ? element : null
+    finish({ ok: true, duration: element.duration, width: video?.videoWidth ?? 0, height: video?.videoHeight ?? 0 })
+  }, options)
+  element.addEventListener('error', () => {
+    console.warn(`[screen-buddy] probe-${kind} failed code=${element.error?.code ?? 'unknown'}`)
+    finish({ ok: false, code: `MEDIA_ERR_${element.error?.code ?? 0}` })
+  }, options)
+  element.src = url
 })

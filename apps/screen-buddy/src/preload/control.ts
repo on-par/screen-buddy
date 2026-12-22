@@ -1,5 +1,7 @@
 // Control window preload: the only door from the page to the show. It passes actions in and views out, nothing else.
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { MediaCheck } from '../shared/check-service'
+import type { McpCopyField, McpStatus } from '../shared/mcp'
 import type { Action, ActionResult } from '../shared/model'
 import type { AudioView } from '../shared/audio'
 import type { ControlView } from '../shared/view'
@@ -20,9 +22,18 @@ contextBridge.exposeInMainWorld('buddy', {
 // Media and sound: native pickers and the sound output choice live in main; the page only asks.
 contextBridge.exposeInMainWorld('media', {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
-  add: (): Promise<ActionResult> => ipcRenderer.invoke('media:add') as Promise<ActionResult>,
+  check: (decode: boolean): Promise<MediaCheck[]> => ipcRenderer.invoke('media:check', decode) as Promise<MediaCheck[]>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
-  background: (itemId: string | undefined, confirmed: boolean): Promise<ActionResult> => ipcRenderer.invoke('media:background', itemId, confirmed) as Promise<ActionResult>,
+  relink: (path: string): Promise<ActionResult> => ipcRenderer.invoke('media:relink', path) as Promise<ActionResult>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  add: (): Promise<ActionResult> => ipcRenderer.invoke('media:add') as Promise<ActionResult>,
+  // Only Electron can turn a dropped File into a native path. Keep it out of the page.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  drop: (files: File[]): Promise<ActionResult> => ipcRenderer.invoke('media:drop', files.map(file => webUtils.getPathForFile(file))) as Promise<ActionResult>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  background: (itemId: string | undefined, confirmed: boolean, dim: number): Promise<ActionResult> => ipcRenderer.invoke('media:background', itemId, confirmed, dim) as Promise<ActionResult>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  tone: (play: boolean): Promise<ActionResult> => ipcRenderer.invoke('audio:tone', play) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   audioView: (): Promise<AudioView> => ipcRenderer.invoke('audio:view') as Promise<AudioView>,
   onAudioView(listener: (view: AudioView) => void): void {
@@ -48,4 +59,14 @@ contextBridge.exposeInMainWorld('notes', {
 contextBridge.exposeInMainWorld('files', {
   command: (command: 'save' | 'saveAs' | 'open' | 'create'): Promise<void> => ipcRenderer.invoke('file:command', command).then(() => undefined),
   answer: (askId: number, answer: string): Promise<void> => ipcRenderer.invoke('file:answer', askId, answer).then(() => undefined),
+})
+
+// The session token stays in main until copied to the clipboard.
+contextBridge.exposeInMainWorld('mcp', {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  copy: (field: McpCopyField): Promise<boolean> => ipcRenderer.invoke('mcp:copy', field) as Promise<boolean>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  status: (): Promise<McpStatus> => ipcRenderer.invoke('mcp:status') as Promise<McpStatus>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  enable: (enabled: boolean, address?: string): Promise<McpStatus> => ipcRenderer.invoke('mcp:enable', enabled, address) as Promise<McpStatus>,
 })

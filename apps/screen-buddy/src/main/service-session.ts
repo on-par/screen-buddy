@@ -9,7 +9,7 @@ import { warn } from '../shared/warn'
 import type { Show } from './outputs'
 import { writeAtomic } from './saved'
 import { EXTENSION, fileText, openError, parseFile, type OpenError, type Opened } from './service-file'
-import { isDirty } from './show'
+import { ImportPresentation, isDirty } from './show'
 
 /** How long after a change unsaved work reaches the recovery file (AC 49: work at most 2 seconds old). */
 export const RECOVERY_DELAY_MS = 2000
@@ -38,6 +38,7 @@ export interface Session {
   save(path?: string): boolean
   /** ⌘O: opens a service file, asking first if this one has unsaved changes. */
   open(path: string): void
+  importPortable(service: Service): void
   /** ⌘N: a new empty service, asking first if this one has unsaved changes. */
   create(): void
   /** The operator's answer to the open question. */
@@ -55,7 +56,7 @@ export interface Session {
   stop(): void
 }
 
-type Pending = { kind: 'restore'; belongsTo: string | null; extra: Opened['extra'] } | { kind: 'quit' } | { kind: 'discard'; action: Action } | { kind: 'info' }
+type Pending = { kind: 'restore'; belongsTo: string | null; extra: Opened['extra'] } | { kind: 'quit' } | { kind: 'discard'; action: Action | ImportPresentation } | { kind: 'info' }
 
 /**
  * `folder` is the app's data folder: the recovery file is `recovery/session.json` there (Q-G). `legacy` is a service an
@@ -103,17 +104,17 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
   }
 
   /** Runs a create or open; a file that can't be opened is said in a dialog and left as it is (AC 50, 51). */
-  const run = (action: Action) => {
+  const run = (action: Action | ImportPresentation) => {
     const result = show.act(action)
     if (result.ok) return
     if (result.detail === undefined) notice(result.error)
     else ask({ kind: 'info' }, { title: result.error, detail: result.detail, answers: [{ id: 'ok', label: 'OK', tone: 'primary' }] })
   }
 
-  const request = (action: Extract<Action, { type: 'create_service' | 'open_service' }>) => {
+  const request = (action: Extract<Action, { type: 'create_service' | 'open_service' }> | ImportPresentation) => {
     const state = show.state()
     if (state.onAir || !isDirty(state)) return run(action)
-    ask({ kind: 'discard', action: { ...action, discard: true } }, {
+    ask({ kind: 'discard', action: action instanceof ImportPresentation ? new ImportPresentation(action.service, true) : { ...action, discard: true } }, {
       title: 'Discard unsaved changes?',
       detail: `Changes to ${name()} are not saved.`,
       answers: [{ id: 'stay', label: 'Cancel', tone: 'plain' }, { id: 'discard', label: 'Discard changes', tone: 'destructive' }],
@@ -191,6 +192,7 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
       show.setFile({ file: { path: target, saved: text, extra: file.extra }, recent: [target, ...recent.filter((p) => p !== target)].slice(0, 10) })
       return true
     },
+    importPortable: service => request(new ImportPresentation(service)),
     open: (path) => request({ type: 'open_service', path }),
     create: () => request({ type: 'create_service', name: 'Untitled service' }),
     answer(askId, answer) {

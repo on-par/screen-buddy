@@ -1,4 +1,4 @@
-import type { VideoClock } from './media'
+import type { BackgroundSpec, VideoEnd, VideoClock } from './media'
 import type { Item, CueRef, LayerKind, LowerThird, Overlay, ScreenStatus, Snapshot } from './model'
 import type { LyricStyle } from './style'
 import type { NotesDoc } from './notes'
@@ -12,11 +12,14 @@ export interface CueView {
   lines: string[]
   thumb: Snapshot
   /** Set on a media cue. */
-  media?: 'image' | 'video'
+  media?: 'image' | 'video' | 'audio'
+  video?: { slideId: string; end: VideoEnd }
+  duration?: number
 }
 
 export interface LayerView {
   kind: LayerKind
+  opacity: number
   key: string
   name: string
   detail: string
@@ -64,7 +67,7 @@ export interface ItemView {
   id: string
   title: string
   cues: CueView[]
-  linesPerSlide: number
+  linesPerSlide: 1 | 2 | 3 | 4
   sections: SectionView[]
   /** Play order: section ids, repeats allowed. */
   arrangement: string[]
@@ -84,6 +87,8 @@ export interface AskView {
 
 export interface ControlView {
   ask: AskView | null
+  songBackground: { name: string; spec: BackgroundSpec } | null
+  defaultBackground: { name: string; spec: BackgroundSpec }
   onScreenItem: string | null
   canUndo: boolean
   canRedo: boolean
@@ -115,6 +120,9 @@ export interface ControlView {
 }
 
 export interface VideoView {
+  end?: VideoEnd
+  audioOnly?: boolean
+  queued?: boolean
   itemId: string
   slideId: string
   title: string
