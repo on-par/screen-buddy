@@ -256,7 +256,7 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
     return importFile(result.filePaths[0] ?? null, action => show.act(new RelinkMedia(oldPath, action.file, action.duration)))
   })
   ipcMain.handle('media:add', async (event) =>
-    event.sender === control.webContents ? importFile(await pickMedia(), action => show.act(action)) : denied,
+    isControl(event) ? importFile(await pickMedia(), action => show.act(action)) : denied,
   )
   ipcMain.handle('media:drop', async (event, paths: unknown): Promise<ActionResult> => {
     if (event.sender !== control.webContents || event.senderFrame !== event.sender.mainFrame) return denied
@@ -281,7 +281,7 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
     return firstError ? { ok: false, error: `Added ${added} of ${paths.length}. ${firstError}` } : { ok: true }
   })
   ipcMain.handle('media:background', async (event, itemId: unknown, confirmed: unknown, dim: unknown = 0) => {
-    if (event.sender !== control.webContents) return denied
+    if (!isControl(event)) return denied
     if (typeof dim !== 'number' || !(dim >= 0 && dim <= 0.8)) return { ok: false, error: 'Choose dimming between 0% and 80%.' }
     return importFile(await pickMedia(true), (action) => {
       if (action.file.kind === 'audio') return { ok: false, error: 'Choose an image or video for the background.' }
@@ -311,8 +311,8 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
     return { ok: true }
   })
   ipcMain.handle('audio:view', audioView)
-  ipcMain.handle('audio:volume', (event, level: unknown) => event.sender === control.webContents ? audio.setMasterVolume(level) : denied)
-  ipcMain.handle('audio:choose', (_event, deviceId: unknown) => audio.choose(deviceId))
+  ipcMain.handle('audio:volume', (event, level: unknown) => isControl(event) ? audio.setMasterVolume(level) : denied)
+  ipcMain.handle('audio:choose', (event, deviceId: unknown) => isControl(event) ? audio.choose(deviceId) : denied)
 
   return () => {
     clearTimeout(toneTimer)
