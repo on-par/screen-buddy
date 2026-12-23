@@ -1,5 +1,6 @@
 import type { Item, Service, SongItem, TextItem } from '../shared/model'
 import { splitLyrics, type LinesPerSlide } from '../shared/lyrics'
+import type { ParsedSong, SongMatch } from '../shared/song-import'
 
 /** A new service has no items (spec 14.4) and four empty layers. */
 export function emptyService(): Service {
@@ -84,7 +85,8 @@ export function copySong(song: SongItem, id: string): SongItem {
     }
   })
   const arrangement = song.arrangement.flatMap(key => sectionIds.get(key) ?? [])
-  return { kind: 'song', id, title: song.title, linesPerSlide: song.linesPerSlide, themeId: song.themeId, sections, arrangement }
+  return { kind: 'song', id, title: song.title, linesPerSlide: song.linesPerSlide, themeId: song.themeId, sections, arrangement,
+    ...(song.credits && { credits: song.credits }) }
 }
 
 export const songIdentity = (item: SongItem) => JSON.stringify([item.title.trim().toLowerCase(),
@@ -98,4 +100,16 @@ export function catalogSong(library: SongItem[], song: SongItem) {
     library: match ? library : [...library, copySong(song, libraryId)],
     song: { ...song, libraryId },
   }
+}
+
+/** Finds an imported song in the library: the same words, else the same CCLI number, else the same title. */
+export function matchSong(library: SongItem[], { title, lyrics, linesPerSlide, credits }: ParsedSong): SongMatch {
+  const song = songFromLyrics('import', title, lyrics, linesPerSlide)
+  if (typeof song === 'string') return { kind: 'new' }
+  const same = library.find(entry => songIdentity(entry) === songIdentity(song))
+  if (same) return { kind: 'same', title: same.title }
+  const name = song.title.trim().toLowerCase()
+  const other = library.find(entry => credits.ccli && entry.credits?.ccli === credits.ccli) ??
+    library.find(entry => entry.title.trim().toLowerCase() === name)
+  return other ? { kind: 'different', title: other.title } : { kind: 'new' }
 }

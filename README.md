@@ -16,6 +16,13 @@ npm run dev --workspace screen-buddy
 
 Drag images, videos or audio from Finder onto the control window. Screen Buddy checks each file and appends playable cues in drop order. Supported formats include PNG, JPEG, WebP, GIF, MP4, MOV, M4V, WebM, MP3, WAV, M4A, AAC, FLAC, OGG and Opus. Playback depends on the codec.
 
+To bring songs over, choose **Import songs** in Build, or **Song library → Import songs…** in Show, and pick one or more files:
+
+- **ProPresenter**: export songs as text (`.txt`). Group labels such as Verse 1 become sections, and blank lines stay slide breaks, up to four lines a slide. A `Title:` line starts a song, so one file can hold many. Without one, the file name is the title. Native `.pro` files, backgrounds and formatting do not import.
+- **SongSelect**: download the lyrics as `.txt` or `.usr`. Authors, copyright and the CCLI song number are saved with the song.
+
+Review the songs before adding them. Importing never overwrites a library song: identical songs are skipped, and one with the same CCLI number or title is left out unless you tick it.
+
 Select a song in Show, then choose **Edit slides → Edit lyrics**. Change the words or choose one to four lines per slide. Review the new slide breaks before saving to this service or updating the library song. Take another cue before editing the song currently on air.
 
 Use **File → Save** (⌘S) or **Save As** (⇧⌘S) to create a portable `.screenbuddy` file with the service order, songs, text, countdown items, styles, transitions, media and backgrounds. Finish applying edits before saving. Fonts must be available on the destination Mac.

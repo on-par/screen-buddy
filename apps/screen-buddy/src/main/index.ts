@@ -22,6 +22,8 @@ import { mayUse as mediaMayUse, registerMediaScheme, startMedia } from './media/
 import { pageMayAct } from './media/media-show'
 import { readNotes, type NotesRead } from './notes-read'
 import { checkNotesFile, NOTES_MESSAGE } from '../shared/notes'
+import { readSongFiles } from './song-files'
+import { SONG_EXTENSIONS, type SongFiles } from '../shared/song-import'
 
 const seam = testSeam(process.env, app.isPackaged)
 // Electron shows a native dialog for an uncaught main-process error (often a test quitting mid-IPC); headless runs log it instead.
@@ -191,6 +193,15 @@ function start(): void {
       return { ok: false, error: 'Use the control window.' }
     }
     return readNotes(basename(name), bytes)
+  })
+  // Song import: the native picker; main reads, the page reviews, only `import_songs` changes the library.
+  ipcMain.handle('songs:pick', async (event): Promise<SongFiles | null> => {
+    if (!isControl(event)) return null
+    const result = await dialog.showOpenDialog(control, {
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'ProPresenter text or SongSelect', extensions: SONG_EXTENSIONS }],
+    })
+    return result.canceled ? null : readSongFiles(result.filePaths, show.state().library)
   })
   const stopMedia = startMedia(control, show)
   if (seam.outputHook) {

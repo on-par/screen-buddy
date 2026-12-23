@@ -13,6 +13,7 @@ import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
 import { fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
 import { emptyService } from './songs'
+import { isCredits } from './saved'
 
 /** The connected displays and which one is the operator's: the display the control window is on. */
 export interface World {
@@ -273,6 +274,9 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
     isText(a['lyrics']) &&
     (a['linesPerSlide'] === undefined || LINES.includes(a['linesPerSlide'])) &&
     (a['after'] === undefined || isText(a['after'])),
+  import_songs: (a) => Array.isArray(a['songs']) && a['songs'].length > 0 && a['songs'].every((song: unknown) => isRecord(song) &&
+    isText(song['title']) && isText(song['lyrics']) && LINES.includes(song['linesPerSlide']) &&
+    (song['credits'] === undefined || isCredits(song['credits']))),
   edit_lyrics: (a) => (a['scope'] === 'service' || a['scope'] === 'library') && isText(a['itemId']) &&
     isText(a['lyrics']) && LINES.includes(a['linesPerSlide']),
   update_slide: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isText(a['slideId']) && isTextList(a['lines']),
@@ -524,6 +528,8 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     }
     case 'add_song_from_lyrics':
       return addSong(state, action)
+    case 'import_songs':
+      return importSongs(state, action)
     case 'import_notes': {
       // Spec 9.1, AC 69: opens the review sheet and adds nothing; only the operator's Add changes the service.
       const doc = notesDocOf(action)
@@ -600,6 +606,23 @@ function addSong(state: ShowState, action: Extract<Action, { type: 'add_song_fro
   if (typeof song === 'string') return fail(song)
   const entry = catalogSong(state.library, song)
   return addItem({ ...state, library: entry.library }, entry.song, action.after)
+}
+
+/** Adds reviewed songs to the library, all or none. The service and what is on screen do not change. */
+function importSongs(state: ShowState, action: Extract<Action, { type: 'import_songs' }>): Applied {
+  let { library } = state
+  for (const { title, lyrics, linesPerSlide, credits } of action.songs) {
+    const song = songFromLyrics('import', title, lyrics, linesPerSlide)
+    if (typeof song === 'string') return fail(`${title}: ${song}`)
+    library = catalogSong(library, { ...song, ...(credits && { credits }) }).library
+  }
+  const added = library.length - state.library.length
+  const known = action.songs.length - added
+  const text = [
+    ...(added ? [`Added ${added} ${added === 1 ? 'song' : 'songs'} to the song library.`] : []),
+    ...(known ? [`${known} ${known === 1 ? 'was' : 'were'} already there.`] : []),
+  ].join(' ')
+  return { ok: true, state: withNotice({ ...state, library }, text) }
 }
 
 /** Spec 9.5 Add: one text item per chosen draft item, after `after`; the first is selected and the toast offers Undo. */

@@ -4,6 +4,7 @@ import type { AudioDevice, AudioPlan, AudioView } from '../shared/audio'
 import type { Action, ActionResult, FrameReport, Snapshot } from '../shared/model'
 import type { ControlView } from '../shared/view'
 import type { NotesDoc } from '../shared/notes'
+import type { SongFiles } from '../shared/song-import'
 
 // What the preload scripts expose to the pages.
 declare global {
@@ -40,6 +41,8 @@ declare global {
       readPicked(): Promise<{ ok: true; doc: NotesDoc } | { ok: false; error: string }>
       read(name: string, bytes: Uint8Array): Promise<{ ok: true; doc: NotesDoc } | { ok: false; error: string }>
     }
+    /** Song import (control window): opens the native picker; the songs read from the chosen files, or null. */
+    songs: { pick(): Promise<SongFiles | null> }
     /** The service file (control window): ⌘S, Save as, ⌘O, ⌘N, and answers to the open question. */
     files: {
       command(command: 'save' | 'saveAs' | 'open' | 'create'): Promise<void>
