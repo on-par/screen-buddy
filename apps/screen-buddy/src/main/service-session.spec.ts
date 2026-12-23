@@ -31,6 +31,7 @@ function launch(data: string, recent: string[] = []) {
   return { show, session, ok, quit, answer, titles }
 }
 
+const templateFile = (data: string, name: string) => join(data, 'templates', `${name}.screenbuddy`)
 const recoveryFile = (data: string) => join(data, 'recovery', 'session.json')
 
 beforeEach(() => {
@@ -255,6 +256,199 @@ describe('saving and opening (13.11, 14.6)', () => {
     expect([show.view().items, session.title(), show.view().canUndo]).toEqual([[], 'Easter', false])
     ok({ type: 'create_service', name: ' ' })
     expect(session.title()).toBe('Untitled service')
+  })
+})
+
+describe('service templates', () => {
+  const WINDOW: Action = { type: 'add_screen', name: 'Main', target: { type: 'window' } }
+
+  it('a new service from a template keeps order, styles, backgrounds, timers and transitions, with nothing on screen', () => {
+    const { session, show, ok, titles } = launch(folder())
+    const media = { type: 'media' as const, ref: { type: 'file' as const, kind: 'image' as const, path: '/media/hills.png', name: 'hills.png' } }
+    ok(
+      { type: 'add_countdown', title: 'Welcome', seconds: 300 },
+      SONG,
+      { type: 'add_countdown', title: 'Sermon', until: '10:30' },
+      { type: 'set_transition', kind: 'fade', seconds: 0.8 },
+      { type: 'set_lyric_style', scope: 'service', style: { color: '#ffcc00' } },
+      { type: 'set_lyric_style', scope: 'item', itemId: 'song-1', style: { color: '#00ccff' } },
+      { type: 'set_default_background', spec: { media, dim: 0.3 } },
+      { type: 'set_item_background', itemId: 'song-1', spec: { media, dim: 0.5 } },
+      { type: 'set_layer_opacity', layer: 'background', opacity: 0.6 },
+      { type: 'go_to_cue', itemId: 'song-1', cueIndex: 0 },
+      { type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', itemId: 'countdown-1' } },
+      { type: 'clear_layer', layer: 'slide' },
+    )
+    const before = show.view()
+    const { service } = show.state()
+    expect(session.saveTemplate(' Sunday worship ')).toEqual({ ok: true })
+    expect(show.view().notice?.text).toBe('Saved template Sunday worship.')
+    session.save(join(folder(), 'This week.screenbuddy'))
+
+    session.createFromTemplate('Sunday worship')
+    const after = show.view()
+    expect(titles()).toEqual(['Welcome', 'Grace', 'Sermon'])
+    expect(after.items.map((i) => [i.countdown, i.style])).toEqual(before.items.map((i) => [i.countdown, i.style]))
+    expect([after.serviceStyle, after.transition, after.defaultBackground]).toEqual([before.serviceStyle, before.transition, before.defaultBackground])
+    expect(show.state().service.items).toEqual(service.items)
+    expect(after.layers.map((l) => [l.kind, l.opacity, l.empty, l.cleared])).toEqual([
+      ['overlay', 1, true, false], ['lowerThird', 1, true, false], ['slide', 1, true, false], ['background', 0.6, true, false],
+    ])
+    expect([after.live, session.title(), after.canUndo]).toEqual([null, 'Sunday worship', false])
+  })
+
+  it('editing and saving the new service never changes the template', () => {
+    const data = folder()
+    const { session, show, ok, titles } = launch(data)
+    ok(SONG)
+    session.saveTemplate('Youth')
+    const saved = readFileSync(templateFile(data, 'Youth'), 'utf8')
+    session.save(join(folder(), 'First.screenbuddy'))
+    const { recent } = show.state()
+    session.createFromTemplate('Youth')
+    ok({ type: 'rename_item', itemId: 'song-1', title: 'Changed' })
+    // It has no file yet: Save asks where instead of writing over the template.
+    expect(session.save()).toBe(false)
+    expect(show.state().recent).toEqual(recent)
+    const own = join(folder(), 'Friday.screenbuddy')
+    expect(session.save(own)).toBe(true)
+    expect(readFileSync(own, 'utf8')).toContain('Changed')
+    expect(readFileSync(templateFile(data, 'Youth'), 'utf8')).toBe(saved)
+    session.createFromTemplate('Youth')
+    expect(titles()).toEqual(['Grace'])
+  })
+
+  it('saving a template leaves the open service, its file and its unsaved changes as they were', () => {
+    const { session, show, ok } = launch(folder())
+    const path = join(folder(), 'Sunday.screenbuddy')
+    session.save(path)
+    ok(SONG)
+    session.saveTemplate('Youth')
+    expect([session.title(), show.state().file.path]).toEqual(['Sunday •', path])
+  })
+
+  it('asks before discarding unsaved changes, and is refused while on air, as New Service is', () => {
+    const { session, show, ok, answer, titles } = launch(folder())
+    session.saveTemplate('Empty')
+    ok(SONG)
+    session.createFromTemplate('Empty')
+    expect(show.view().ask).toMatchObject({ title: 'Discard unsaved changes?', detail: 'Changes to Untitled service are not saved.' })
+    answer('stay')
+    expect(titles()).toEqual(['Grace'])
+    ok(WINDOW, { type: 'go_live' })
+    session.createFromTemplate('Empty')
+    expect([show.view().ask, show.view().notice?.text, titles()]).toEqual([null, 'End the show before opening another service.', ['Grace']])
+    ok({ type: 'end_show' })
+    session.createFromTemplate('Empty')
+    answer('discard')
+    expect([titles(), session.title()]).toEqual([[], 'Empty'])
+  })
+
+  it('unsaved work started from a template comes back after a crash, still separate from the template', () => {
+    const data = folder()
+    const first = launch(data)
+    first.ok(SONG)
+    first.session.saveTemplate('Youth')
+    first.session.create()
+    first.answer('discard')
+    first.session.createFromTemplate('Youth')
+    first.ok({ type: 'add_countdown', title: 'Start', seconds: 300 })
+    vi.advanceTimersByTime(RECOVERY_DELAY_MS)
+
+    const again = launch(data)
+    again.answer('restore')
+    expect([again.titles(), again.session.title()]).toEqual([['Grace', 'Start'], 'Youth •'])
+    expect(again.session.save()).toBe(false)
+  })
+
+  it('templates are listed by name after a relaunch, and other files there are not', () => {
+    const data = folder()
+    const first = launch(data)
+    expect(first.show.view().templates).toEqual([])
+    for (const name of ['Youth', 'christmas', 'Sunday worship']) first.session.saveTemplate(name)
+    writeFileSync(join(data, 'templates', 'notes.txt'), '')
+    // A template copied into the folder while the app runs is never overwritten without asking.
+    writeFileSync(templateFile(data, 'Easter'), 'copied in')
+    first.session.saveTemplate('Easter')
+    expect(first.show.view().ask?.title).toBe('Replace the template Easter?')
+    expect(readFileSync(templateFile(data, 'Easter'), 'utf8')).toBe('copied in')
+    expect(launch(data).show.view().templates).toEqual(['christmas', 'Easter', 'Sunday worship', 'Youth'])
+  })
+
+  it('a taken name, whatever its case, asks before replacing the template', () => {
+    const data = folder()
+    const { session, show, ok, answer, titles } = launch(data)
+    session.saveTemplate('Youth')
+    const empty = readFileSync(templateFile(data, 'Youth'), 'utf8')
+    ok(SONG)
+    expect(session.saveTemplate('youth')).toEqual({ ok: true })
+    expect(show.view().ask).toMatchObject({
+      title: 'Replace the template Youth?',
+      detail: 'The saved template changes to match this service. Services already made from it stay as they are.',
+      answers: [{ id: 'stay', label: 'Cancel', tone: 'plain' }, { id: 'replace', label: 'Replace', tone: 'destructive' }],
+    })
+    answer('stay')
+    expect(readFileSync(templateFile(data, 'Youth'), 'utf8')).toBe(empty)
+    session.saveTemplate('youth')
+    answer('replace')
+    expect(show.view().templates).toEqual(['Youth'])
+    session.save(join(folder(), 'a.screenbuddy'))
+    session.create()
+    session.createFromTemplate('Youth')
+    expect(titles()).toEqual(['Grace'])
+  })
+
+  it('refuses a name that cannot be a file name, and saves nothing', () => {
+    const { session, show } = launch(folder())
+    const characters = 'Use a name without \\ / : * ? " < > | or a leading dot.'
+    expect(session.saveTemplate('  ')).toEqual({ ok: false, error: 'Name the template.' })
+    for (const name of ['../Sunday', 'a\\b', '9:30', 'a\nb', '.hidden']) expect(session.saveTemplate(name)).toEqual({ ok: false, error: characters })
+    expect(session.saveTemplate('a'.repeat(81))).toEqual({ ok: false, error: 'Use a shorter name.' })
+    expect(show.view().templates).toEqual([])
+    expect(session.saveTemplate('a'.repeat(80))).toEqual({ ok: true })
+  })
+
+  it('a template that cannot be written says so, both when new and when replacing', () => {
+    const data = folder()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { session, show, answer } = launch(data)
+    session.saveTemplate('Youth')
+    // A folder where the temporary file goes: the write fails, even for root.
+    mkdirSync(templateFile(data, 'Youth') + '.tmp')
+    session.saveTemplate('Youth')
+    answer('replace')
+    expect(show.view().notice?.text).toBe("Couldn't save the template.")
+    mkdirSync(templateFile(data, 'Kids') + '.tmp')
+    expect(session.saveTemplate('Kids')).toEqual({ ok: false, error: "Couldn't save the template." })
+    expect(show.view().templates).toEqual(['Youth'])
+    expect(warn).toHaveBeenCalledWith('[screen-buddy] template-save failed code=EISDIR')
+    warn.mockRestore()
+  })
+
+  it('a damaged, missing or unknown template leaves the open service alone', () => {
+    const data = folder()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { session, show, ok, answer, titles } = launch(data)
+    session.saveTemplate('Youth')
+    ok(SONG)
+    session.save(join(folder(), 'Mine.screenbuddy'))
+    writeFileSync(templateFile(data, 'Youth'), 'not json')
+    session.createFromTemplate('Youth')
+    expect(show.view().ask).toMatchObject({ title: "This service can't be opened.", detail: 'The file is not valid JSON.' })
+    answer('ok')
+    session.createFromTemplate('../../elsewhere')
+    expect(show.view().notice?.text).toBe('That template is gone.')
+    expect([titles(), session.title()]).toEqual([['Grace'], 'Mine'])
+    warn.mockRestore()
+  })
+
+  it('an unreadable templates folder is one warning, and the app still starts', () => {
+    const data = folder()
+    writeFileSync(join(data, 'templates'), 'a file where the folder should be')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    expect(launch(data).show.view().templates).toEqual([])
+    expect(warn).toHaveBeenCalledWith('[screen-buddy] templates-list failed code=ENOTDIR')
+    warn.mockRestore()
   })
 })
 

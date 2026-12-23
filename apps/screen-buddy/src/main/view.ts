@@ -145,6 +145,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
       id: song.id, title: song.title,
       firstLine: song.sections[0]?.slides[0]?.content.lines[0] ?? '',
     })),
+    templates: state.templates,
     items: service.items.map((item) => ({
       id: item.id,
       title: item.title,

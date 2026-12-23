@@ -182,7 +182,8 @@ export type Action =
   | { type: 'apply_style_to_all_songs'; from: StyleScope; itemId?: string }
   /** Spec 10.6: refused while on air, and with unsaved changes unless `discard` is true. */
   | { type: 'create_service'; name: string; discard?: boolean }
-  | { type: 'open_service'; path: string; discard?: boolean }
+  /** `template` starts a new, unsaved service from the file and leaves the file alone. */
+  | { type: 'open_service'; path: string; discard?: boolean; template?: boolean }
   | MediaAction
 
 /** Where a style edit is written (A1 5, Q-V): a song, the service, or all songs on this Mac. */

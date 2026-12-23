@@ -2,6 +2,7 @@ import { MediaThumbnail } from './MediaThumbnail'
 import { useState } from 'react'
 import type { Action } from '../../shared/model'
 import type { ControlView } from '../../shared/view'
+import { Templates } from './Templates'
 import { SongScope, type SongEdit } from './SongScope'
 import { OwnStyle } from './Build'
 import { act, Popover } from './parts'
@@ -13,6 +14,7 @@ type Editor = 'library' | 'add' | 'rename' | 'text' | 'countdown'
 
 export function ServiceOrder({ view, build }: { view: ControlView; build: (mode: 'new' | 'item') => void }) {
   const [rename, setRename] = useState<SongEdit | null>(null)
+  const [templates, setTemplates] = useState(false)
   const [query, setQuery] = useState('')
   const search = query.trim().toLowerCase()
   const results = view.library.filter(song => [song.title, song.firstLine].some(value => value.toLowerCase().includes(search)))
@@ -56,7 +58,11 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
         <h2>Service</h2>
         <button type="button" className="btn primary" onClick={() => open('add')}>Add item</button>
       </header>
-      <button className="btn" type="button" onClick={() => open('library')}>Song library</button>
+      <div className="order-buttons">
+        <button className="btn" type="button" onClick={() => open('library')}>Song library</button>
+        <button className="btn" type="button" onClick={() => setTemplates(true)}>Templates</button>
+      </div>
+      {templates && <Templates names={view.templates} onClose={() => setTemplates(false)} />}
       {rename && <SongScope title={item?.title ?? ''} onChoose={scope => {
         setRename(null)
         if (scope) void send({ ...rename, scope })
