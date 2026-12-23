@@ -1,3 +1,4 @@
+import { findPassage } from './bible'
 import type { LayerKind } from '../shared/model'
 import { MAX_LYRICS } from '../shared/lyrics'
 import { positionAt } from '../shared/media'
@@ -16,6 +17,7 @@ const itemIdSchema: Field = { type: 'string', minLength: 1, description: 'Item I
 const layer: Field = { type: 'string', enum: ['background', 'slide', 'lowerThird', 'overlay'] satisfies LayerKind[] }
 const line: Field = { type: 'string', pattern: '^[^\\r\\n]*$' }
 const requiredLine: Field = { ...line, minLength: 1 }
+const reference: Field = { ...requiredLine, description: 'A chapter, verse or verse range, such as John 3:16-18.' }
 
 function valid(field: Field, value: unknown): boolean {
   switch (field.type) {
@@ -50,6 +52,8 @@ export const tools = [
   tool('add_song_from_lyrics', 'Save a song in the library and insert it after the selection without taking it live. Use blank lines or section labels to split lyrics.', false, {
     title: requiredLine, lyrics: { type: 'string', minLength: 1, maxLength: MAX_LYRICS }, linesPerSlide: { type: 'integer', minimum: 1, maximum: 4 },
   }),
+  tool('preview_scripture', 'Read a Bible passage from the bundled Berean Standard Bible, split into slides. Changes nothing.', true, { reference }),
+  tool('add_scripture', 'Insert a Bible passage as slides after the selection and select it without taking it live.', false, { reference }),
   tool('set_lower_third', 'Show a lower third immediately on live full screens. Use an empty subtitle for title only.', false, {
     title: requiredLine, subtitle: line,
   }),
@@ -147,6 +151,11 @@ export function callTool(show: Show, toolName: string, args: Record<string, unkn
         .filter(song => [song.title, song.firstLine].some(value => value.toLowerCase().includes(query)))
         .map(({ id, title, firstLine }) => ({ libraryId: id, title, firstLine })))
     }
+    case 'preview_scripture': {
+      const passage = findPassage(String(args.reference))
+      return typeof passage === 'string' ? failure(passage) : success(passage)
+    }
+    case 'add_scripture':
     case 'add_library_song':
     case 'add_song_from_lyrics': {
       const result = show.act({ ...args, type: toolName })

@@ -1,4 +1,4 @@
-// Scripture references in notes (spec 9.4). The app finds and names references; it bundles no Bible text.
+// Scripture references in notes (spec 9.4). The app finds and names references; the Bible text itself is in passage.ts.
 
 /** The 66 books: canonical name, then the other names and abbreviations people write. */
 const BOOKS: [string, ...string[]][] = [
@@ -98,6 +98,14 @@ const PATTERN = new RegExp(
   String.raw`(?<![\p{L}\d])${NUMBER}(${WORDS.map((w) => w.replace(/ /g, String.raw`\s+`)).join('|')})\.?\s+(\d{1,3})${VERSES}(?![\p{L}\d]|:\d)`,
   'giu',
 )
+
+/** The canonical name of a book as a person types it ("john", "1 cor", "ii tim"), in any case; null when unknown. */
+export function bookNamed(typed: string): string | null {
+  const written = typed.trim().toLowerCase().replace(/\s+/g, ' ')
+  const [, digit, roman, base = ''] = /^(?:([123])\s?|(iii|ii|i)\s)?(.*)$/.exec(written) ?? []
+  const number = digit ?? (roman ? ROMAN[roman.toUpperCase()] : undefined)
+  return NAMES.get(number ? `${number} ${base}` : base)?.name ?? null
+}
 
 export interface Reference {
   /** Canonical form: full book name, en dash in ranges ("John 3:16–18"). */

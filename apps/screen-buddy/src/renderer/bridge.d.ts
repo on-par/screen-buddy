@@ -4,6 +4,7 @@ import type { AudioDevice, AudioPlan, AudioView } from '../shared/audio'
 import type { Action, ActionResult, FrameReport, Snapshot } from '../shared/model'
 import type { ControlView } from '../shared/view'
 import type { NotesDoc } from '../shared/notes'
+import type { Passage } from '../shared/passage'
 
 // What the preload scripts expose to the pages.
 declare global {
@@ -40,6 +41,8 @@ declare global {
       readPicked(): Promise<{ ok: true; doc: NotesDoc } | { ok: false; error: string }>
       read(name: string, bytes: Uint8Array): Promise<{ ok: true; doc: NotesDoc } | { ok: false; error: string }>
     }
+    /** Scripture (control window): the passage as slides, or why it could not be found. Changes nothing. */
+    scripture: { find(reference: string): Promise<Passage | string> }
     /** The service file (control window): ⌘S, Save as, ⌘O, ⌘N, and answers to the open question. */
     files: {
       command(command: 'save' | 'saveAs' | 'open' | 'create'): Promise<void>

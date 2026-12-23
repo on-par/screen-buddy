@@ -9,6 +9,7 @@ import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
 import type { VideoPlayback } from '../shared/media'
 import { applyMedia, backgroundFor, isAudioCue, MEDIA_SHAPES, videoForCue } from './media/media-show'
+import { findPassage } from './bible'
 import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
 import { fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
@@ -267,6 +268,7 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   import_notes: (a) => isText(a['name']),
   close_notes: () => true,
   add_notes: (a) => Array.isArray(a['items']) && a['items'].every(isNotesItem) && (a['after'] === undefined || isText(a['after'])),
+  add_scripture: (a) => isText(a['reference']) && (a['after'] === undefined || isText(a['after'])),
   add_library_song: (a) => isText(a['libraryId']),
   add_song_from_lyrics: (a) =>
     isText(a['title']) &&
@@ -534,6 +536,14 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       return { ok: true, state: { ...state, review: null } }
     case 'add_notes':
       return addNotes(state, action)
+    case 'add_scripture': {
+      const passage = findPassage(action.reference)
+      if (typeof passage === 'string') return fail(passage)
+      const { title, slides } = passage
+      const added = addNotes(state, { type: 'add_notes', items: [{ title, notes: [], sections: [{ name: title, slides }] }], ...(action.after && { after: action.after }) })
+      // Unlike Add in the review sheet, this leaves notes waiting for review where they are.
+      return added.ok ? { ok: true, state: { ...added.state, review: state.review } } : added
+    }
     case 'edit_lyrics':
     case 'update_slide':
     case 'set_arrangement':

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { portableFilter, presentationFiles } from './file-menu'
+import { findPassage } from './bible'
 import { controlMcp } from './mcp'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type WebContents } from 'electron'
 import { amazingGraceService } from './amazing-grace.fixture'
@@ -192,6 +193,9 @@ function start(): void {
     }
     return readNotes(basename(name), bytes)
   })
+  // Scripture preview: reads the bundled text and changes nothing; Add sends `add_scripture`.
+  ipcMain.handle('scripture:find', (event, reference: unknown) =>
+    event.sender === control.webContents && typeof reference === 'string' ? findPassage(reference) : 'Use the control window.')
   const stopMedia = startMedia(control, show)
   if (seam.outputHook) {
     Object.assign(globalThis, { screenBuddyE2E: { outputs: () => outputs.reports() } })

@@ -6,6 +6,7 @@ import type { Action, ActionResult } from '../shared/model'
 import type { AudioView } from '../shared/audio'
 import type { ControlView } from '../shared/view'
 import type { NotesDoc } from '../shared/notes'
+import type { Passage } from '../shared/passage'
 
 type NotesRead = { ok: true; doc: NotesDoc } | { ok: false; error: string }
 
@@ -53,6 +54,12 @@ contextBridge.exposeInMainWorld('notes', {
   readPicked: (): Promise<NotesRead> => ipcRenderer.invoke('notes:read-picked') as Promise<NotesRead>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   read: (name: string, bytes: Uint8Array): Promise<NotesRead> => ipcRenderer.invoke('notes:read', name, bytes) as Promise<NotesRead>,
+})
+
+// Scripture: main looks the passage up in the bundled Bible. The answer is the passage, or why there is none.
+contextBridge.exposeInMainWorld('scripture', {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  find: (reference: string): Promise<Passage | string> => ipcRenderer.invoke('scripture:find', reference) as Promise<Passage | string>,
 })
 
 // The service file: the page asks, main shows the native pickers and writes (13.11). Answers to the control window's questions go back by id.
