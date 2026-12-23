@@ -31,15 +31,15 @@ canvas[role='img'] { display: block; width: 100%; height: 100%; }
 
 /* Toolbar */
 .toolbar {
-  position: fixed; top: var(--toolbar-top); left: 50%; transform: translateX(-50%); z-index: 10;
-  height: var(--toolbar-height); padding: 8px 10px 8px 16px; border-radius: var(--radius-pill);
-  display: flex; align-items: center; gap: var(--space-12); white-space: nowrap;
+  position: fixed; top: var(--toolbar-top); left: 0; right: 0; z-index: 10;
+  height: var(--toolbar-height); padding: 0 var(--toolbar-inset);
+  display: flex; align-items: center; gap: var(--toolbar-gap); white-space: nowrap;
+  background: var(--toolbar-background); border-bottom: 1px solid var(--toolbar-edge);
 }
-.brand { display: flex; align-items: center; gap: var(--space-10); font: var(--type-heading); font-size: 17px; }
-.orb {
-  width: 22px; height: 22px; border-radius: 50%;
-  background: conic-gradient(from 200deg, #5eead4, #a5b4fc, #f9a8d4, #fcd34d, #5eead4);
-}
+.toolbar .spacer { flex: 1; }
+.toolbar .transition { color: var(--color-text); color-scheme: dark; }
+.brand { display: flex; align-items: center; gap: var(--space-10); font: var(--type-heading); font-size: 17px; margin-right: var(--space-8); }
+.logo { height: var(--logo-height); flex: none; }
 .tabs { display: flex; gap: 2px; padding: 3px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.04); }
 .tab {
   height: 34px; padding: 7px 16px; border: 0; border-radius: var(--radius-pill); background: none;
@@ -48,6 +48,7 @@ canvas[role='img'] { display: block; width: 100%; height: 100%; }
 .tab[aria-current='page'] { background: var(--color-selected); color: var(--color-text); }
 .tab[aria-disabled='true'] { cursor: default; }
 .chip-warn {
+  min-width: 0; overflow: hidden;
   display: flex; align-items: center; gap: var(--space-6); height: 36px; padding: 0 14px;
   border-radius: var(--radius-pill); color: var(--color-warn); font-weight: 600;
   background: rgba(255, 159, 90, 0.12); border: 1px solid rgba(255, 159, 90, 0.35);
@@ -330,7 +331,3 @@ button.card-title:hover { background: rgba(255, 255, 255, 0.08); }
 .popover.service-check { width: 368px; max-height: calc(100vh - 108px); overflow: auto; white-space: normal; overflow-wrap: anywhere; }
 .service-check > * { flex-shrink: 0; }
 .service-check .row > div { min-width: 0; }
-@media (max-width: 1450px) {
-  .toolbar { gap: 7px; }
-  .toolbar .brand { font-size: 0; gap: 0; }
-}

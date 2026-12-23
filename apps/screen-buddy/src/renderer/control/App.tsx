@@ -6,7 +6,7 @@ import { Build, Lines, type Draft } from './Build'
 import { StylePanel } from './StylePanel'
 import type { ControlView } from '../../shared/view'
 import { CueRail } from './CueRail'
-import { MonitorIcon } from './icons'
+import { Logo, MonitorIcon } from './icons'
 import { McpSettings } from './McpSettings'
 import { CheckService } from './CheckService'
 import { Timers } from './Timers'
@@ -25,9 +25,9 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
   const [confirming, setConfirming] = useState(false)
   const noScreens = !view.screens.length
   return (
-    <header className="toolbar glass">
+    <header className="toolbar">
       <div className="brand">
-        <span className="orb" />
+        <Logo />
         Screen Buddy
       </div>
       <nav className="tabs" aria-label="Views">
@@ -36,6 +36,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
         <button type="button" className="tab" aria-current={tab === 'screens' ? 'page' : undefined} onClick={() => setTab('screens')}>Screens</button>
       </nav>
       {tab === 'build' && lines && <Lines lines={lines} setLines={setLines} />}
+      <span className="spacer" />
       <button type="button" className="btn style-button" title="Lyric style (T)" onClick={onStyle}>
         Style
       </button>

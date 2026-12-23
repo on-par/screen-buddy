@@ -15,6 +15,10 @@
   --color-warn: #ff9f5a;
   --color-ok: #4ade80;
   --color-accent: linear-gradient(90deg, #ff9a76, #b48cff);
+  --logo-frame: #f3ca5e;
+  --logo-line-1: #f26d71;
+  --logo-line-2: #57d77c;
+  --logo-line-3: #f2a65a;
   --color-selected: rgba(255, 255, 255, 0.1);
   --layer-background: #5eead4;
   --layer-slide: #a5b4fc;
@@ -63,10 +67,15 @@
   --focus-offset: 2px;
 
   /* Spec 5 sizes */
-  --toolbar-top: 20px;
+  --toolbar-top: 0px;
   --toolbar-height: 56px;
+  --toolbar-inset: 24px;
+  --toolbar-gap: 10px;
+  --toolbar-background: #17181f;
+  --toolbar-edge: rgba(255, 255, 255, 0.09);
+  --logo-height: 24px;
   --dock-left: 24px;
-  --dock-top: 96px;
+  --dock-top: 76px;
   --dock-width: 300px;
   --puck-height: 74px;
   --puck-thumb-width: 96px;
@@ -82,7 +91,7 @@
   --cues-across: 8;
   --cue-min-width: 200px;
   --popover-min-width: 250px;
-  --banner-top: 84px;
+  --banner-top: 66px;
   --banner-width: 960px;
   --banner-height: 52px;
   --toast-bottom: 120px;
