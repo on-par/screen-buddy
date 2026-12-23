@@ -32,6 +32,7 @@ CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck,
 - Tests describe behaviour a user could observe (which window opens on which display). No tests of private functions, internal state or call counts.
 - No silent error swallowing: every catch or fallback logs one warn line with the identifier and the error code, never a body or a token.
 - Renderers keep `contextIsolation`, `sandbox` and no Node integration. Permissions go through one rule (`mayUse` in `src/main/index.ts`): `local-fonts` for the control window only (Beckett Q-U); `media` and `speaker-selection` for the audio window only. Media loads only through the `sb-media` scheme; outputs are always muted.
+- The look is shared with Sound Buddy and Booth Buddy. `src/renderer/control/buddy-tokens.css` is generated in `on-par/sound-buddy` (`packages/design-tokens`): change it there and copy the file here, never edit it. Stylesheets take colors from `tokens.css` only (`src/main/design.spec.ts` checks both).
 - Pinned versions only, `package-lock.json` committed. Use the repo's binaries (`npm run`, `npx --no-install`); install nothing globally.
 - Never commit with `--no-verify` or otherwise skip hooks. Never force-push or push to `main`.
 - Docs are only this file, `docs/adr/` and `README.md`.
@@ -39,7 +40,6 @@ CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck,
 
 ## Deferred
 
-- `packages/tokens`: waits for Pixel's palette.
 - A separate `build` stage in verify (today the e2e stage builds).
 - Matching a display by label plus pixel size when its id changes (spec 14.2). Today only the same display id brings a lost screen back.
 - Screens view (its tab is inert), Looks and the routing UI (dragging layers, wires), Stage layout.
