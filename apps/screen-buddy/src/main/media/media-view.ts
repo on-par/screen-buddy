@@ -25,6 +25,7 @@ export function mediaLayerText(state: ShowState, layer: Layer): { name: string; 
   const slide = item?.kind === 'media' ? item.slides.find((s) => s.id === slideId) : undefined
   if (!item || !slide) return null
   if (!slide.video) return { name: item.title, detail: 'Image' }
+  if (slide.video.music) return { name: item.title, detail: `Music · ${clockText(slide.duration ?? 0)} · keeps playing` }
   return { name: item.title, detail: `${slide.content.media.kind === 'audio' ? 'Audio' : 'Video'} · ${clockText(slide.duration ?? 0)} · sound ${slide.video.sound ? 'on' : 'off'}` }
 }
 
@@ -37,6 +38,7 @@ export function videoView(state: ShowState): VideoView | null {
   if (!item || !slide) return null
   return {
     ...(slide.content.media.kind === 'audio' && { audioOnly: true }),
+    ...(slide.video?.music && { music: true }),
     ...(!video.playing && video.queued && { queued: true }),
     itemId: item.id,
     slideId: slide.id,

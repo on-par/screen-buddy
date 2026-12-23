@@ -1,98 +1,134 @@
-// The hidden audio window (G10): the only place sound plays. It follows main's plan (which file, which device,
-// muted or not) on the same clock as the screens, reports the Mac's sound outputs, and probes imports (G7).
-import { outputDevices } from '../../shared/audio'
+// The hidden audio window (G10): the only place sound plays. It follows main's plan (which cue, which music
+// bed, which device, muted or not) on the same clock as the screens, reports the Mac's sound outputs, and probes imports (G7).
+import { glide, musicLevel, outputDevices } from '../../shared/audio'
 import { playbackTarget } from '../../shared/media'
 import { syncStep } from '../../shared/playback'
-import type { AudioPlan } from '../../shared/audio'
+import type { AudioCue, AudioPlan } from '../../shared/audio'
 
 const warnCode = (where: string, error: unknown): void =>
   console.warn(`[screen-buddy] ${where} failed code=${error instanceof Error ? error.name : 'unknown'}`)
 
-const sound = document.createElement('audio')
-sound.addEventListener('error', () => {
-  const url = sound.getAttribute('src')
-  if (!url) return
-  console.warn(`[screen-buddy] audio-cue failed code=${sound.error?.code ?? 'UNKNOWN'}`)
-  window.audio.failed(url)
-})
-sound.preload = 'auto'
-sound.muted = true
-let plan: AudioPlan = { cue: null, sinkId: null, muted: true }
-let sink: string | null = null
+let plan: AudioPlan = { cue: null, music: null, sinkId: null, muted: true }
 let available = new Set<string>()
 let scan = 0
-let switching = false
-/** The device last asked for: asked once per plan or device change, so a failure warns once, not every tick. */
-let asked: string | null = null
 
-function follow(): void {
-  const { cue } = plan
-  const connected = plan.sinkId && available.has(plan.sinkId)
-  sound.muted = plan.muted || !connected || plan.sinkId !== sink || switching
-  if (plan.sinkId && connected && plan.sinkId !== sink && plan.sinkId !== asked && !switching) {
-    switching = true
-    const wanted = plan.sinkId
-    asked = wanted
-    sound.setSinkId(wanted).then(
-      () => {
-        switching = false
-        sink = available.has(wanted) ? wanted : null
-        follow()
-      },
-      (error: unknown) => {
-        switching = false
-        sink = null
-        warnCode('audio-sink', error)
-        if (plan.cue && plan.sinkId === wanted) window.audio.failed(plan.cue.url)
-      },
-    )
-  }
-  if (!cue) {
-    if (sound.getAttribute('src')) {
-      sound.pause()
-      sound.removeAttribute('src')
-      sound.load()
+/** One sound at a time, on the chosen device or silent. The cue and the music bed each have their own. */
+function player(name: string) {
+  const sound = document.createElement('audio')
+  sound.addEventListener('error', () => {
+    const url = sound.getAttribute('src')
+    if (!url) return
+    console.warn(`[screen-buddy] ${name} failed code=${sound.error?.code ?? 'UNKNOWN'}`)
+    window.audio.failed(url)
+  })
+  sound.preload = 'auto'
+  sound.muted = true
+  let sink: string | null = null
+  let switching = false
+  /** The device last asked for: asked once per plan or device change, so a failure warns once, not every tick. */
+  let asked: string | null = null
+
+  function follow(cue: AudioCue | null, volume: (current: number) => number): void {
+    const connected = plan.sinkId && available.has(plan.sinkId)
+    sound.muted = plan.muted || !connected || plan.sinkId !== sink || switching
+    if (plan.sinkId && connected && plan.sinkId !== sink && plan.sinkId !== asked && !switching) {
+      switching = true
+      const wanted = plan.sinkId
+      asked = wanted
+      sound.setSinkId(wanted).then(
+        () => {
+          switching = false
+          sink = available.has(wanted) ? wanted : null
+          followPlan()
+        },
+        (error: unknown) => {
+          switching = false
+          sink = null
+          warnCode('audio-sink', error)
+          const url = sound.getAttribute('src')
+          if (url && plan.sinkId === wanted) window.audio.failed(url)
+        },
+      )
     }
-    return
+    if (!cue) {
+      if (sound.getAttribute('src')) {
+        sound.pause()
+        sound.removeAttribute('src')
+        sound.load()
+      }
+      return
+    }
+    if (sound.getAttribute('src') !== cue.url) {
+      sound.src = cue.url
+      sound.volume = 0
+    }
+    sound.volume = volume(sound.volume)
+    if (sound.readyState < HTMLMediaElement.HAVE_METADATA) return
+    const loop = cue.clock.playing && !!cue.clock.loop
+    if (sound.loop !== loop) sound.loop = loop
+    const target = playbackTarget(cue.clock, cue.duration, Date.now())
+    const step = syncStep(sound.currentTime, target, cue.clock.playing, cue.duration)
+    if (step.seek !== null) sound.currentTime = step.seek
+    sound.playbackRate = step.rate
+    if (step.play && sound.paused) sound.play().catch((error: unknown) => warnCode('audio-play', error))
+    else if (!step.play && !sound.paused) sound.pause()
   }
-  if (sound.getAttribute('src') !== cue.url) sound.src = cue.url
-  sound.volume = cue.volume
-  if (sound.readyState < HTMLMediaElement.HAVE_METADATA) return
-  const loop = cue.clock.playing && !!cue.clock.loop
-  if (sound.loop !== loop) sound.loop = loop
-  const target = playbackTarget(cue.clock, cue.duration, Date.now())
-  const step = syncStep(sound.currentTime, target, cue.clock.playing, cue.duration)
-  if (step.seek !== null) sound.currentTime = step.seek
-  sound.playbackRate = step.rate
-  if (step.play && sound.paused) sound.play().catch((error: unknown) => warnCode('audio-play', error))
-  else if (!step.play && !sound.paused) sound.pause()
+
+  return {
+    follow,
+    silence: () => {
+      sound.muted = true
+    },
+    /** Try the device again. A device that is gone must be chosen again before it plays. */
+    devicesChanged: () => {
+      asked = null
+      if (sink && !available.has(sink)) sink = null
+    },
+    disconnect: () => {
+      sink = null
+    },
+    /** A new plan retries a file that failed, and the device. */
+    retry: (cue: AudioCue | null) => {
+      if (sound.error && cue && cue.url === sound.getAttribute('src')) sound.load()
+      asked = null
+    },
+  }
+}
+
+const cuePlayer = player('audio-cue')
+const musicPlayer = player('music')
+const players = [cuePlayer, musicPlayer]
+
+function followPlan(): void {
+  const { cue, music } = plan
+  cuePlayer.follow(cue, () => cue?.volume ?? 0)
+  musicPlayer.follow(music, (current) => (music ? glide(current, musicLevel(music, cue, Date.now())) : 0))
 }
 
 window.audio.onPlan((next) => {
-  if (sound.error && next.cue && next.cue.url === sound.getAttribute('src')) sound.load()
+  cuePlayer.retry(next.cue)
+  musicPlayer.retry(next.music)
   plan = next
-  asked = null
-  follow()
+  followPlan()
 })
 // A hidden window gets no animation frames, so it keeps time with a short interval.
-setInterval(follow, 50)
+setInterval(followPlan, 50)
 
 async function reportDevices(): Promise<void> {
   // Silence immediately, even if enumeration stalls or an older sink request finishes late.
   const revision = ++scan
-  sound.muted = true
+  for (const each of players) each.silence()
   available.clear()
   try {
     const devices = outputDevices(await navigator.mediaDevices.enumerateDevices())
     if (revision !== scan) return
     available = new Set(devices.map(d => d.deviceId))
-    asked = null
-    if (sink && !available.has(sink)) sink = null
+    for (const each of players) each.devicesChanged()
     window.audio.devices(devices)
   } catch (error) {
     warnCode('audio-devices', error)
     if (revision !== scan) return
-    sink = null
+    for (const each of players) each.disconnect()
     window.audio.devices([])
   }
 }

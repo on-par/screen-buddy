@@ -4,6 +4,7 @@ import { positionAt } from '../shared/media'
 import { overlayText } from '../shared/overlay'
 import { videoView } from './media/media-view'
 import { cuesOf, stepCue } from './cues'
+import { musicStatus } from './media/music'
 import { slideLines } from './media/media-show'
 import type { Show } from './outputs'
 
@@ -70,6 +71,9 @@ export const tools = [
   tool('seek_media', 'Move the active audio or video cue to a position in whole seconds.', false, {
     itemId: itemIdSchema, seconds: { type: 'integer', minimum: 0 },
   }),
+  tool('control_music', 'Control the music bed that plays across slides. fade_out takes 5 seconds, keep cancels a fade, stop is immediate silence and also cancels music waiting for Go Live.', false, {
+    command: { type: 'string', enum: ['fade_out', 'keep', 'stop'] },
+  }),
   tool('go_to_cue', 'Take a cue immediately. Changes live outputs when on air and may start media.', false, {
     itemId: itemIdSchema, cueIndex: { type: 'integer', minimum: 0 },
   }),
@@ -120,6 +124,7 @@ export function callTool(show: Show, toolName: string, args: Record<string, unkn
           end: media.end,
           playing: media.clock.playing && (!!media.clock.loop || now < media.clock.startAt + media.duration * 1000),
         },
+        music: musicStatus(show.state(), now),
         timer: overlay?.type === 'countdown'
           ? { remaining: overlayText(overlay, now), paused: overlay.pausedAt !== undefined, until: overlay.until } : null,
         next: next && { itemId: next.itemId, cueIndex: next.cueIndex },
@@ -158,6 +163,8 @@ export function callTool(show: Show, toolName: string, args: Record<string, unkn
       return act({ type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', itemId, nextDay: true } })
     case 'control_media':
       return act({ type: String(args.command) + '_video' })
+    case 'control_music':
+      return act({ type: String(args.command) + '_music' })
     case 'seek_media': {
       const video = show.state().video
       if (!video || video.itemId !== itemId) return failure('That media cue is not active.')

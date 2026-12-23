@@ -1,3 +1,4 @@
+import { MusicToggle } from './MusicBar'
 import { VideoEndPicker } from './VideoEndPicker'
 import { MediaThumbnail } from './MediaThumbnail'
 import type { ControlView } from '../../shared/view'
@@ -8,6 +9,7 @@ import { act } from './parts'
 export function CueRail({ view, railRef, onEdit, onPaste }: { view: ControlView; railRef: (el: HTMLElement | null) => (() => void) | undefined; onEdit: () => void; onPaste: () => void }) {
   const item = view.items.find((i) => i.id === view.selectedItemId)
   const selectedVideo = item?.cues.length === 1 ? item.cues[0]?.video : undefined
+  const selectedMusic = item?.cues.length === 1 ? item.cues[0]?.music : undefined
   const liveHere = view.live?.itemId === item?.id ? view.live?.cueIndex : undefined
   const nextHere = view.next?.itemId === item?.id ? view.next?.cueIndex : undefined
   return (
@@ -20,6 +22,7 @@ export function CueRail({ view, railRef, onEdit, onPaste }: { view: ControlView;
         {(item?.kind === 'song' || item?.kind === 'text') &&
           <button type="button" className="btn" onClick={onEdit}>Edit slides</button>}
         {item && selectedVideo && liveHere === undefined && <VideoEndPicker itemId={item.id} {...selectedVideo} />}
+        {item && selectedMusic && view.video?.itemId !== item.id && <MusicToggle itemId={item.id} {...selectedMusic} />}
         <div className="rail-hints">
           <span className="kbd">←</span>
           <span className="kbd">→</span> move <span className="kbd">Space</span> go

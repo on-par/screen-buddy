@@ -18,6 +18,7 @@ import {
 import { START_AHEAD_MS } from '../../shared/playback'
 import type { Cue } from '../cues'
 import type { Applied, ShowState } from '../show'
+import { applyMusic } from './music'
 
 /** A media item's cues: one per slide, each one file. */
 export const mediaCues = (item: MediaItem): Cue[] =>
@@ -137,8 +138,12 @@ export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, u
     isText(a['slideId']) &&
     (a['end'] === undefined || isVideoEnd(a['end'])) &&
     (a['fit'] === undefined || a['fit'] === 'fit' || a['fit'] === 'fill') &&
+    (a['music'] === undefined || typeof a['music'] === 'boolean') &&
     (a['sound'] === undefined || typeof a['sound'] === 'boolean') &&
     (a['volume'] === undefined || isUnit(a['volume'])),
+  fade_out_music: () => true,
+  keep_music: () => true,
+  stop_music: () => true,
 }
 
 /**
@@ -225,11 +230,16 @@ export function applyMedia(state: ShowState, action: MediaAction, now: number): 
       const slide = mediaSlide(item, action.slideId)
       if (!item || item.kind !== 'media' || !slide || (!slide.video && (!action.fit || action.volume !== undefined || action.sound !== undefined))) return fail('No such video cue.')
       if (slide.content.media.kind === 'audio' && action.fit) return fail('Audio has no picture fit.')
+      if (action.music !== undefined && slide.content.media.kind !== 'audio') return fail('Only audio can keep playing across slides.')
       if (action.end && (slide.content.media.kind !== 'video' || !slide.video)) return fail('Choose a video for an end mode.')
-      const video = slide.video && { ...slide.video, ...(action.end && { end: action.end }), ...(action.sound !== undefined && { sound: action.sound }), ...(action.volume !== undefined && { volume: action.volume }) }
+      const video = slide.video && { ...slide.video, ...(action.music !== undefined && { music: action.music }), ...(action.end && { end: action.end }), ...(action.sound !== undefined && { sound: action.sound }), ...(action.volume !== undefined && { volume: action.volume }) }
       const slides = item.slides.map((s) => (s.id === slide.id ? { ...s, ...(video && { video }), ...(action.fit && { fit: action.fit }) } : s))
       const items = service.items.map((i) => (i.id === item.id ? { ...item, slides } : i))
       let playback = state.video
+      if (action.music && playback?.playing && playback.itemId === item.id && playback.slideId === slide.id && now >= playback.startAt + playback.duration * 1000) {
+        // A finished track must not start again just because it was marked as music.
+        playback = { itemId: item.id, slideId: slide.id, duration: playback.duration, playing: false, position: playback.duration }
+      }
       if (action.end && playback?.playing && playback.itemId === item.id && playback.slideId === slide.id) {
         const previous = slide.video?.end ?? 'hold'
         const position = positionAt(clockOf(playback, previous), playback.duration, now)
@@ -243,6 +253,10 @@ export function applyMedia(state: ShowState, action: MediaAction, now: number): 
       }
       return { ok: true, state: { ...state, service: { ...service, items }, video: playback } }
     }
+    case 'fade_out_music':
+    case 'keep_music':
+    case 'stop_music':
+      return applyMusic(state, action.type, now)
     default: {
       if (!state.video) return fail('No video or audio cue is live.')
       if (action.type === 'seek_video' && action.itemId !== undefined &&

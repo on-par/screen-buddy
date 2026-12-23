@@ -15,6 +15,7 @@ import { loadPage, securePreferences } from '../pages'
 import { audioCue, audioMayUse, runAudio, type AudioOutputPort, type ChoiceStore } from './audio-output'
 import { importOutcome, parseProbe, type ProbeResult } from './media-import'
 import { referencedPaths } from './media-show'
+import { musicCue } from './music'
 import { toneCue, toneResponse, toneUrl } from './tone'
 import { checkMedia, RelinkMedia } from './check-service'
 import { byteRange, contentType, mediaExtensions as extensions, servedPath } from './media-scheme'
@@ -123,10 +124,11 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
 
   let lastPlan = ''
   let audioError = false
+  let musicError = false
   let tone: ReturnType<typeof toneCue> | null = null
   let toneTimer: ReturnType<typeof setTimeout> | undefined
   let toneFailed = false
-  const audioView = () => ({ ...audio.view(), audioError,
+  const audioView = () => ({ ...audio.view(), audioError, musicError,
     ...(tone ? { tone: 'playing' as const } : toneFailed ? { tone: 'failed' as const } : {}) })
   const sendAudioView = () => {
     if (!control.isDestroyed()) control.webContents.send('audio:view', audioView())
@@ -138,16 +140,21 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
       stopTone()
       return
     }
-    if (audioCue(show.state())?.url !== url) return
-    audioError = true
+    const cueFailed = audioCue(show.state())?.url === url
+    const musicFailed = musicCue(show.state())?.url === url
+    if (!cueFailed && !musicFailed) return
+    audioError ||= cueFailed
+    musicError ||= musicFailed
     sendAudioView()
   })
   const sendPlan = () => {
-    const plan = { cue: tone ?? audioCue(show.state(), audio.view().masterVolume), ...audio.route() }
+    const { masterVolume } = audio.view()
+    const plan = { cue: tone ?? audioCue(show.state(), masterVolume), music: musicCue(show.state(), masterVolume), ...audio.route() }
     const text = JSON.stringify(plan)
     if (text === lastPlan || audioWindow.isDestroyed()) return
-    if (audioError) {
+    if (audioError || musicError) {
       audioError = false
+      musicError = false
       sendAudioView()
     }
     lastPlan = text
