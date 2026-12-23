@@ -10,6 +10,7 @@ import { MonitorIcon } from './icons'
 import { McpSettings } from './McpSettings'
 import { CheckService } from './CheckService'
 import { Timers } from './Timers'
+import { StageMessage } from './StageMessage'
 import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
 import { MediaDrop } from './MediaDrop'
@@ -49,6 +50,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
       </select>}
       <CheckService view={view} audio={audio} />
       <Timers view={view} />
+      <StageMessage view={view} />
       <McpSettings />
       {audio?.status === 'missing' && <span className="chip-warn">Sound output not found</span>}
       {view.lostChip && (

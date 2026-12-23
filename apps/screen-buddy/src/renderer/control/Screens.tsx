@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { screenNameError, type Action } from '../../shared/model'
 import type { ControlView, ScreenView } from '../../shared/view'
 import { MonitorIcon } from './icons'
+import { StageSettings } from './StageSettings'
 import { Preview } from './Preview'
 import { act, DisplayRows, Popover } from './parts'
 
@@ -131,6 +132,7 @@ export function ScreenMenu({ view, screen, retry, displayOnly, onClose }: MenuPr
                 ))}
               </div>
             )}
+            {!renaming && !displayOnly && screen?.layout === 'stage' && <StageSettings screen={screen} />}
             {(nameError || error) && <div className="error" role="alert">{nameError || error}</div>}
             {!renaming && <>
               <DisplayRows displays={view.displays} onPick={pick} />

@@ -34,10 +34,11 @@ if (compositor) {
       const layer = shown.layers[i]
       return layer?.kind === 'media' && layer.media.kind === 'video' ? { ...l, video: media.status(layer.media, now) } : l
     })
-    const key = JSON.stringify(layers)
+    const drawnFrame = { layers, ...(drawn.stage && { stage: drawn.stage }) }
+    const key = JSON.stringify(drawnFrame)
     if (key !== reported) {
       reported = key
-      window.output.report({ layers })
+      window.output.report(drawnFrame)
     }
     requestAnimationFrame(frame)
   }
