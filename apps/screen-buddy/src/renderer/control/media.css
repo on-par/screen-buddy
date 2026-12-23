@@ -1,18 +1,8 @@
-/* Media and sound controls in the Layers dock (A2, A3, A4). */
-.media-controls {
-  position: fixed; right: var(--rail-inset); top: var(--dock-top); width: var(--media-width); z-index: 6;
-  padding: 16px 14px; border-radius: var(--radius-panel); display: flex; flex-direction: column; gap: var(--space-8);
-  max-height: calc(100vh - var(--dock-top) - var(--rail-bottom) - var(--rail-height, 230px) - var(--space-26)); overflow: auto;
-}
-.media-controls h2 { margin: 0 4px 2px; font: var(--type-heading); }
-.media-controls .popover { right: 0; }
-/* The screen cards make room for the media panel. */
-:root { --media-width: 300px; }
-.canvas { right: calc(var(--rail-inset) + var(--media-width) + var(--space-26)); }
+/* Sound and playback controls (A2, A3, A4). */
 .media-row { display: flex; gap: var(--space-8); }
 .media-row .btn, .media-row .anchor { flex: 1; }
 .media-row .anchor .btn { width: 100%; }
-.btn.sound { width: 100%; justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn.sound { display: block; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .warn-text { color: var(--color-warn); font: var(--type-small); }
 .small { font: var(--type-small); }
 .popover .row[aria-pressed='true'] { background: var(--color-selected); }
@@ -40,17 +30,12 @@
 .timeline input:disabled { cursor: default; opacity: 0.45; }
 .transport-row { display: flex; gap: 6px; align-items: center; }
 .transport-row .btn { flex: 1; white-space: nowrap; padding: 0 4px; height: 32px; }
-.media-controls .popover {
-  position: static; margin-top: 8px; width: 100%;
-  min-width: 0; max-height: calc(100vh - var(--dock-top) - 24px); overflow: auto;
-}
-.media-row:has(.popover) { flex-direction: column; }
-.media-controls .btn[aria-pressed='true'] { background: var(--color-selected); border-color: #a5b4fc; }
-.media-controls .volume {
+:is(.now-playing, .slides-head, .media-bin) .btn[aria-pressed='true'] { background: var(--color-selected); border-color: #a5b4fc; }
+.volume, .popover .volume {
   display: flex; flex-direction: row; align-items: center; gap: 8px;
   font: var(--type-small); color: var(--color-text);
 }
-.media-controls .volume input { flex: 1; min-width: 0; padding: 0; accent-color: #b48cff; }
+.volume input { flex: 1; min-width: 0; padding: 0; accent-color: #b48cff; }
 .volume span { font: var(--type-mono); min-width: 36px; text-align: right; }
 .video-end { display: flex; align-items: center; gap: var(--space-8); }
 .video-end select {

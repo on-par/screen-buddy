@@ -26,10 +26,12 @@ contextBridge.exposeInMainWorld('media', {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   relink: (path: string): Promise<ActionResult> => ipcRenderer.invoke('media:relink', path) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
-  add: (): Promise<ActionResult> => ipcRenderer.invoke('media:add') as Promise<ActionResult>,
+  add: (toBin = false): Promise<ActionResult> => ipcRenderer.invoke('media:add', toBin) as Promise<ActionResult>,
   // Only Electron can turn a dropped File into a native path. Keep it out of the page.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
-  drop: (files: File[]): Promise<ActionResult> => ipcRenderer.invoke('media:drop', files.map(file => webUtils.getPathForFile(file))) as Promise<ActionResult>,
+  drop: (files: File[], toBin = false): Promise<ActionResult> => ipcRenderer.invoke('media:drop', files.map(file => webUtils.getPathForFile(file)), toBin) as Promise<ActionResult>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  dropOnSlide: (file: File, itemId: string, slideId: string, confirmed: boolean): Promise<ActionResult> => ipcRenderer.invoke('media:drop-on-slide', webUtils.getPathForFile(file), itemId, slideId, confirmed) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   background: (itemId: string | undefined, confirmed: boolean, dim: number): Promise<ActionResult> => ipcRenderer.invoke('media:background', itemId, confirmed, dim) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
@@ -59,6 +61,13 @@ contextBridge.exposeInMainWorld('notes', {
 contextBridge.exposeInMainWorld('files', {
   command: (command: 'save' | 'saveAs' | 'open' | 'create'): Promise<void> => ipcRenderer.invoke('file:command', command).then(() => undefined),
   answer: (askId: number, answer: string): Promise<void> => ipcRenderer.invoke('file:answer', askId, answer).then(() => undefined),
+})
+
+// Menu items that open something in the page.
+contextBridge.exposeInMainWorld('menu', {
+  onOpen(listener: (what: 'media' | 'settings') => void): void {
+    ipcRenderer.on('menu:open', (_event, what: 'media' | 'settings') => listener(what))
+  },
 })
 
 // The session token stays in main until copied to the clipboard.

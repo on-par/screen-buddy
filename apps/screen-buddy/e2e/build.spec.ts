@@ -20,7 +20,7 @@ test('paste lyrics, see them split, add two songs, edit a slide and run them wit
   const { control } = launched
 
   // Spec 14.4: the app starts with an empty service.
-  await expect(control.getByText('Cues show up here')).toBeVisible()
+  await expect(control.getByText('Slides show up here')).toBeVisible()
   await control.getByRole('button', { name: 'Paste lyrics' }).click()
 
   // 10: whitespace and nothing else changes nothing and says why.

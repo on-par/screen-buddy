@@ -1,4 +1,4 @@
-import type { BackgroundSpec, VideoEnd, VideoClock } from './media'
+import type { BackgroundSpec, BinMedia, VideoEnd, VideoClock } from './media'
 import type { Item, CueRef, LayerKind, LowerThird, Overlay, ScreenStatus, Snapshot } from './model'
 import type { LyricStyle } from './style'
 import type { NotesDoc } from './notes'
@@ -7,6 +7,9 @@ import type { NotesDoc } from './notes'
 
 export interface CueView {
   cueIndex: number
+  slideId: string
+  /** Name of the media put on this slide, if any. */
+  background?: string
   number: string
   section: string
   lines: string[]
@@ -85,7 +88,14 @@ export interface AskView {
   answers: { id: string; label: string; tone: 'primary' | 'destructive' | 'plain' }[]
 }
 
+/** One file in the media bin. `used`: something in the service shows or plays it. */
+export interface MediaView extends BinMedia {
+  used: boolean
+}
+
 export interface ControlView {
+  /** Every media file the service has: its bin, then files used without being in the bin. */
+  media: MediaView[]
   ask: AskView | null
   songBackground: { name: string; spec: BackgroundSpec } | null
   defaultBackground: { name: string; spec: BackgroundSpec }

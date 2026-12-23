@@ -1,7 +1,8 @@
 // Small shared pieces of the control window: the action door, popovers and the display list.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import type { Action, ActionResult } from '../../shared/model'
-import type { DisplayView } from '../../shared/view'
+import type { ControlView, DisplayView } from '../../shared/view'
 import { warn } from '../../shared/warn'
 
 /**
@@ -38,6 +39,36 @@ export function Popover({ onClose, className = '', label, children }: { onClose:
       {children}
     </div>
   )
+}
+
+/** Applies a change now, or asks first when it would reach a live screen. */
+export type RequestChange = (question: string, apply: () => void) => void
+
+/** The "Apply live" question. It goes away by itself when another cue or item is taken: the answer would no longer fit. */
+export function useLiveConfirm(view: ControlView | null): [RequestChange, ReactNode] {
+  const context = JSON.stringify([view?.onAir, view?.live, view?.selectedItemId])
+  const onAir = view?.onAir === true
+  const [pending, setPending] = useState<{ context: string; question: string; apply(): void } | null>(null)
+  const request = useCallback<RequestChange>((question, apply) => {
+    if (onAir) setPending({ context, question, apply })
+    else apply()
+  }, [onAir, context])
+  const close = () => setPending(null)
+  return [request, pending?.context === context && createPortal(
+    <div className="screen-sheet">
+      <Popover label="Change live screen" onClose={close}>
+        <h3>{pending.question}</h3>
+        <div className="buttons">
+          <button type="button" className="btn" autoFocus onClick={close}>Cancel</button>
+          <button type="button" className="btn warn" onClick={() => {
+            close()
+            pending.apply()
+          }}>Apply live</button>
+        </div>
+      </Popover>
+    </div>,
+    document.body,
+  )]
 }
 
 /** One row per display a screen may use; rows used by another screen are disabled ("Used by Main"). */

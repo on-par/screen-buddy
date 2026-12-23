@@ -4,7 +4,7 @@ import type { ControlView, ItemView, LayerView, ScreenView } from '../shared/vie
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { joinNames, statusOf, type ShowState } from './show'
 import { forScreen, snapshotOf, visibleLayers } from './snapshot'
-import { backgroundFor, mediaLayer, slideLines, THEME_BACKGROUND } from './media/media-show'
+import { backgroundFor, mediaLayer, mediaOf, slideLines, THEME_BACKGROUND } from './media/media-show'
 import { backgroundText, mediaLayerText, videoView } from './media/media-view'
 import { styleOf } from './styling'
 import { overlayPuck } from './overlays'
@@ -19,10 +19,10 @@ const DOCK_ORDER: LayerKind[] = ['overlay', 'lowerThird', 'slide', 'background']
 
 const still = (layers: SnapshotLayer[]): Snapshot => ({ layers, transition: { kind: 'cut' }, at: 0 })
 
-/** A cue as it would look on screen: the item's background (or the current one) under the slide. */
+/** A cue as it would look on screen: the slide's or item's background (or the current one) under the slide. */
 function cueThumb(state: ShowState, item: Item, cue: Cue): Snapshot {
   const backdrop = state.service.layers.find(l => l.kind === 'background')
-  const background = backgroundFor(state.service, item) ?? backdrop?.content
+  const background = backgroundFor(state.service, item, cue.slide) ?? backdrop?.content
   const opacity = state.service.layers.find(l => l.kind === 'slide')?.opacity ?? 1
   return still([
     ...(background ? [{ kind: 'background' as const, media: background.media, dim: background.dim, opacity: backdrop?.opacity ?? 1 }] : []),
@@ -136,6 +136,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const nextItem = service.items.find((i) => i.id === next?.itemId)
   return {
     ask: state.ask,
+    media: mediaOf(service),
     onScreenItem: service.layers.find(l => l.kind === 'slide')?.content?.itemId ?? null,
     songBackground: own ? { spec: own, name: backgroundText(own, false).name } : null,
     defaultBackground: { spec: standard, name: backgroundText(standard, true).name },
@@ -152,6 +153,8 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
       ...(item.kind === 'countdown' && { countdown: item.mode === 'until' ? 'Until ' + item.until : clockText(item.seconds) }),
       cues: cuesOf(item).map((cue) => ({
         cueIndex: cue.cueIndex,
+        slideId: cue.slide.id,
+        ...('background' in cue.slide && { background: backgroundText(cue.slide.background, false).name }),
         number: String(cue.cueIndex + 1).padStart(2, '0'),
         section: cue.sectionName,
         lines: slideLines(cue.slide),

@@ -2,7 +2,7 @@
 
 Lyrics and slides for worship, church and events. An Electron app for macOS that puts content on any number of screens.
 
-First launch previews Amazing Grace. Choose Use a window to rehearse, or add a detected display. Choose Full for the audience or Stage for current and upcoming words and a clock. Go Live opens the outputs. Screens lets you move or rename them. A disconnected display automatically rejoins the current cue when it can be identified safely.
+First launch previews Amazing Grace. Choose Use a window to rehearse, or add a detected display. Choose Full for the audience or Stage for current and upcoming words and a clock. Go Live opens the outputs. Show fills the window with the selected item’s slides and lists each screen’s state along the bottom. Screens shows what each one is displaying, and lets you move or rename them. A disconnected display automatically rejoins the current cue when it can be identified safely.
 
 ## Run
 
@@ -14,7 +14,7 @@ npm run dev --workspace screen-buddy
 
 ## Build and move a presentation
 
-Drag images, videos or audio from Finder onto the control window. Screen Buddy checks each file and appends playable cues in drop order. Supported formats include PNG, JPEG, WebP, GIF, MP4, MOV, M4V, WebM, MP3, WAV, M4A, AAC, FLAC, OGG and Opus. Playback depends on the codec.
+Drag images, videos or audio from Finder onto the control window. Screen Buddy checks each file and appends playable cues in drop order, unless you drop on a slide or the media bin. Supported formats include PNG, JPEG, WebP, GIF, MP4, MOV, M4V, WebM, MP3, WAV, M4A, AAC, FLAC, OGG and Opus. Playback depends on the codec.
 
 Select a song in Show, then choose **Edit slides → Edit lyrics**. Change the words or choose one to four lines per slide. Review the new slide breaks before saving to this service or updating the library song. Take another cue before editing the song currently on air.
 
@@ -24,11 +24,13 @@ Use **File → Open** (⌘O) or **New Service** (⌘N) while off air. Opening ke
 
 ## Run media and timers
 
-- In Show, search the **Media** dock by title, filename or type. Choose a tile to take that cue. The dock asks before taking it live.
-- Select a song and choose **Background → This song** to pick an image or muted looping video from the dock or disk. **Use default** removes that song’s override. **All songs** changes the default for songs without an override.
+- In Show, choose **Media** (⇧⌘M, or **View → Media Bin**) to open the media bin under the slides. **Add media…** or a drop from Finder puts files in the bin without adding cues.
+- Drag an image or video from the bin, or from Finder, onto a slide to play it behind that slide’s words. The next song slide goes back to the song’s background. On a text item it stays up until another slide brings its own. The live slide asks first. Choose × on the slide to take it off.
+- Drag media from the bin into the service order to add it as a cue. You can also select a file in the bin and use its buttons: **Put on slide**, **Behind this song**, **Behind all songs**, **Add to service** or **Remove**.
+- Select a song and choose **Background… → This song** in the bin to pick an image or muted looping video from disk. **Use default** removes that song’s override. **All songs** changes the default for songs without an override.
 - Preview **Dim** from 0% to 80% for **This song** or **All songs**, then choose **Apply dim**. To remove dimming, choose **No dim** and apply it.
 - Open **Layers → Opacity** to adjust Background, Slide, Lower third and Overlay independently. Changes appear immediately on live screens. Click a percentage to restore that layer to 100%.
-- While off air, choose a sound output and start with the master volume low. In **Check Service** or **Sound output**, choose **Play test tone** to hear a 440 Hz tone for 1.5 seconds. Going live stops the tone.
+- While off air, choose a sound output and start with the master volume low. In **Check Service** or **Settings** (⌘,), choose **Play test tone** to hear a 440 Hz tone for 1.5 seconds. Going live stops the tone.
 - Choose a sound output before playing audio. Taking an audio cue replaces the slide and keeps the background and overlays. Audio waits off air at the queued position until **Go Live**. Use **Unqueue** to prevent that start. Taking another cue stops the previous track. Clearing the Slide layer pauses it.
 - Drag the video or audio timeline to preview the destination time. Release to seek or press Escape to cancel. With the timeline focused, use the left and right arrows for one second or hold Shift for five seconds. K toggles playback or queuing, R restarts and M toggles sound.
 - Select a video and set **At end** to **Hold last frame** (the default), **Loop**, **Clear slide** or **Next cue**. The setting applies in rehearsal and live. **Next cue** holds the last frame if the video ends the service.

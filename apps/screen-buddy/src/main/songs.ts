@@ -1,4 +1,4 @@
-import type { Item, Service, SongItem, TextItem } from '../shared/model'
+import type { Item, Section, Service, SongItem, TextItem } from '../shared/model'
 import { splitLyrics, type LinesPerSlide } from '../shared/lyrics'
 
 /** A new service has no items (spec 14.4) and four empty layers. */
@@ -45,6 +45,20 @@ export function songFromLyrics(id: string, title: string, lyrics: string, linesP
   }
 }
 
+const words = (slide: Section['slides'][number]) => slide.content.lines.join('\n')
+
+/** Slides whose words are unchanged keep the media put on them when the lyrics are split again. */
+export function keepBackgrounds(before: Section[], after: Section[]): Section[] {
+  const kept = new Map(before.flatMap((s) => s.slides).flatMap((slide) => (slide.background ? [[words(slide), slide.background] as const] : [])))
+  return after.map((section) => ({
+    ...section,
+    slides: section.slides.map((slide) => {
+      const background = kept.get(words(slide))
+      return background ? { ...slide, background } : slide
+    }),
+  }))
+}
+
 /** Inserts `item` after the item `after` (spec 13: after the selected item), or at the end. */
 export function insertAfter(items: Item[], item: Item, after: string | null): Item[] {
   const at = items.findIndex((i) => i.id === after)
@@ -80,7 +94,7 @@ export function copySong(song: SongItem, id: string): SongItem {
     const sectionId = sectionIds.get(section.id) ?? section.id
     return {
       id: sectionId, name: section.name,
-      slides: section.slides.map((slide, i) => ({ ...slide, id: sectionId + '-' + (i + 1) })),
+      slides: section.slides.map(({ background: _media, ...slide }, i) => ({ ...slide, id: sectionId + '-' + (i + 1) })),
     }
   })
   const arrangement = song.arrangement.flatMap(key => sectionIds.get(key) ?? [])

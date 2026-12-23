@@ -1,0 +1,90 @@
+/* The main area of Show: slides first, then what is playing, the media bin and one status line. */
+.show-main {
+  position: fixed; left: calc(var(--dock-left) + var(--dock-width) + var(--space-26)); right: var(--rail-inset);
+  top: var(--dock-top); bottom: var(--rail-bottom); display: flex; flex-direction: column; gap: var(--space-12);
+}
+.show-main.with-banner { top: calc(var(--banner-top) + var(--banner-height) + var(--space-12)); }
+.slides { flex: 1; min-height: 0; display: flex; flex-direction: column; border-radius: var(--radius-rail); padding: 14px 16px 0; overflow: hidden; }
+.slides-head { display: flex; align-items: center; gap: var(--space-12); margin-bottom: 8px; }
+.slides-head h2 { margin: 0; font: var(--type-heading); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slides-head > :is(.count, .btn) { flex: none; }
+.next-up {
+  margin-left: auto; flex: 0 1 380px; min-width: 120px; display: flex; align-items: center; justify-content: flex-end;
+  gap: var(--space-8); color: var(--color-mute);
+}
+.next-up .mono { color: var(--layer-slide); }
+.next-up .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cues {
+  flex: 1; min-height: 0; overflow-y: auto; margin: 0 -10px; padding: 6px 10px 16px; align-content: start;
+  display: grid; gap: var(--space-14) var(--space-14); grid-template-columns: repeat(auto-fill, minmax(var(--slide-min-width), 1fr));
+}
+.cues:empty { display: none; }
+.slide-tile { position: relative; min-width: 0; scroll-margin: 12px 0 calc(var(--slide-min-width) * 0.8); }
+.cue { display: block; width: 100%; border: 0; padding: 0; background: none; text-align: left; }
+.cue .thumb { aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; transition: box-shadow var(--motion-hover); }
+.cue:hover .thumb { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.3); }
+.cue.selected .thumb { box-shadow: var(--ring-selected); }
+.cue.live .thumb { box-shadow: var(--ring-live); }
+.cue.next .thumb { box-shadow: var(--ring-next); }
+.slide-tile.drop .thumb { box-shadow: 0 0 0 3px var(--layer-background); }
+.cue .meta { height: 24px; display: flex; align-items: center; gap: var(--space-8); margin-top: 6px; color: var(--color-mute); font-size: 12px; }
+.cue .meta .mono { color: var(--color-faint); }
+.cue .meta .section { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slide-media {
+  position: absolute; top: 6px; right: 6px; max-width: calc(100% - 12px); display: flex; gap: 5px; padding: 3px 8px;
+  border: 0; border-radius: var(--radius-pill); color: var(--layer-background); background: rgba(0, 0, 0, 0.78); font: var(--type-small);
+}
+.slide-media span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slide-media:hover { color: #fff; }
+
+.now-playing { flex: none; display: flex; align-items: center; gap: var(--space-12); padding: 8px 12px; border-radius: var(--radius-panel); }
+.now-playing > .media-row { margin-left: auto; }
+.now-playing .transport {
+  flex: 1; min-width: 0; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px var(--space-14); padding: 0; background: none;
+}
+.now-playing .transport-head { flex: 0 1 220px; min-width: 120px; }
+.now-playing .timeline { flex: 1 1 260px; }
+.now-playing .remaining { font-size: 18px; }
+.now-playing .volume { width: 190px; }
+
+.media-bin { flex: none; border-radius: var(--radius-panel); padding: 12px 16px; display: flex; flex-direction: column; gap: var(--space-10); }
+.media-bin > header { display: flex; align-items: center; gap: var(--space-10); }
+.media-bin h2 { margin: 0; font: var(--type-heading); }
+.media-bin input[type='search'] {
+  flex: 0 1 220px; margin-left: auto; padding: 7px 10px; color: inherit; font: var(--type-small); user-select: text;
+  border-radius: 8px; border: 1px solid var(--color-glass-edge); background: rgba(0, 0, 0, 0.2);
+}
+.media-bin .close { width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--color-mute); font-size: 18px; }
+.media-bin .anchor + .close { margin-left: auto; }
+.media-bin .popover { top: auto; bottom: calc(100% + 10px); left: 0; width: 320px; overflow-wrap: anywhere; }
+.media-actions { display: flex; align-items: center; gap: var(--space-8); }
+.media-actions strong { min-width: 0; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media-actions .btn { height: 30px; flex: none; }
+.media-tiles { display: flex; gap: var(--space-10); overflow-x: auto; padding: 3px 3px 8px; min-height: 60px; align-items: center; }
+.media-tiles .hint { margin: auto; }
+.media-tiles button {
+  flex: none; width: 140px; display: grid; gap: 4px; padding: 4px 4px 6px; border-radius: 9px; cursor: grab;
+  border: 1px solid transparent; background: rgba(255, 255, 255, 0.04);
+}
+.media-tiles button:hover { background: var(--color-selected); }
+.media-tiles button[aria-pressed='true'] { border-color: var(--layer-background); }
+.media-tiles .media-still { border-radius: 6px; aspect-ratio: 16 / 9; height: auto; }
+.media-tiles .media-still canvas { position: absolute; inset: 0; }
+.media-tiles button > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dim-preview { display: grid; grid-template-columns: 40% minmax(0,1fr); align-items: center; gap: 12px; }
+.dim-preview canvas[role='img'] { aspect-ratio: 16 / 9; height: auto; border-radius: 7px; background: #000; }
+.dim-preview label span { display: flex; justify-content: space-between; color: var(--color-text); }
+.dim-preview strong { font-variant-numeric: tabular-nums; color: var(--layer-background); }
+.dim-preview input[type='range'] {
+  width: 100%; padding: 0; height: 22px; margin: 0; accent-color: var(--layer-background); cursor: pointer;
+}
+
+.status-line { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); }
+.status-line .btn { height: 30px; font: var(--type-small); }
+.status-line .btn.sound { line-height: 28px; flex: none; }
+.screen-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); min-width: 0; }
+
+.settings .popover { width: 420px; }
+.settings header { display: flex; align-items: center; justify-content: space-between; }
+.settings-section { display: flex; flex-direction: column; gap: var(--space-8); }
+.settings-section h4 { margin: 0; font: var(--type-subheading); }

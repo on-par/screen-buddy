@@ -4,11 +4,11 @@ import { graphicFor, isGraphicAction, pauseCountdown } from './graphics'
 import { isOpacity, screenNameError } from '../shared/model'
 import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
-import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, songFromLyrics, withSlideLines } from './songs'
+import { songIdentity, keepBackgrounds, catalogSong, copySong, countdownTime, insertAfter, songFromLyrics, withSlideLines } from './songs'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
 import type { VideoPlayback } from '../shared/media'
-import { applyMedia, backgroundFor, isAudioCue, MEDIA_SHAPES, videoForCue } from './media/media-show'
+import { applyMedia, backgroundFor, followBackground, isAudioCue, MEDIA_SHAPES, sameBackground, shownBackground, videoForCue } from './media/media-show'
 import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
 import { fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
@@ -195,7 +195,7 @@ const setLayer = (service: Service, kind: LayerKind, change: (layer: Layer) => L
   layers: service.layers.map((l) => (l.kind === kind ? change(l) : l)),
 })
 
-/** Spec 13.5: the cue goes on the Slide layer; entering another item also brings that item's background. */
+/** Spec 13.5: the cue goes on the Slide layer; entering another item, or a slide with a different one, also brings its background. */
 function goToCue(state: ShowState, cue: Cue, now: number): ShowState {
   let service: Service = { ...state.service, live: { itemId: cue.itemId, cueIndex: cue.cueIndex } }
   service = setLayer(service, 'slide', (l) => ({
@@ -205,8 +205,8 @@ function goToCue(state: ShowState, cue: Cue, now: number): ShowState {
     opacity: l.opacity,
   }))
   const item = service.items.find((i) => i.id === cue.itemId)
-  const background = backgroundFor(service, item)
-  if (background && state.service.live.itemId !== cue.itemId) {
+  const background = backgroundFor(service, item, cue.slide)
+  if (background && (state.service.live.itemId !== cue.itemId || !sameBackground(background, shownBackground(state.service)))) {
     service = setLayer(service, 'background', (l) => ({ kind: 'background', content: background, cleared: false, opacity: l.opacity }))
   }
   const video = videoForCue(item, cue.slide.id, now, state.onAir)
@@ -400,11 +400,7 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
   if (current && !restored) {
     next.video = null
     next.service = setLayer({ ...next.service, live: { itemId: null, cueIndex: null } }, 'slide', l => ({ ...l, content: null }))
-  } else if (current?.kind === 'song' && restored?.kind === 'song' && current.background !== restored.background) {
-    const background = backgroundFor(next.service, restored)
-    if (background) next.service = setLayer(next.service, 'background', layer =>
-      layer.kind === 'background' ? { ...layer, content: background } : layer)
-  }
+  } else next.service = followBackground(service, next.service)
   return { ok: true, state: next }
 }
 
@@ -549,6 +545,10 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       return { ok: true, state: { ...state, service: levels.service, appStyle: levels.appStyle, changedAt: now } }
     }
     case 'add_media':
+    case 'add_to_bin':
+    case 'remove_from_bin':
+    case 'add_bin_cue':
+    case 'set_slide_background':
     case 'set_item_background':
     case 'set_default_background':
     case 'play_video':
@@ -726,7 +726,7 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       if (typeof rebuilt === 'string') return fail(rebuilt)
       const arrangement = keepArrangement(item, rebuilt) ? item.arrangement.map(id =>
         rebuilt.sections[item.sections.findIndex(section => section.id === id)]?.id ?? id) : rebuilt.arrangement
-      const next = { ...item, sections: rebuilt.sections, arrangement, linesPerSlide: action.linesPerSlide }
+      const next = { ...item, sections: keepBackgrounds(item.sections, rebuilt.sections), arrangement, linesPerSlide: action.linesPerSlide }
       const updated = withItem(next, liveAfterReorder(state.service.live, item, next))
       if (showing && updated.service.live.itemId !== item.id) {
         updated.service = setLayer(updated.service, 'slide', layer => ({ ...layer, content: null }))
