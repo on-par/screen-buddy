@@ -1,4 +1,4 @@
-import type { Item, Service, SongItem, TextItem } from '../shared/model'
+import type { Item, SectionEdit, Service, SongItem, TextItem } from '../shared/model'
 import { splitLyrics, type LinesPerSlide } from '../shared/lyrics'
 
 /** A new service has no items (spec 14.4) and four empty layers. */
@@ -61,6 +61,56 @@ export function withSlideLines<T extends SongItem | TextItem>(item: T, slideId: 
       slides: s.slides.map((slide) => (slide.id === slideId ? { ...slide, content: { type: 'text' as const, lines }, edited: true } : slide)),
     })),
   }
+}
+
+/** A slide's lines as they are kept: trimmed, without blank lines. */
+export const slideText = (lines: string[]): string[] => lines.map((l) => l.trim()).filter(Boolean)
+
+const sameLines = (a: string[], b: string[]): boolean => a.length === b.length && a.every((line, i) => line === b[i])
+
+/**
+ * The item with new slides in the sections `edits` names, or why not. Untouched slides stay the same objects and
+ * keep their ids, so the live slide can be followed. A section with no slides left is dropped, with its places in the
+ * arrangement. Answers the item itself when nothing changed.
+ */
+export function withSlides<T extends SongItem | TextItem>(item: T, edits: SectionEdit[]): T | string {
+  if (!edits.every((edit) => item.sections.some((s) => s.id === edit.id))) return 'No such section.'
+  if (new Set(edits.map((edit) => edit.id)).size !== edits.length) return 'Name each section once.'
+  let changed = false
+  const sections: T['sections'] = []
+  for (const section of item.sections) {
+    const edit = edits.find((e) => e.id === section.id)
+    if (!edit) {
+      sections.push(section)
+      continue
+    }
+    const kept = edit.slides.flatMap((slide) => slide.id ?? [])
+    if (new Set(kept).size !== kept.length || !kept.every((id) => section.slides.some((slide) => slide.id === id))) return 'No such slide.'
+    let last = Math.max(0, ...section.slides.map((slide) => Number(/-(\d+)$/.exec(slide.id)?.[1] ?? 0)))
+    const slides = edit.slides.map((slide) => {
+      const lines = slideText(slide.lines)
+      const old = section.slides.find((s) => s.id === slide.id)
+      if (old && sameLines(old.content.lines, lines)) return old
+      return { ...old, id: old?.id ?? `${section.id}-${++last}`, content: { type: 'text' as const, lines }, edited: true }
+    })
+    if (slides.some((slide) => !slide.content.lines.length)) return 'A slide needs at least one line.'
+    changed ||= slides.length !== section.slides.length || slides.some((slide, i) => slide !== section.slides[i])
+    if (slides.length) sections.push({ ...section, slides })
+  }
+  if (!sections.length) return 'Keep at least one slide.'
+  return changed ? { ...item, sections, arrangement: item.arrangement.filter((id) => sections.some((s) => s.id === id)) } : item
+}
+
+/** The library song after `before` became `after`: only the slides that changed, so edits kept to this service stay out. */
+export function librarySlides(song: SongItem, before: SongItem, after: SongItem): SongItem {
+  const sections = before.sections.flatMap((old, i) => {
+    const own = song.sections[i]
+    const now = after.sections.find((s) => s.id === old.id)
+    if (!own || !now) return []
+    const slides = now.slides.map((slide, n) => ({ ...(own.slides[old.slides.indexOf(slide)] ?? slide), id: `${own.id}-${n + 1}` }))
+    return [{ ...own, slides }]
+  })
+  return { ...song, sections, arrangement: song.arrangement.filter((id) => sections.some((s) => s.id === id)) }
 }
 
 export function countdownTime(seconds: unknown, until: unknown) {

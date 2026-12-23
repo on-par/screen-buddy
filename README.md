@@ -16,7 +16,9 @@ npm run dev --workspace screen-buddy
 
 Drag images, videos or audio from Finder onto the control window. Screen Buddy checks each file and appends playable cues in drop order. Supported formats include PNG, JPEG, WebP, GIF, MP4, MOV, M4V, WebM, MP3, WAV, M4A, AAC, FLAC, OGG and Opus. Playback depends on the codec.
 
-Select a song in Show, then choose **Edit slides → Edit lyrics**. Change the words or choose one to four lines per slide. Review the new slide breaks before saving to this service or updating the library song. Take another cue before editing the song currently on air.
+Right-click a slide in Show to edit its text, add a slide after it, duplicate it or delete it. **Edit slides** opens every slide of the song or text item: change words, add, duplicate, split at the cursor or delete, then save them together. Both work during a service. Typing never reaches the audience. When the slide on screen has changes, the button turns red and reads **Update screen** or **Save and update screen**, and the audience sees them when you press it. Use **Back** and **Next** at the top of the editor to keep the service moving. The slide on screen can't be deleted until you take another. Edits stay in this service unless you tick **Also update the song library**.
+
+To paste a new version of a song's words or change its lines per slide, choose **Edit slides → Lyrics and order… → Edit lyrics**. Review the new slide breaks before saving to this service or updating the library song. This rebuilds every slide, so take another cue first if the song is on air.
 
 Use **File → Save** (⌘S) or **Save As** (⇧⌘S) to create a portable `.screenbuddy` file with the service order, songs, text, countdown items, styles, transitions, media and backgrounds. Finish applying edits before saving. Fonts must be available on the destination Mac.
 

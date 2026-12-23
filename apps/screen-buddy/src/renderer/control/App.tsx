@@ -19,6 +19,7 @@ import { warn } from '../../shared/warn'
 import { Canvas, ScreenMenu } from './Screens'
 import { ImportBox, ReviewSheet, useNotesReader } from './NotesSheet'
 import { Ask } from './Ask'
+import { SlideTools, type SlideTool } from './SlideTools'
 
 type Tab = 'build' | 'show' | 'screens'
 function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio: ReturnType<typeof useAudioView>; view: ControlView; tab: Tab; setTab: (tab: Tab) => void; lines: LinesPerSlide | null; setLines: (n: LinesPerSlide) => void; onStyle: () => void }) {
@@ -172,6 +173,7 @@ export function App() {
   const [draft, setDraft] = useState<Draft>({ title: '', lyrics: '' })
   const [buildMode, setBuildMode] = useState<'new' | 'item'>('new')
   const [styling, setStyling] = useState(false)
+  const [slideTool, setSlideTool] = useState<SlideTool | null>(null)
   // Notes import (spec 9.1): the Import notes box, then the review sheet once main has the notes.
   const [importing, setImporting] = useState(false)
   const showToast = useCallback((text: string) => setToast({ id: Date.now(), text }), [])
@@ -318,8 +320,19 @@ export function App() {
           </div>
           <MediaControls picking={picking} setPicking={setPicking} audio={audio} view={view} />
           <Canvas view={view} nextShaking={nextShaking} />
-          <CueRail onEdit={() => openBuild('item')} view={view} railRef={observeRail} onPaste={() => openBuild('new')} />
+          <CueRail
+            onEdit={(itemId) => setSlideTool({ kind: 'editor', itemId, slideId: view.onScreenItem === itemId ? view.onScreenSlide : null })}
+            onSlideMenu={({ itemId, slideId }, x, y) => setSlideTool({ kind: 'menu', itemId, slideId, x, y })}
+            view={view} railRef={observeRail} onPaste={() => openBuild('new')} />
         </>
+      )}
+      {slideTool && (
+        <SlideTools tool={slideTool} view={view} setTool={setSlideTool}
+          say={(text, undo) => setToast({ id: Date.now(), text, ...(undo && { undo }) })}
+          onBuild={() => {
+            setSlideTool(null)
+            openBuild('item')
+          }} />
       )}
       {styling && (
         <StylePanel

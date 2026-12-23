@@ -140,6 +140,12 @@ export interface CueRef {
   cueIndex: number
 }
 
+/** The slides a section should have, in order (`edit_slides`). */
+export interface SectionEdit {
+  id: string
+  slides: { id?: string; lines: string[] }[]
+}
+
 /** Everything the operator (or a later API) can ask the show to do. Names follow spec 10.6. */
 export type Action =
   | { type: 'set_layer_content'; layer: 'lowerThird'; content: LowerThird; opacity?: number }
@@ -171,6 +177,8 @@ export type Action =
   | { type: 'add_notes'; items: NotesItemInput[]; after?: string }
   | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4 }
   | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[] }
+  /** Replaces the slides of the sections named; other sections stay. A slide without an id is new; a section left empty goes. */
+  | { type: 'edit_slides'; scope?: 'service' | 'library'; itemId: string; sections: SectionEdit[] }
   | { type: 'set_arrangement'; scope?: 'service' | 'library'; itemId: string; sectionIds: string[] }
   | { type: 'rename_item'; scope?: 'service' | 'library'; itemId: string; title: string }
   | { type: 'move_item'; itemId: string; before: string | null }

@@ -115,6 +115,13 @@ describe('building a service from pasted lyrics', () => {
     { type: 'update_slide', slideId: 'x', lines: ['one'] },
     { type: 'update_slide', itemId: 'song-1', slideId: 'x', lines: [1] },
     { type: 'update_slide', itemId: 'song-1', slideId: 'x', lines: ['ok', 1] },
+    { type: 'edit_slides', itemId: 'song-1' },
+    { type: 'edit_slides', sections: [] },
+    { type: 'edit_slides', itemId: 'song-1', scope: 'all', sections: [] },
+    { type: 'edit_slides', itemId: 'song-1', sections: [{ slides: [] }] },
+    { type: 'edit_slides', itemId: 'song-1', sections: [{ id: 'song-1-s1' }] },
+    { type: 'edit_slides', itemId: 'song-1', sections: [{ id: 'song-1-s1', slides: [{ lines: 'x' }] }] },
+    { type: 'edit_slides', itemId: 'song-1', sections: [{ id: 'song-1-s1', slides: [{ id: 1, lines: ['x'] }] }] },
     { type: 'set_arrangement', itemId: 'song-1', sectionIds: ['song-1-s1', 2] },
     { type: 'set_arrangement', itemId: 'song-1' },
     { type: 'set_arrangement', sectionIds: [] },
@@ -322,4 +329,98 @@ it('saving an unchanged title keeps Redo available', () => {
   const { show, ok } = setUp()
   ok(paste('A'), paste('B'), { type: 'undo' }, { type: 'rename_item', itemId: 'song-1', title: ' A ' }, { type: 'redo' })
   expect(show.view().items.map(i => i.title)).toEqual(['A', 'B'])
+})
+
+const words = (show: ReturnType<typeof setUp>['show']) => show.view().items[0]?.cues.map((c) => c.lines.join('/'))
+const edit = (id: string, slides: { id?: string; lines: string[] }[], scope?: 'library'): Action => ({ type: 'edit_slides', itemId: 'song-1', ...(scope && { scope }), sections: [{ id, slides }] })
+
+describe('editing slides on the fly', () => {
+  const SONG = 'Verse 1\na\n\nChorus\nc\nd\n\nVerse 2\nb\n\nChorus'
+  /** Slides a, c, d, b, c, d, live on the second chorus's first slide. */
+  function live() {
+    const started = setUp()
+    started.ok(addScreen, paste(SONG, 'Song', 1), { type: 'go_to_cue', itemId: 'song-1', cueIndex: 4 }, { type: 'go_live' })
+    return started
+  }
+  const chorus = { c: { id: 'song-1-s2-1', lines: ['c'] }, d: { id: 'song-1-s2-2', lines: ['d'] } }
+
+  it('adding slides around the live one keeps it on screen, in the same repeat of its section', () => {
+    const { show, ok, onScreen } = live()
+    ok(edit('song-1-s2', [{ lines: ['w'] }, { lines: ['x'] }, { lines: ['y'] }, { lines: ['z'] }, chorus.c, chorus.d]))
+    expect(words(show)).toEqual(['a', 'w', 'x', 'y', 'z', 'c', 'd', 'b', 'w', 'x', 'y', 'z', 'c', 'd'])
+    expect(onScreen()?.lines).toEqual(['c'])
+    expect(show.view().live).toEqual({ itemId: 'song-1', cueIndex: 12 })
+    expect(show.view().onScreenSlide).toBe('song-1-s2-1')
+    expect(new Set(show.view().items[0]?.sections[1]?.slides.map((s) => s.id)).size).toBe(6)
+
+    // An edit elsewhere in the live song can be undone while it is on screen.
+    ok({ type: 'undo' })
+    expect(words(show)).toEqual(['a', 'c', 'd', 'b', 'c', 'd'])
+    expect(onScreen()?.lines).toEqual(['c'])
+  })
+
+  it('new words for the live slide reach the screen when saved, and undo will not swap them back on air', () => {
+    const { show, ok, onScreen } = live()
+    ok(edit('song-1-s2', [{ ...chorus.c, lines: [' C! ', ''] }, chorus.d]))
+    expect(onScreen()?.lines).toEqual(['C!'])
+    expect(show.act({ type: 'undo' })).toEqual({ ok: false, error: 'That item is on screen. Take another cue first.' })
+    ok({ type: 'end_show' }, { type: 'undo' })
+    expect(words(show)).toEqual(['a', 'c', 'd', 'b', 'c', 'd'])
+  })
+
+  it('a section with no slides left goes, with its places in the order; the slide on air cannot go', () => {
+    const { show, ok, onScreen } = live()
+    expect(show.act(edit('song-1-s2', [chorus.d]))).toEqual({ ok: false, error: 'That slide is on screen. Take another slide first.' })
+    ok(edit('song-1-s1', []))
+    expect(words(show)).toEqual(['c', 'd', 'b', 'c', 'd'])
+    expect(show.view().live).toEqual({ itemId: 'song-1', cueIndex: 3 })
+    ok({ type: 'end_show' }, edit('song-1-s2', []))
+    expect(words(show)).toEqual(['b'])
+    expect(show.view().live).toBeNull()
+    expect(show.view().onScreenSlide).toBeNull()
+    ok({ type: 'go_live' })
+    expect(onScreen()).toBeUndefined()
+    expect(show.act(edit('song-1-s3', []))).toEqual({ ok: false, error: 'Keep at least one slide.' })
+  })
+
+  it.each([
+    [edit('nope', []), 'No such section.'],
+    [edit('song-1-s2', [{ id: 'song-1-s1-1', lines: ['a'] }]), 'No such slide.'],
+    [edit('song-1-s2', [chorus.c, chorus.c]), 'No such slide.'],
+    [edit('song-1-s2', [chorus.c, chorus.d, { lines: [' '] }]), 'A slide needs at least one line.'],
+    [{ type: 'edit_slides', itemId: 'song-1', sections: [{ id: 'song-1-s1', slides: [] }, { id: 'song-1-s1', slides: [] }] } satisfies Action, 'Name each section once.'],
+    [{ type: 'edit_slides', itemId: 'nope', sections: [] } satisfies Action, 'No such item.'],
+  ])('refuses %j and changes nothing', (action, error) => {
+    const { show } = live()
+    const before = show.view()
+    expect(show.act(action)).toEqual({ ok: false, error })
+    expect(show.view()).toEqual(before)
+  })
+
+  it('saving without a change leaves Redo as it was', () => {
+    const { show, ok } = live()
+    ok({ type: 'rename_item', itemId: 'song-1', title: 'New' }, { type: 'undo' }, edit('song-1-s2', [chorus.c, chorus.d]))
+    expect(show.view().canRedo).toBe(true)
+  })
+
+  it('works on text items and refuses items without slides', () => {
+    const { show, ok } = setUp()
+    ok({ type: 'add_text_item', title: 'Reading', text: 'One\n\nTwo' }, { type: 'add_countdown', title: 'Start', seconds: 60 })
+    ok({ type: 'edit_slides', itemId: 'text-1', sections: [{ id: 'text-1', slides: [{ id: 'text-1-2', lines: ['Two'] }, { lines: ['Three'] }] }] })
+    expect(words(show)).toEqual(['Two', 'Three'])
+    expect(show.act({ type: 'edit_slides', itemId: 'countdown-2', sections: [] })).toEqual({ ok: false, error: 'Only songs and text have slides to edit.' })
+  })
+
+  it('a library update takes only the slides that changed, and leaves edits kept to this service out', () => {
+    const { show, ok } = setUp()
+    ok(paste(SONG, 'Song', 1), edit('song-1-s2', [{ ...chorus.c, lines: ['local'] }, chorus.d]))
+    ok(edit('song-1-s2', [{ ...chorus.c, lines: ['local'] }, { ...chorus.d, lines: ['shared'] }, { lines: ['new'] }], 'library'))
+    ok({ type: 'add_library_song', libraryId: String(show.view().library[0]?.id) })
+    expect(words(show)).toEqual(['a', 'local', 'shared', 'new', 'b', 'local', 'shared', 'new'])
+    expect(show.view().items[1]?.cues.map((c) => c.lines.join('/'))).toEqual(['a', 'c', 'shared', 'new', 'b', 'c', 'shared', 'new'])
+    // The library now has the same slides, so its next section can go from both.
+    ok(edit('song-1-s1', [], 'library'))
+    ok({ type: 'add_library_song', libraryId: String(show.view().library[0]?.id) })
+    expect(show.view().items[2]?.cues.map((c) => c.lines.join('/'))).toEqual(['c', 'shared', 'new', 'b', 'c', 'shared', 'new'])
+  })
 })

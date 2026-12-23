@@ -1,0 +1,36 @@
+import { expect, it } from 'vitest'
+import { allSlides, changesIn, draftOf, neighbour, replaceSlide, splitText } from './slide-draft'
+
+const sections = [
+  { id: 'v', name: 'Verse 1', slides: [{ id: 'v-1', lines: ['a', 'b'] }, { id: 'v-2', lines: ['c'] }] },
+  { id: 'c', name: 'Chorus', slides: [{ id: 'c-1', lines: ['d'] }] },
+]
+
+it('has nothing to save until the words change; blank lines and edge spaces are not a change', () => {
+  const draft = draftOf(sections)
+  expect(changesIn(sections, draft)).toEqual([])
+  expect(changesIn(sections, replaceSlide(draft, 'v-1', (s) => [{ ...s, text: ' a \n\nb\n' }]))).toEqual([])
+})
+
+it('saves only the sections that changed, with new slides carrying no id', () => {
+  const draft = replaceSlide(draftOf(sections), 'v-1', (s) => [{ ...s, text: 'a' }, { key: 'new-1', text: 'b\n' }])
+  expect(changesIn(sections, draft)).toEqual([
+    { id: 'v', slides: [{ id: 'v-1', lines: ['a'] }, { lines: ['b'] }, { id: 'v-2', lines: ['c'] }] },
+  ])
+  expect(changesIn(sections, replaceSlide(draftOf(sections), 'c-1', () => []))).toEqual([{ id: 'c', slides: [] }])
+})
+
+it('splits at the cursor, unless one side would be empty', () => {
+  expect(splitText('one\ntwo', 4)).toEqual(['one', 'two'])
+  expect(splitText('one two', 3)).toEqual(['one', 'two'])
+  expect(splitText('one\ntwo', 0)).toBeNull()
+  expect(splitText('one\n', 4)).toBeNull()
+})
+
+it('selects the next slide after a delete, across sections, or the one before at the end', () => {
+  const draft = draftOf(sections)
+  expect(allSlides(draft).map((s) => s.key)).toEqual(['v-1', 'v-2', 'c-1'])
+  expect(neighbour(draft, 'v-2')).toBe('c-1')
+  expect(neighbour(draft, 'c-1')).toBe('v-2')
+  expect(neighbour(draftOf([{ id: 'x', name: 'X', slides: [{ id: 'x-1', lines: ['x'] }] }]), 'x-1')).toBeNull()
+})
