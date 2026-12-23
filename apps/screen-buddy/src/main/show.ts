@@ -517,6 +517,8 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
         sections: [{ id, name: 'Text', slides }], arrangement: [id], themeId: 'deep',
       }, action.after)
     }
+    case 'add_deck':
+      return addDeck(state, action)
     case 'add_library_song': {
       const song = state.library.find(entry => entry.id === action.libraryId)
       if (!song) return fail('Song not found.')
@@ -636,6 +638,22 @@ function addNotes(state: ShowState, action: Extract<Action, { type: 'add_notes' 
   if (!first) return fail('Choose at least one slide to add.')
   const text = `Added ${joinNames(titles)} · ${slides} ${slides === 1 ? 'slide' : 'slides'}`
   return { ok: true, state: { ...next, selectedItemId: first, review: null, notice: { id: (state.notice?.id ?? 0) + 1, text, undo: true } } }
+}
+
+/** A finished PDF deck (issue 15): one media item with a cue per page, selected, and the toast offers Undo. */
+function addDeck(state: ShowState, action: Extract<Action, { type: 'add_deck' }>): Applied {
+  if (!action.pages.length) return fail('Choose at least one page to add.')
+  const id = nextId(state, 'media')
+  const title = action.title.trim() || 'Slides'
+  const added = addItem(state, {
+    kind: 'media', id, title, loop: false,
+    slides: action.pages.map(({ page, file }, i) => ({
+      id: `${id}-${i + 1}`, content: { type: 'media', media: { ...file, name: `${title} · page ${page}` } }, edited: false, page,
+    })),
+  }, action.after ?? state.service.items.at(-1)?.id)
+  if (!added.ok) return added
+  const text = `Added ${title} · ${action.pages.length} ${action.pages.length === 1 ? 'slide' : 'slides'}`
+  return { ok: true, state: { ...added.state, notice: { id: (state.notice?.id ?? 0) + 1, text, undo: true } } }
 }
 
 function nextId(state: ShowState, kind: string): string {

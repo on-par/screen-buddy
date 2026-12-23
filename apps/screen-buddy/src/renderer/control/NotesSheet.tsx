@@ -1,6 +1,7 @@
 // Notes import (spec 9): the Import notes box and the review sheet. A thin adapter: parsing and every draft edit are the
 // pure functions in shared/notes; main reads files. Nothing reaches the service until Add (`add_notes`).
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { DECK_MESSAGE, isPdf, MAX_DECK_BYTES, type DeckRead } from '../../shared/deck'
 import type { LinesPerSlide } from '../../shared/lyrics'
 import type { Action } from '../../shared/model'
 import {
@@ -12,6 +13,7 @@ import type { ControlView } from '../../shared/view'
 import { warn } from '../../shared/warn'
 import { act, Popover } from './parts'
 import './notes.css'
+import './deck.css'
 
 type Read = { ok: true; doc: NotesDoc } | { ok: false; error: string }
 
@@ -24,8 +26,16 @@ const importAction = (doc: NotesDoc): Action =>
 /** Spec 9.6: an unsupported or too-big file is a toast; other refusals show in the box. */
 const isToast = (error: string) => error === NOTES_MESSAGE.unsupported || error === NOTES_MESSAGE.tooBig
 
+/** A PDF waiting for the operator to say what it is: finished slides, or notes. */
+interface PdfSource {
+  name: string
+  notes: () => Promise<Read>
+  deck: () => Promise<DeckRead>
+}
+
 /** Reading a file (spec 9.6 Reading): the name while it reads, a cancel that drops a late answer, and the refusal if any. */
-export function useNotesReader(toast: (text: string) => void) {
+export function useNotesReader(toast: (text: string) => void, onDeck: (name: string, bytes: Uint8Array) => void) {
+  const [pdf, setPdf] = useState<PdfSource | null>(null)
   const [reading, setReading] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const token = useRef(0)
@@ -47,6 +57,7 @@ export function useNotesReader(toast: (text: string) => void) {
       }
       const done = await act(importAction(result.doc))
       if (done && !done.ok) toast(done.error)
+      if (done?.ok) setPdf(null)
       return Boolean(done?.ok)
     },
     [toast],
@@ -54,32 +65,89 @@ export function useNotesReader(toast: (text: string) => void) {
   return {
     reading,
     error,
-    clear: () => setError(null),
+    pdf,
+    /** The waiting PDF as notes: its text goes to the review sheet. */
+    asNotes: () => (pdf ? finish(pdf.name, pdf.notes) : Promise.resolve(false)),
+    /** The waiting PDF as finished slides: its pages go to the page review. */
+    asDeck: async () => {
+      if (!pdf) return false
+      const mine = ++token.current
+      setError(null)
+      setReading(pdf.name)
+      const result = await pdf.deck().catch((e: unknown): DeckRead => {
+        warn('deck-read', e)
+        return { ok: false, error: DECK_MESSAGE.cantOpen }
+      })
+      if (mine !== token.current) return false
+      setReading(null)
+      if (!result.ok) {
+        setError(result.error)
+        return false
+      }
+      setPdf(null)
+      onDeck(pdf.name, result.bytes)
+      return true
+    },
     cancel: () => {
       token.current++
       setReading(null)
+      setError(null)
+      setPdf(null)
     },
     pick: async () => {
       const name = await window.notes.pick().catch((e: unknown) => {
         warn('notes-pick', e)
         return null
       })
-      return name ? finish(name, () => window.notes.readPicked()) : false
+      if (!name) return false
+      if (!isPdf(name)) return finish(name, () => window.notes.readPicked())
+      setError(null)
+      setPdf({ name, notes: () => window.notes.readPicked(), deck: () => window.deck.readPicked() })
+      return false
     },
     drop: (file: File) => {
+      const bytes = async () => new Uint8Array(await file.arrayBuffer())
+      if (isPdf(file.name)) {
+        token.current++
+        setReading(null)
+        setError(null)
+        setPdf({
+          name: file.name,
+          notes: async () => window.notes.read(file.name, await bytes()),
+          deck: async () => file.size > MAX_DECK_BYTES ? { ok: false, error: DECK_MESSAGE.tooBig } : { ok: true, bytes: await bytes() },
+        })
+        return Promise.resolve(false)
+      }
       const checked = checkNotesFile(file.name, file.size)
       if (checked === NOTES_MESSAGE.unsupported || checked === NOTES_MESSAGE.tooBig) {
         toast(checked)
         return Promise.resolve(false)
       }
-      return finish(file.name, async () => window.notes.read(file.name, new Uint8Array(await file.arrayBuffer())))
+      return finish(file.name, async () => window.notes.read(file.name, await bytes()))
     },
   }
 }
 
 export type NotesReader = ReturnType<typeof useNotesReader>
 
-/** The Import notes box (spec 9.6 Idle and Reading): a drop zone, Choose file, and a Paste notes tab. */
+/** What a PDF is (issue 15): its pages kept as designed, or its words taken out to edit. */
+function PdfChoice({ name, slides, notes }: { name: string; slides: () => void; notes: () => void }) {
+  return (
+    <div className="pdf-choice" role="group" aria-label="How to bring in this PDF">
+      <p>How should <strong>{name}</strong> come in?</p>
+      <button type="button" className="choice" autoFocus onClick={slides}>
+        <strong>As finished slides</strong>
+        <span className="mute">Every page becomes a slide that looks exactly as designed. The words can't be edited here.</span>
+      </button>
+      <button type="button" className="choice" onClick={notes}>
+        <strong>As notes</strong>
+        <span className="mute">Takes out the words so you can turn them into slides in your own style. The PDF's design is not kept.</span>
+      </button>
+    </div>
+  )
+}
+
+/** The Import box (spec 9.6 Idle and Reading): a drop zone, Choose file, a Paste notes tab, and the choice a PDF needs. */
 export function ImportBox({ reader, onClose }: { reader: NotesReader; onClose: () => void }) {
   const [tab, setTab] = useState<'file' | 'paste'>('file')
   const [text, setText] = useState('')
@@ -99,23 +167,25 @@ export function ImportBox({ reader, onClose }: { reader: NotesReader; onClose: (
   }
   return (
     <div className="notes-scrim">
-      <div role="dialog" aria-label="Import notes" className="import-box glass">
+      <div role="dialog" aria-label="Import notes or slides" className="import-box glass">
         <header>
-          <h2>Import notes</h2>
-          <div className="sp-tabs" role="tablist">
+          <h2>Import notes or slides</h2>
+          {!reader.pdf && <div className="sp-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={tab === 'file'} onClick={() => setTab('file')}>File</button>
             <button type="button" role="tab" aria-selected={tab === 'paste'} onClick={() => setTab('paste')}>Paste notes</button>
-          </div>
+          </div>}
         </header>
         {reader.reading ? (
           <div className="drop-zone" role="status">
             Reading {reader.reading}…
             <div className="skeletons">{[0, 1, 2].map((n) => <span key={n} className="skeleton" />)}</div>
           </div>
+        ) : reader.pdf ? (
+          <PdfChoice name={reader.pdf.name} slides={() => void reader.asDeck().then((ok) => ok && onClose())} notes={() => void reader.asNotes().then((ok) => ok && onClose())} />
         ) : tab === 'file' ? (
           <div className="drop-zone">
             <span>Drop a file here, or paste your notes</span>
-            <span className="mute">.docx, .pdf, .md or .txt, up to 10 MB</span>
+            <span className="mute">Notes as .docx, .pdf, .md or .txt, or a finished slide deck as .pdf</span>
             <button type="button" className="btn primary" onClick={() => void reader.pick().then((ok) => ok && onClose())}>
               Choose file…
             </button>
@@ -129,7 +199,7 @@ export function ImportBox({ reader, onClose }: { reader: NotesReader; onClose: (
             reader.cancel()
             onClose()
           }}>Cancel</button>
-          {tab === 'paste' && !reader.reading && (
+          {tab === 'paste' && !reader.reading && !reader.pdf && (
             <button type="button" className="btn primary" disabled={!text.trim()} onClick={() => void paste()}>Review notes</button>
           )}
         </div>

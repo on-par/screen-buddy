@@ -199,7 +199,7 @@ export function Build({
   mode: 'new' | 'item'
   setMode: (mode: 'new' | 'item') => void
   draftSlide: (lines: string[]) => Snapshot['layers'][number]
-  /** Opens Import notes (spec 9.1). */
+  /** Opens the import box (spec 9.1, issue 15). */
   onImport: () => void
 }) {
   const [error, setError] = useState<string | null>(null)
@@ -250,7 +250,7 @@ export function Build({
         <div className="paper" aria-label="Lyric paper">
           <div className="paper-head">
             <span className="mute">Pasted lyrics</span>
-            <button type="button" className="btn" onClick={onImport}>Import notes</button>
+            <button type="button" className="btn" onClick={onImport}>Import sermon</button>
             <input
               aria-label="Song title"
               placeholder="Song title"

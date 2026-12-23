@@ -1,0 +1,31 @@
+/* Finished PDF decks: the slides-or-notes choice and the page review (issue 15). */
+.pdf-choice { display: flex; flex-direction: column; gap: 10px; }
+.pdf-choice p { margin: 0; }
+.pdf-choice .choice {
+  display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; text-align: left;
+  border-radius: var(--radius-card); border: 1px solid var(--color-glass-edge); background: rgba(255, 255, 255, 0.04);
+}
+.pdf-choice .choice:hover { background: rgba(255, 255, 255, 0.09); }
+.pdf-choice .choice strong { font: var(--type-subheading); }
+.deck-pages {
+  flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; align-content: start;
+}
+.deck-page { display: flex; flex-direction: column; gap: 6px; }
+.deck-picture {
+  aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden;
+  background: #000; border-radius: var(--radius-thumb); border: 1px solid var(--color-glass-edge);
+}
+.deck-picture > span { min-width: 0; min-height: 0; display: grid; place-items: center; }
+.deck-picture > [role='img'] { width: 100%; height: 100%; }
+.deck-picture canvas { width: 100%; height: 100%; object-fit: contain; }
+.deck-page.left-out .deck-picture { opacity: 0.3; }
+.deck-page-foot { display: flex; align-items: center; gap: 4px; }
+.deck-page-foot .check { flex: 1; }
+.deck-page-foot button { width: 28px; height: 26px; border-radius: 8px; border: 1px solid var(--color-glass-edge); background: none; }
+.deck-foot { display: flex; align-items: flex-end; gap: 14px; }
+.deck-foot input {
+  height: 34px; width: 260px; border-radius: 8px; background: #16161d; color: var(--color-text); border: 1px solid var(--color-glass-edge); padding: 0 10px;
+}
+.deck-foot > .mute { padding-bottom: 8px; }
+.deck-foot .buttons { margin-left: auto; }

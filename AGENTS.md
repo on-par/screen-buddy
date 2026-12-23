@@ -9,6 +9,7 @@ How to work in this repo, for coding agents and people.
 - Saving: the service is a `.screenbuddy` file (`src/main/service-file.ts`: format, relative media paths, checks). `src/main/service-session.ts` does ⌘S, the recovery file (`recovery/session.json`, 2 s after a change, gone after a clean quit), "Restore last session?" and the quit questions. The data folder keeps `songs.json` (library) and `workspace.json` (screens, all-songs style, recent services) (`src/main/saved.ts`). At start the app reopens the last service file. e2e runs pass `--user-data-dir` so they never touch the real one, and stub the native Save and Open dialogs (`pickNext` in `e2e/app.ts`).
 - `examples/`: example `.screenbuddy` files, checked by the `schema` stage.
 - `src/main/media/`: media cues, the default background, the `sb-media` door, the audio window and the sound output port (ADR-005). `src/renderer/audio/` is the hidden audio window; `src/renderer/media-pool.ts` holds each page's muted media elements.
+- Finished PDF decks (issue 15): `src/shared/deck.ts` (page review, limits, messages), `src/renderer/control/deck-pdf.ts` (pdf.js draws pages, loaded only when a deck opens; its fonts, character maps and decoders ship in the build) and `src/main/media/deck-import.ts` (keeps page pictures in the data folder's `deck-pages/`, adds them in one `add_deck`). Notes PDFs are read as text by `src/main/notes-read.ts`.
 - `packages/`: shared packages (`@buddy/*`), pure data and functions only. Empty in M0.
 - `docs/adr/`: decisions.
 

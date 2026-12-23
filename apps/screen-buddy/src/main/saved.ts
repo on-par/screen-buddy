@@ -59,7 +59,8 @@ function isSong(value: Record<string, unknown>): boolean {
 
 const isMediaSlide = (value: unknown): boolean => {
   if (!isRecord(value) || !isText(value['id']) || typeof value['edited'] !== 'boolean') return false
-  const { content, video, duration, fit } = value
+  const { content, video, duration, fit, page } = value
+  if (page !== undefined && !(Number.isInteger(page) && Number(page) > 0)) return false
   if (fit !== undefined && fit !== 'fit' && fit !== 'fill') return false
   if (!isRecord(content) || content['type'] !== 'media' || !isFile(content['media'])) return false
   if (content['media'].kind === 'audio' && (!video || typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0)) return false
