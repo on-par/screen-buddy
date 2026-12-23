@@ -1,6 +1,7 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow, ipcMain, webContents } from 'electron'
 import type { FrameReport, Snapshot } from '../shared/model'
 import type { OutputWindows, Placement } from './outputs'
+import type { Picture } from './watch-pictures'
 import { loadPage, securePreferences } from './pages'
 
 export interface OutputReport {
@@ -16,15 +17,34 @@ export interface OutputReport {
  * `small` (test seam only): every output is a small framed window tagged with its fake display id.
  * `headless` (test seam only): outputs open and draw but are never shown.
  */
-export function outputWindows(small: boolean, headless = false): OutputWindows & { reports(): OutputReport[] } {
+export function outputWindows(small: boolean, headless = false): OutputWindows & {
+  reports(): OutputReport[]
+  /** What a screen shows now, for watching devices. Never answers if its window is stuck or closes first. */
+  capture(screenId: string): Promise<Picture | null>
+} {
   const reports = new Map<number, OutputReport>()
   ipcMain.on('output:frame', (event, frame: FrameReport) => {
     const report = reports.get(event.sender.id)
     if (report) report.frame = frame
   })
 
+  const capturing = new Map<number, (picture: Picture | null) => void>()
+  ipcMain.on('output:captured', (event, jpeg: ArrayBuffer | null, isPrivate: boolean) => {
+    capturing.get(event.sender.id)?.(jpeg && { jpeg: Buffer.from(jpeg), isPrivate })
+    capturing.delete(event.sender.id)
+  })
+
   return {
     reports: () => [...reports.values()],
+    capture(screenId) {
+      const id = [...reports].find(([, report]) => report.screenId === screenId)?.[0]
+      const contents = id === undefined ? undefined : webContents.fromId(id)
+      if (!contents) return Promise.resolve(null)
+      return new Promise((resolve) => {
+        capturing.set(contents.id, resolve)
+        contents.send('output:capture')
+      })
+    },
     open(placement: Placement, notify) {
       const covers = placement.covers && !small
       const win = new BrowserWindow({
@@ -66,6 +86,7 @@ export function outputWindows(small: boolean, headless = false): OutputWindows &
       win.webContents.once('render-process-gone', () => notify('failed'))
       win.once('closed', () => {
         reports.delete(id)
+        capturing.delete(id)
         notify('closed')
       })
       loadPage(win, 'output', `screen=${placement.screenId}&display=${placement.displayId ?? 'window'}`)

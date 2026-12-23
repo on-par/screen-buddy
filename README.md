@@ -44,6 +44,15 @@ A Stage screen shows the current words large, plus the parts you choose. Open th
 
 Speaker notes come from **Import notes**. While there is a Stage screen, **Stage message** on the toolbar sends a private line to one or all of them, until you dismiss it or for a set time. Notes and stage messages never appear on Full screens.
 
+## Watch from a phone or laptop
+
+A producer can see what every screen is showing from any device on the same network. Choose **Watch** on the toolbar, then **Turn on**. Scan the QR code with a phone's camera, or open the address shown and enter the 6-digit code. Tap a screen to make it larger.
+
+- Watching can't change the show, and it is off each time Screen Buddy starts. Turning it off disconnects everyone, and turning it on again makes a new code.
+- Stage screens stay private unless you tick **Include Stage screens**, because they can show speaker notes and private messages.
+- Pictures update about four times a second, without sound. A picture that stops arriving is dimmed and marked.
+- The device must be on the same network as the Mac. Guest Wi-Fi is often kept separate. The connection is not encrypted, so use a network you trust.
+
 ## MCP control
 
 MCP starts off. Choose **MCP** on the toolbar. For local use, keep **This Mac only** and choose **Enable MCP**. Copy the URL and token into a Streamable HTTP client with the header `Authorization: Bearer <token>`.

@@ -1,5 +1,6 @@
 import type { MediaCheck } from '../shared/check-service'
 import type { McpCopyField, McpStatus } from '../shared/mcp'
+import type { WatchStatus } from '../shared/watch'
 import type { AudioDevice, AudioPlan, AudioView } from '../shared/audio'
 import type { Action, ActionResult, FrameReport, Snapshot } from '../shared/model'
 import type { ControlView } from '../shared/view'
@@ -12,6 +13,12 @@ declare global {
       copy(field: McpCopyField): Promise<boolean>
       status(): Promise<McpStatus>
       enable(enabled: boolean, address?: string): Promise<McpStatus>
+    }
+    /** Watching the screens from other devices (watch.ts). */
+    watch: {
+      status(): Promise<WatchStatus>
+      enable(enabled: boolean, address?: string): Promise<WatchStatus>
+      shareStage(share: boolean): Promise<WatchStatus>
     }
     buddy: {
       view(): Promise<ControlView>
@@ -55,6 +62,9 @@ declare global {
     output: {
       onSnapshot(listener: (snapshot: Snapshot) => void): void
       report(frame: FrameReport): void
+      /** A watching device wants a picture of what is on screen now. */
+      onCapture(listener: () => void): void
+      captured(jpeg: ArrayBuffer | null, isPrivate: boolean): void
     }
   }
 }
