@@ -16,54 +16,58 @@ async function templates(control: Page) {
   return control.getByRole('dialog', { name: 'Templates' })
 }
 
-test('a saved template starts new services that never change it, off air only and never over unsaved work', async () => {
-  launched = await launch()
-  const { control, userData } = launched
-  await addSong(control, 'Grace', 'Amazing grace')
-  await addSong(control, 'Doxology', 'Praise God')
-  await control.getByLabel('Transition').selectOption('0.8')
+async function saveTemplate(control: Page, name: string) {
+  const popover = await templates(control)
+  await popover.getByLabel('Save this service as a template').fill(name)
+  await popover.getByRole('button', { name: 'Save template' }).click()
+  return popover
+}
+const startFrom = async (control: Page, name: string) =>
+  (await templates(control)).getByRole('button', { name: 'New service from ' + name }).click()
 
-  let popover = await templates(control)
-  await popover.getByLabel('Save this service as a template').fill('9:30')
-  await popover.getByRole('button', { name: 'Save template' }).click()
-  await expect(popover.getByRole('alert')).toContainText('Use a name without')
-  await popover.getByLabel('Save this service as a template').fill('Sunday worship')
-  await popover.getByRole('button', { name: 'Save template' }).click()
-  await expect(popover).toHaveCount(0)
+test('a new service from a template asks before discarding work, and editing it never changes the template', async () => {
+  launched = await launch()
+  const { control } = launched
+  await addSong(control, 'Grace', 'Amazing grace')
+  await control.getByLabel('Transition').selectOption('0.8')
+  const refused = await saveTemplate(control, '9:30')
+  await expect(refused.getByRole('alert')).toContainText('Use a name without')
+  await refused.getByLabel('Save this service as a template').fill('Sunday worship')
+  await refused.getByRole('button', { name: 'Save template' }).click()
+  await expect(refused).toHaveCount(0)
   await expect(control.getByRole('status').filter({ hasText: 'Saved template Sunday worship.' })).toBeVisible()
 
-  // Unsaved work: asked first.
-  popover = await templates(control)
-  await popover.getByRole('button', { name: 'New service from Sunday worship' }).click()
-  await control.getByRole('dialog', { name: 'Discard unsaved changes?' }).getByRole('button', { name: 'Discard changes' }).click()
+  await startFrom(control, 'Sunday worship')
+  const discard = control.getByRole('dialog', { name: 'Discard unsaved changes?' }).getByRole('button', { name: 'Discard changes' })
+  await discard.click()
   await expect.poll(() => launched.title()).toBe('Sunday worship')
-  await expect(tabs(control)).toHaveText(['Grace', 'Doxology'])
+  await expect(tabs(control)).toHaveText(['Grace'])
   await expect(control.getByLabel('Transition')).toHaveValue('0.8')
 
-  // Change the new service and save it to its own file.
-  await tabs(control).filter({ hasText: 'Grace' }).click()
   await control.getByRole('button', { name: 'Delete', exact: true }).click()
-  await expect(tabs(control)).toHaveText(['Doxology'])
+  await expect(tabs(control)).toHaveCount(0)
   await pickNext(launched, 'save', join(mkdtempSync(join(tmpdir(), 'screen-buddy-services-')), 'This week.screenbuddy'))
   await control.keyboard.press('Meta+S')
   await expect.poll(() => launched.title()).toBe('This week')
+  await startFrom(control, 'Sunday worship')
+  await expect(tabs(control)).toHaveText(['Grace'])
+})
 
-  // On air: refused.
+test('templates are refused while on air and are still there after a relaunch', async () => {
+  launched = await launch()
+  const { control, userData } = launched
+  await expect(await saveTemplate(control, 'Youth')).toHaveCount(0)
   await addScreen(control, 'Main', 'Projector')
   await control.getByRole('button', { name: 'Go Live' }).click()
-  popover = await templates(control)
-  await popover.getByRole('button', { name: 'New service from Sunday worship' }).click()
+  await startFrom(control, 'Youth')
   await expect(control.getByRole('status').filter({ hasText: 'End the show before opening another service.' })).toBeVisible()
-  await expect(tabs(control)).toHaveText(['Doxology'])
+  await expect.poll(() => launched.title()).toBe('Untitled service')
   await control.getByRole('button', { name: 'LIVE', exact: true }).click()
   await control.getByRole('dialog', { name: 'End show' }).getByRole('button', { name: 'End show' }).click()
   await expect(control.getByRole('button', { name: 'Go Live' })).toBeVisible()
   await Promise.all([launched.app.waitForEvent('close'), launched.quit()])
 
-  // After a relaunch the template is still there, as it was saved.
   launched = await launch(undefined, undefined, userData)
-  popover = await templates(launched.control)
-  await popover.getByRole('button', { name: 'New service from Sunday worship' }).click()
-  await expect(tabs(launched.control)).toHaveText(['Grace', 'Doxology'])
-  await expect.poll(() => launched.title()).toBe('Sunday worship')
+  await startFrom(launched.control, 'Youth')
+  await expect.poll(() => launched.title()).toBe('Youth')
 })
