@@ -1,5 +1,5 @@
 import type { BackgroundSpec, VideoEnd, VideoClock } from './media'
-import type { Item, CueRef, LayerKind, LowerThird, Overlay, ScreenStatus, Snapshot } from './model'
+import type { Item, CueRef, LayerKind, LowerThird, Overlay, SavedLowerThird, ScreenStatus, Snapshot } from './model'
 import type { LyricStyle } from './style'
 import type { NotesDoc } from './notes'
 
@@ -109,6 +109,8 @@ export interface ControlView {
   lostChip: string | null
   banner: { screenId: string; title: string; detail: string } | null
   notice: { id: number; text: string; undo?: boolean } | null
+  /** Lower thirds saved on this Mac, ready to show. */
+  lowerThirds: SavedLowerThird[]
   /** Notes waiting in the review sheet (spec 9.5): a new id opens the sheet. */
   review: { id: number; doc: NotesDoc } | null
   /** Lyric style levels above the songs (A1 5): this service's, and all songs' on this Mac. */

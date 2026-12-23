@@ -192,6 +192,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
     lostChip: lostCount ? `${lostCount} screen${lostCount === 1 ? '' : 's'} lost` : null,
     banner: banner(screens),
     notice: state.notice,
+    lowerThirds: state.lowerThirds,
     review: state.review,
     serviceStyle: service.style ?? null,
     appStyle: state.appStyle,

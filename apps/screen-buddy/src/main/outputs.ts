@@ -5,7 +5,7 @@ import { warn } from '../shared/warn'
 import { stepCue } from './cues'
 import { endOfCue } from './media/media-show'
 import type { DisplayProvider } from './displays'
-import { apply, initialState, statusOf, syncWorld, withNotice, type OpenFile, type ShowState, type World } from './show'
+import { apply, HideLowerThird, initialState, statusOf, syncWorld, withNotice, type OpenFile, type ShowState, type World } from './show'
 import { forScreen, snapshotOf } from './snapshot'
 import { buildView } from './view'
 
@@ -101,11 +101,12 @@ export function runShow(
   screens: ShowState['screens'] = [],
   library: ShowState['library'] = [],
   openFile?: OpenFile,
+  lowerThirds: ShowState['lowerThirds'] = [],
 ): Show {
   const world = (): World => ({ displays: displays.list(), operatorId: displays.displayAt(control.getBounds()) })
   const clockOffset = now === Date.now ? 0 : now() - Date.now()
   const current = world()
-  let state = syncWorld(initialState(service, current, now(), appStyle, screens, library), current, now())
+  let state = syncWorld(initialState(service, current, now(), appStyle, screens, library, lowerThirds), current, now())
   // Where the control window last was on a display it may be on, and that display.
   let lastGood = { bounds: control.getBounds(), displayId: state.world.operatorId }
   const open = new Map<string, { placement: Placement; window: OutputWindow; sent: string; timer?: ReturnType<typeof setTimeout> }>()
@@ -179,8 +180,28 @@ export function runShow(
     }, Math.min(Math.ceil(remaining), 2_147_483_647))
   }
 
+  // A timed lower third counts from when it shows, and again from Go Live. Clearing or replacing it cancels the wait.
+  const showingLowerThird = () => {
+    const layer = state.service.layers.find(l => l.kind === 'lowerThird')
+    return { documentId: state.documentId, onAir: state.onAir, content: layer?.cleared ? null : layer?.content }
+  }
+  let hideTimer: ReturnType<typeof setTimeout> | undefined
+  let timed = showingLowerThird()
+  const scheduleHide = () => {
+    const before = timed
+    timed = showingLowerThird()
+    const { documentId, onAir, content } = timed
+    const opened = documentId !== before.documentId
+    if (!opened && content === before.content && (before.onAir || !onAir)) return
+    clearTimeout(hideTimer)
+    // One that came with an opened service waits for Go Live, so opening a file never changes it.
+    if (opened || !content?.hideAfter) return
+    hideTimer = setTimeout(() => act(new HideLowerThird(content)), content.hideAfter * 1000)
+  }
+
   const render = (): void => {
     scheduleEnd()
+    scheduleHide()
     const wanted = new Map(placements(state).map((p) => [p.screenId, p]))
     for (const [screenId, output] of open) {
       const placement = wanted.get(screenId)
@@ -249,6 +270,7 @@ export function runShow(
     },
     stop() {
       clearTimeout(deadline)
+      clearTimeout(hideTimer)
       unsubscribe()
       for (const screenId of open.keys()) close(screenId)
     },
