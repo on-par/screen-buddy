@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -426,6 +426,181 @@ it('no file, view, log line or model message ever holds the key in the clear', a
   expect(warned.join('\n')).not.toContain(KEY)
   expect(JSON.stringify(t.asked.map((a) => [a.system, a.tools]))).not.toContain(KEY)
   expect(t.results().at(-1)).not.toContain(KEY)
+})
+
+describe('when things go wrong', () => {
+  const NAMES = { auth: /key/, unreachable: /internet/, provider: /problem/, limited: /limit/ }
+
+  it.each(['auth', 'unreachable', 'provider', 'limited'] as const)('says why it could not connect: %s', async (kind) => {
+    t.net.models = new BrainError(kind, 'X')
+    const result = await t.connect('grok', 'xai-test-other-key-b7c2')
+    expect(result.ok ? '' : result.error).toMatch(NAMES[kind])
+    expect(result.ok ? '' : result.error).toContain('Grok')
+    expect(t.provider('grok')?.error).toBe(result.ok ? '' : result.error)
+    expect(t.view().active).toBeNull()
+  })
+
+  it('says so when it is this Mac that is offline', async () => {
+    t.net.models = new BrainError('unreachable', 'X')
+    t.net.online = false
+    const result = await t.connect()
+    expect(result.ok ? '' : result.error).toMatch(/offline/)
+  })
+
+  it('a fault nobody expected is one warning with no words in it, and the message comes back', async () => {
+    await t.connect()
+    t.script.push(new Error(`broken ${KEY}`))
+    await t.say('hi')
+    expect(t.view()).toMatchObject({ problem: { kind: 'provider' }, unsent: { text: 'hi' } })
+    expect(warned).toHaveLength(1)
+    expect(warned[0]).toContain('assistant-turn')
+    expect(warned.join()).not.toContain('broken')
+    t.net.models = new Error(`odd ${KEY}`)
+    expect((await t.connect()).ok).toBe(false)
+    expect(warned).toHaveLength(2)
+    expect(warned[1]).toContain('assistant-connect claude')
+    expect(warned.join()).not.toContain('a91f')
+  })
+
+  it('a saved key that is gone asks for a key again', async () => {
+    await t.connect()
+    rmSync(join(t.folder, 'secrets.json'))
+    writeFileSync(join(t.folder, 'secrets.json'), '{}')
+    const u = setUp(t.folder)
+    expect(u.view()).toMatchObject({ active: null })
+    expect((await u.session.command({ type: 'send', text: 'hi' })).ok).toBe(false)
+    u.session.stop()
+  })
+
+  it('a key that can\'t be removed from this Mac says so', async () => {
+    await t.connect()
+    const path = join(t.folder, 'secrets.json')
+    rmSync(path)
+    mkdirSync(path)
+    writeFileSync(join(path, 'x'), '')
+    expect((await t.session.command({ type: 'disconnect', provider: 'claude' })).ok).toBe(false)
+    expect(warned.join()).toContain('assistant-forget claude')
+    expect(t.view().active).toBeNull()
+  })
+
+  it('a damaged settings file starts with nothing chosen and one warning', () => {
+    writeFileSync(join(t.folder, 'assistant.json'), '{nope')
+    const u = setUp(t.folder)
+    expect(u.view()).toMatchObject({ active: null, letStep: false })
+    expect(warned.join()).toContain('assistant-settings-read')
+    u.session.stop()
+    writeFileSync(join(t.folder, 'assistant.json'), '[]')
+    const v = setUp(t.folder)
+    expect(v.view()).toMatchObject({ active: null })
+    v.session.stop()
+  })
+
+  it('choices that can\'t be saved still count now', async () => {
+    mkdirSync(join(t.folder, 'assistant.json'))
+    expect(await t.session.command({ type: 'let_step', on: true })).toEqual({ ok: true })
+    expect(t.view().letStep).toBe(true)
+    expect(warned.join()).toContain('assistant-settings-write')
+  })
+
+  it('half an answer goes when the provider fails, and the rest of the chat stays', async () => {
+    await t.connect()
+    await t.say('hello')
+    const kept = t.texts()
+    t.script.push(async (ask) => {
+      ask.onText('Half an')
+      expect(t.view().chat.at(-1)).toMatchObject({ kind: 'assistant', text: 'Half an', streaming: true })
+      ask.onText(' answer')
+      expect(t.texts().at(-1)).toBe('assistant:Half an answer')
+      throw new BrainError('provider', '500')
+    })
+    await t.say('more')
+    expect(t.texts()).toEqual(kept)
+    expect(t.view().unsent?.text).toBe('more')
+    await t.session.command({ type: 'retry' })
+    await t.idle()
+    expect(t.texts().slice(kept.length)).toEqual(['user:more', 'assistant:Done.'])
+    expect(t.asked.at(-1)?.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
+  })
+
+  it('a model that is gone makes it look at the list again', async () => {
+    await t.connect()
+    t.script.push(new BrainError('provider', '404'))
+    await t.say('hi')
+    expect(t.provider('claude')?.models).toEqual([])
+    await t.session.command({ type: 'retry' })
+    await t.idle()
+    expect(t.provider('claude')?.models).toHaveLength(2)
+  })
+
+  it('disconnecting while it connects gives up', async () => {
+    t.net.slow = true
+    const done = t.connect()
+    await vi.waitFor(() => expect(t.provider('claude')?.state).toBe('connecting'))
+    expect((await t.session.command({ type: 'send', text: 'hi' })).ok).toBe(false)
+    expect(await t.session.command({ type: 'disconnect', provider: 'claude' })).toEqual({ ok: true })
+    expect((await done).ok).toBe(false)
+    expect(t.provider('claude')).toMatchObject({ state: 'off', error: null })
+  })
+
+  it('a chat goes on with another provider, without the first one\'s own data', async () => {
+    await t.connect()
+    t.script.push({ text: 'Hello.', raw: { only: 'claude' } })
+    await t.say('hi')
+    await t.connect('grok', 'xai-test-other-key-b7c2')
+    await t.say('and now?')
+    expect(t.asked.at(-1)?.key).toContain('xai')
+    expect(t.asked.at(-1)?.messages).toEqual([{ role: 'user', text: 'hi' }, { role: 'assistant', text: 'Hello.', calls: [] }, { role: 'user', text: 'and now?' }])
+  })
+
+  it('a model of a provider that is not connected can\'t be chosen, and Default can', async () => {
+    await t.connect()
+    expect((await t.session.command({ type: 'model', provider: 'grok', model: null })).ok).toBe(false)
+    await t.session.command({ type: 'model', provider: 'claude', model: 'big' })
+    await t.say('hi')
+    expect(t.asked.at(-1)?.model).toBe('big')
+    expect(await t.session.command({ type: 'model', provider: 'claude', model: null })).toEqual({ ok: true })
+    await t.say('hi')
+    expect(t.asked.at(-1)?.model).toBe('small')
+  })
+
+  it('stopping with the app takes down what waits', async () => {
+    await t.connect()
+    t.goLive()
+    t.script.push({ calls: [call('clear_all')] })
+    await t.say('clear')
+    t.session.stop()
+    expect(t.view().cards).toEqual([])
+    expect(t.show.state().service.layers.some((l) => l.cleared)).toBe(false)
+  })
+
+  it('Stop tells what was read, done, proposed and not done apart', async () => {
+    await t.connect()
+    t.ok({ type: 'add_screen', name: 'Main', target: { type: 'display', displayId: '2' } })
+    t.script.push({ calls: [call('get_state'), call('next'), call('add_text_item', { title: 'Later', text: 'a' }), call('go_live')] })
+    await t.say('do it all')
+    await t.session.command({ type: 'stop' })
+    await t.idle()
+    const said = t.texts().at(-1) ?? ''
+    expect(said).toMatch(/Done: Next.*Proposed: .*Later.*Not done: Go live/)
+    expect(said).not.toContain('Read the show')
+    await t.say('go on')
+    const told = t.asked.at(-1)?.messages.findLast((m) => m.role === 'assistant')
+    expect(told?.role === 'assistant' && told.text).toMatch(/next.*add_text_item.*go_live/)
+  })
+
+  it('remembers what was asked for a few messages, not for ever', async () => {
+    await t.connect()
+    const verse = call('add_text_item', { title: 'Reading', text: 'The Lord is good, a refuge in times of trouble' })
+    await t.say('show me nahum 1:7')
+    await t.say('what title?')
+    await t.say('hm')
+    t.script.push({ calls: [verse] })
+    await t.say('yes, add it')
+    expect(t.texts()).toContain('add_text_item:refused')
+    t.script.push({ calls: [verse] })
+    await t.say('now a slide about hope')
+    expect(t.texts()).toContain('add_text_item:proposed')
+  })
 })
 
 describe('what is sent', () => {

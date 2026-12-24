@@ -93,7 +93,74 @@ describe('activity log', () => {
   })
 })
 
+const saved = (rows: unknown) => {
+  writeFileSync(join(folder, 'activity.json'), JSON.stringify(rows))
+  return reopen()
+}
+
+describe('a saved log', () => {
+  const good = { id: 'a7', at: START, actor: { kind: 'assistant', name: 'Assistant' }, action: 'next', summary: 'S', result: 'done', errorCode: null, detail: null, inputs: '' }
+  it.each(['done', 'denied', 'expired', 'failed', 'refused', 'undone', 'discarded'])('keeps a %s row, and numbers on from it', (result) => {
+    const log = saved([{ ...good, result }])
+    expect(log.entries()).toEqual([{ ...good, result }])
+    expect(log.add(entry('Next'))).toBe('a8')
+  })
+
+  it.each(['client', 'operator'])('keeps a row of a %s', (kind) => {
+    expect(saved([{ ...good, actor: { kind, name: 'x' }, errorCode: 'c', detail: 'd' }]).entries()).toHaveLength(1)
+  })
+
+  it('ends a proposal that was still open', () => {
+    expect(saved([{ ...good, result: 'proposed' }]).entries()).toMatchObject([{ result: 'expired' }])
+  })
+
+  it.each([
+    { id: 1 }, { at: 'x' }, { actor: null }, { actor: { kind: 'robot', name: 'x' } }, { actor: { kind: 'client' } }, { action: 1 }, { summary: 1 },
+    { result: 'maybe' }, { errorCode: 1 }, { detail: 1 }, { inputs: 1 },
+  ])('drops only the row with %j', (bad) => {
+    expect(saved([{ ...good, ...bad }, good, 5]).entries()).toEqual([good])
+  })
+
+  it('that is no list, or can\'t be written, is one warning and not a crash', () => {
+    const lines: string[] = []
+    vi.spyOn(console, 'warn').mockImplementation((line: string) => void lines.push(line))
+    const log = saved({ rows: [] })
+    expect(log.entries()).toEqual([])
+    folder = join(folder, 'gone')
+    const lost = reopen()
+    lost.add(entry('Secret words'))
+    lost.flush()
+    expect(lines).toHaveLength(2)
+    expect(lines.join()).not.toContain('Secret words')
+    expect(lost.entries()).toHaveLength(1)
+  })
+
+  it('that is not there yet is no problem', () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    expect(reopen().entries()).toEqual([])
+    expect(warned).not.toHaveBeenCalled()
+  })
+})
+
 describe('secrets in the log', () => {
+  it.each([
+    ['Bearer abc.def~ghij', 'abc.def'], ['bearer   abcdefgh', 'abcdefgh'], ['api key = "zzyyxxww"', 'zzyyxx'], ['API_KEY:zzyyxxww', 'zzyyxx'], ['apikey: zzyyxxww', 'zzyyxx'],
+    ['"token": "zzyyxxww"', 'zzyyxx'], ['secret=zzyyxxww', 'zzyyxx'], ['key-abcdefgh', 'abcdefgh'], ['ghp_abcdefgh', 'abcdefgh'], [`hash ${'a1'.repeat(16)} end`, 'a1a1'],
+  ])('hides %s', (text, secret) => {
+    expect(redact(text)).not.toContain(secret)
+    expect(redact(`before ${text}`)).toContain('before')
+  })
+
+  it.each(['The bearer of good news', 'My secret place', 'token of love', 'a'.repeat(40), '1'.repeat(40), 'verse-1 chorus-2'])('leaves %s alone', (text) => {
+    expect(redact(text)).toBe(text)
+  })
+
+  it('marks where a long text was cut, and leaves one that fits whole', () => {
+    expect(redact('la '.repeat(200))).toBe('la '.repeat(200))
+    expect(redact(`${'la '.repeat(200)}x`)).not.toContain('x')
+    expect(redact(`${'la '.repeat(200)}x`).length).toBe(601)
+  })
+
   // Made up, in the shape of each provider's keys.
   const secrets = ['sk-ant-api03-AAAAbbbb1111cccc2222', 'sk-proj-abcDEF123456_7890-xyz', 'xai-abcdef0123456789ABCDEF', 'q7Zk2mN8pR4tV6xB1cD3fG5hJ9kL0wS2aE4yU6iO8']
 

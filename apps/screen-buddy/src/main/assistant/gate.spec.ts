@@ -330,6 +330,137 @@ describe('a proposal', () => {
   })
 })
 
+describe('what the operator can rely on', () => {
+  it('a client\'s or your own edit to something else in the list keeps a proposal; the library song it adds must stay', async () => {
+    t.ok({ type: 'add_song_from_lyrics', title: 'Mine', lyrics: 'My own words' })
+    const libraryId = t.state().library.at(-1)?.id
+    await t.run(['add_library_song', { libraryId }])
+    t.ok({ type: 'edit_lyrics', scope: 'library', itemId: t.state().selectedItemId, lyrics: 'Other words', linesPerSlide: 1 })
+    expect(t.proposal()).toBeNull()
+  })
+
+  it('a proposal goes when the item it goes after is deleted', async () => {
+    t.ok({ type: 'add_text_item', title: 'Here', text: 'x' })
+    await t.run(['add_text_item', { title: 'A', text: 'a' }])
+    t.ok({ type: 'delete_item', itemId: t.state().selectedItemId })
+    expect(t.proposal()).toBeNull()
+  })
+
+  it('a proposal keeps its id while it says the same, and gets a new one when the room would see something else', async () => {
+    t.goLive()
+    await t.run(['update_slide', { itemId: t.songId(), slideId: t.slideId(), lines: ['New words'] }])
+    const { id, effects } = t.proposal() ?? {}
+    expect(t.proposal()?.id).toBe(id)
+    expect(effects).toHaveLength(1)
+    t.ok({ type: 'clear_layer', layer: 'slide' })
+    expect(t.proposal()?.id).not.toBe(id)
+    expect(t.proposal()?.effects).toEqual([])
+    expect(t.gate.apply(id ?? '').ok).toBe(false)
+  })
+
+  it('a failed action does not pretend to be done anywhere', async () => {
+    const [outcome] = await t.run(['go_to_cue', { itemId: t.songId(), cueIndex: 99 }])
+    expect(outcome).toMatchObject({ ok: false, code: 'not_found' })
+    expect(t.rows.get('go_to_cue')).toMatchObject({ status: 'failed', risk: 'live' })
+    expect(t.log.entries().at(-1)).toMatchObject({ result: 'failed', errorCode: 'not_found', actor: ASSISTANT })
+    expect(t.log.entries().at(-1)?.detail).toBeTruthy()
+  })
+
+  it('a done action has its row, its log entry and its answer, all the same', async () => {
+    const [outcome] = await t.run(['next'])
+    const row = t.rows.get('next')
+    expect(row).toMatchObject({ status: 'done', risk: 'live', error: null })
+    expect(t.log.entries().at(-1)).toMatchObject({ id: row?.logId, summary: row?.summary, result: 'done', errorCode: null, detail: null })
+    expect(outcome).toEqual({ ok: true, data: { done: row?.summary } })
+  })
+
+  it('off air a sentence says nothing about screens', async () => {
+    await t.run(['next'])
+    expect(t.rows.get('next')?.summary).not.toMatch(/change/)
+  })
+
+  it('a read with a wrong input fails and is logged as a failed read', async () => {
+    expect(await t.run(['get_item', { nope: 1 }])).toMatchObject([{ ok: false, code: 'invalid' }])
+    expect(t.rows.get('get_item')).toMatchObject({ status: 'failed', risk: 'read' })
+    expect(t.results()).toEqual(['failed'])
+  })
+
+  it('an unknown name and one that is planned are told apart', async () => {
+    await t.run(['switch_look'], ['nonsense'])
+    expect([t.rows.get('switch_look')?.status, t.rows.get('nonsense')?.status]).toEqual(['failed', 'refused'])
+  })
+
+  it('names the field that is wrong', async () => {
+    const [outcome] = await t.run(['add_countdown', { title: 'A', seconds: -1 }])
+    expect(outcome?.ok === false && outcome.error).toContain('seconds')
+    const [whole] = await t.run(['next', 5])
+    expect(whole?.ok === false && whole.error).toMatch(/the input/)
+  })
+
+  it('reads what is proposed as proposed, not as part of the show', async () => {
+    const [plain] = await t.run(['get_state'])
+    expect(plain?.ok && plain.data).not.toHaveProperty('proposedAndNotApplied')
+    await t.run(['add_text_item', { title: 'Draft', text: 'a' }])
+    const [read] = await t.run(['get_state'])
+    const data = read?.ok && isRecord(read.data) ? read.data : {}
+    expect(JSON.stringify(data['items'])).not.toContain('Draft')
+    expect(JSON.stringify(data['proposedAndNotApplied'])).toContain('Draft')
+  })
+
+  it('no item anywhere is not found, also while there is a proposal', async () => {
+    await t.run(['add_text_item', { title: 'Draft', text: 'a' }])
+    expect(await t.run(['go_to_cue', { itemId: 'nope', cueIndex: 0 }])).toMatchObject([{ ok: false, code: 'not_found' }])
+  })
+
+  it('an answer to a card that is gone, or a discard with nothing to discard, changes nothing', () => {
+    const lines: string[] = []
+    const spy = vi.spyOn(console, 'warn').mockImplementation((line: string) => void lines.push(line))
+    expect(t.gate.answer('card-9', true).ok).toBe(false)
+    spy.mockRestore()
+    expect(lines.join()).toContain('NO_CARD')
+    expect(t.gate.discard()).toEqual({ ok: true })
+    expect(t.gate.discard('proposal-9').ok).toBe(false)
+    expect(t.gate.apply('').ok).toBe(false)
+    expect(t.log.entries()).toEqual([])
+  })
+
+  it('lyrics that hold scripture may be split again, not reworded', async () => {
+    const verse = 'For God so loved the world, that he gave his only Son'
+    t.ok({ type: 'add_song_from_lyrics', title: 'Verse', lyrics: verse, linesPerSlide: 2 })
+    const itemId = t.state().selectedItemId
+    expect(await t.run(['edit_lyrics', { itemId, lyrics: 'God loved everybody and gave a son', linesPerSlide: 1 }])).toMatchObject([{ ok: false, code: 'scripture_refused' }])
+    expect(await t.run(['edit_lyrics', { itemId, lyrics: verse.replace(', ', ',\n'), linesPerSlide: 1 }])).toMatchObject([{ ok: true }])
+  })
+
+  it('a new service that waits for an answer is dropped when the service changes, and Stop leaves nothing waiting', async () => {
+    t.ok({ type: 'add_text_item', title: 'Unsaved', text: 'x' })
+    const first = t.run(['create_service', { name: 'Next' }])
+    await t.settled()
+    expect(t.card()?.live).toBe(false)
+    t.ok({ type: 'rename_item', itemId: t.songId(), title: 'More work' })
+    expect(await first).toMatchObject([{ ok: false, code: 'expired' }])
+    const second = t.run(['create_service', { name: 'Next' }])
+    await t.settled()
+    t.gate.stop()
+    expect(await second).toMatchObject([{ ok: false, code: 'stopped' }])
+    expect(t.items()).toContain('Unsaved')
+  })
+
+  it('a card about one item goes when that item changes', async () => {
+    t.goLive()
+    t.ok({ type: 'add_text_item', title: 'Next up', text: 'x' })
+    const itemId = t.state().selectedItemId
+    const done = t.run(['go_to_cue', { itemId, cueIndex: 0 }])
+    await t.settled()
+    expect(t.card()?.live).toBe(true)
+    t.ok({ type: 'set_arrangement', itemId: t.songId(), sectionIds: t.state().service.items.flatMap((i) => (i.kind === 'song' ? i.arrangement : [])) })
+    expect(t.card()).toBeDefined()
+    t.ok({ type: 'update_slide', itemId, slideId: `${itemId}-1`, lines: ['y'] })
+    expect(t.card()).toBeUndefined()
+    await done
+  })
+})
+
 describe('Go Live and End show', () => {
   it('always ask, off air and on, whatever the settings', async () => {
     t.choices.letStep = true
