@@ -29,6 +29,10 @@ export function redact(text: string): string {
   return clean.length > MAX_TEXT || text.length > MAX_READ ? `${clean.slice(0, MAX_TEXT)}…` : clean
 }
 
+/** Inputs as short JSON text. Each text is cleaned before it is quoted: an escaped line break or quote mark would hide a secret beside it. */
+const inputText = (inputs: unknown): string =>
+  redact(JSON.stringify(inputs, (_, value: unknown) => (typeof value === 'string' ? redact(value) : value)))
+
 const isText = (value: unknown): value is string => typeof value === 'string'
 const isTextOrNull = (value: unknown): value is string | null => value === null || isText(value)
 const ACTORS: unknown[] = ['assistant', 'client', 'operator'] satisfies ActorKind[]
@@ -44,8 +48,10 @@ function read(path: string): Entry[] {
   try {
     const data: unknown = JSON.parse(readFileSync(path, 'utf8'))
     if (Array.isArray(data)) {
+      const kept = data.filter(isEntry)
+      if (kept.length < data.length) console.warn(`[screen-buddy] activity-read dropped=${data.length - kept.length} code=BAD_ENTRY`)
       // Cards and proposals can't outlive the app: what was waiting when it quit never happened.
-      return data.filter(isEntry).map((e) => (e.result === 'waiting' || e.result === 'proposed' ? { ...e, result: 'expired' as const } : e))
+      return kept.map((e) => (e.result === 'waiting' || e.result === 'proposed' ? { ...e, result: 'expired' as const } : e))
     }
     console.warn('[screen-buddy] activity-read failed code=BAD_FILE')
   } catch (error) {
@@ -89,12 +95,19 @@ export function activityLog(folder: string, now: () => number = Date.now) {
     }
   }
 
+  const writeSoon = () => {
+    timer ??= setTimeout(flush, 500)
+  }
+
   const changed = () => {
     prune()
-    timer ??= setTimeout(flush, 500)
+    writeSoon()
     for (const listener of listeners) listener()
   }
+  const saved = entries
   prune()
+  // What is too old must leave the file too, also when nothing new is logged.
+  if (entries !== saved) writeSoon()
 
   return {
     /** Adds an entry and answers its id. Everything in it is redacted first. */
@@ -106,7 +119,7 @@ export function activityLog(folder: string, now: () => number = Date.now) {
         actor: { kind: entry.actor.kind, name: redact(entry.actor.name) },
         action: redact(entry.action),
         summary: redact(entry.summary),
-        inputs: entry.inputs === undefined ? '' : redact(JSON.stringify(entry.inputs)),
+        inputs: entry.inputs === undefined ? '' : inputText(entry.inputs),
         result: entry.result,
         errorCode: entry.errorCode ?? null,
         detail: entry.detail ? redact(entry.detail) : null,

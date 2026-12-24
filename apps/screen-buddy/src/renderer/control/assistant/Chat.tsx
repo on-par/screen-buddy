@@ -147,7 +147,7 @@ export function Chat() {
     <div className="as-scroll" ref={scroller} onScroll={({ currentTarget: el }) => {
       following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
     }}>
-      {view.chat.length > 0 && <ul className="as-chat" aria-label="Chat">{view.chat.map(entry => <Entry key={entry.id} entry={entry} />)}</ul>}
+      {view.chat.length > 0 && <ul className="as-chat" aria-label="Chat" aria-live="polite" aria-busy={last?.kind === 'assistant' && last.streaming}>{view.chat.map(entry => <Entry key={entry.id} entry={entry} />)}</ul>}
       {view.status === 'working' && !writing && (
         <div className="as-dots" role="status"><span className="as-hidden">Working…</span><i /><i /><i /></div>
       )}

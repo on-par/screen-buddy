@@ -369,9 +369,13 @@ export function createGate(options: {
           continue
         }
         const data = entry.read(parsed.data, { state: show.state(), proposed: proposed(), changes: draft.map((step) => step.text), now: now(), log: log.entries(), pending: cards.length })
+        if (data === null) {
+          refuse(call, 'read', { code: 'not_found', error: 'No such item.' }, 'failed', entry.summary)
+          continue
+        }
         const logId = log.add({ actor: ASSISTANT, action: call.name, summary: entry.summary, inputs: parsed.data, result: 'done' })
         onRow(call, { summary: entry.summary, risk: 'read', status: 'done', error: null, logId })
-        outcomes.push(data === null ? { ok: false, code: 'not_found', error: 'No such item.' } : { ok: true, data })
+        outcomes.push({ ok: true, data })
         continue
       }
 

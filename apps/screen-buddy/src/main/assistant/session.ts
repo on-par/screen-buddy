@@ -55,18 +55,22 @@ interface Settings {
   letStep: boolean
 }
 
-function readSettings(path: string): Settings {
-  const none: Settings = { provider: null, model: null, letStep: false }
-  if (!existsSync(path)) return none
+const NO_SETTINGS: Settings = { provider: null, model: null, letStep: false }
+
+/** Null when the file is there but can't be read. */
+function readSettings(path: string): Settings | null {
+  if (!existsSync(path)) return NO_SETTINGS
   try {
     const data: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    if (!isRecord(data)) return none
-    const { provider, model, letStep } = data
-    return { provider: isProvider(provider) ? provider : null, model: typeof model === 'string' ? model : null, letStep: letStep === true }
+    if (isRecord(data) && (data['provider'] === null || isProvider(data['provider']))) {
+      const { provider, model, letStep } = data
+      return { provider, model: typeof model === 'string' ? model : null, letStep: letStep === true }
+    }
+    console.warn('[screen-buddy] assistant-settings-read failed code=BAD_FILE')
   } catch (error) {
     warn('assistant-settings-read', error)
-    return none
   }
+  return null
 }
 
 /**
@@ -132,7 +136,10 @@ export function assistantSession(options: {
 }) {
   const { show, log, recorder, vault, brains, folder, online, onChange, now = Date.now } = options
   const path = join(folder, 'assistant.json')
-  let settings = readSettings(path)
+  const chosen = readSettings(path)
+  let settings = chosen ?? NO_SETTINGS
+  // A key that could not be removed, or was left by a crash while switching: Settings can't show it, so it must not stay.
+  if (chosen) for (const provider of PROVIDER_IDS) if (provider !== chosen.provider && vault.has(provider)) forget(provider)
   if (settings.provider && !vault.has(settings.provider)) settings = { ...settings, provider: null, model: null }
 
   let connecting: { provider: ProviderId; abort: AbortController } | null = null
@@ -180,9 +187,9 @@ export function assistantSession(options: {
     clearTimeout(retryTimer)
     retryTimer = undefined
     problem = null
-    unsent = null
   }
 
+  /** `unsent` stays: after a rejected key the message must still be in the composer. */
   function endTurn(): void {
     abort?.abort(new DOMException('Stopped', 'AbortError'))
     clearProblem()
@@ -193,7 +200,10 @@ export function assistantSession(options: {
   async function step(provider: ProviderId, key: string, signal: AbortSignal): Promise<Message & { role: 'assistant' }> {
     const brain = brains[provider]
     // Asked once per run, so Default follows the provider's own list.
-    offered ??= await brain.models(key, signal)
+    const found = offered ?? await brain.models(key, signal)
+    // Another provider may have been connected meanwhile: its list must not be replaced by this one.
+    signal.throwIfAborted()
+    offered = found
     const bubble: { id?: string } = {}
     const write = (text: string, streaming: boolean) => {
       chat = chat.map((e) => (e.id === bubble.id && e.kind === 'assistant' ? { ...e, text: streaming ? e.text + text : text, streaming } : e))
@@ -201,7 +211,7 @@ export function assistantSession(options: {
     }
     try {
       const reply = await brain.ask({
-        key, model: settings.model ?? offered.defaultModel, system: `${SYSTEM}\n\nThe local time is ${new Date(now()).toString()}. ${gate.proposal() ? 'Your proposed edits are waiting for the operator and are not in the service yet.' : draftNote}`,
+        key, model: settings.model ?? found.defaultModel, system: `${SYSTEM}\n\nThe local time is ${new Date(now()).toString()}. ${gate.proposal() ? 'Your proposed edits are waiting for the operator and are not in the service yet.' : draftNote}`,
         messages: recent(messages), tools: toolSpecs, signal,
         onText(delta) {
           bubble.id ??= say('', true)
@@ -315,6 +325,7 @@ export function assistantSession(options: {
     if (!running || abort) return
     clearProblem()
     paused = null
+    unsent = null
     if (!running.begun) {
       chat = [...chat, { kind: 'user', id: id(), text: running.text }]
       messages = [...messages, { role: 'user', text: running.text }]
@@ -330,11 +341,17 @@ export function assistantSession(options: {
     if (!said || said.length > MAX_MESSAGE) return { ok: false, error: 'That message is too long.' }
     clearProblem()
     paused = null
+    unsent = null
     chat = [...chat, { kind: 'user', id: id(), text: said }]
     messages = [...messages, { role: 'user', text: said }]
     const asked = messages.flatMap((m) => (m.role === 'user' ? [m.text] : [])).slice(-ASKED).join('\n')
     void runTurn({ turn: newTurn(asked), text: said, retried: false, begun: false, rows: new Set() })
     return { ok: true }
+  }
+
+  /** A provider's own reply data stays with that provider: the next one gets only the words and calls. */
+  function dropRaw(): void {
+    messages = messages.map((m) => (m.role === 'assistant' ? { role: 'assistant', text: m.text, calls: m.calls } : m))
   }
 
   /** Read through a call, so it is not taken for the value it had before an await. */
@@ -369,8 +386,7 @@ export function assistantSession(options: {
       endTurn()
       if (old && old !== provider) {
         forget(old)
-        // The other provider's own reply data means nothing to this one.
-        messages = messages.map((m) => (m.role === 'assistant' ? { role: 'assistant', text: m.text, calls: m.calls } : m))
+        dropRaw()
       }
       offered = found
       connecting = null
@@ -404,6 +420,7 @@ export function assistantSession(options: {
     }
     if (settings.provider === provider) {
       endTurn()
+      dropRaw()
       offered = null
       saveSettings({ provider: null, model: null })
     }
@@ -463,6 +480,7 @@ export function assistantSession(options: {
         case 'new_chat': {
           endTurn()
           abort = null
+          unsent = null
           gate.discard()
           draftNote = ''
           chat = []

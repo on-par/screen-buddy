@@ -63,6 +63,16 @@ describe('activity log', () => {
     expect(reopen().entries().map((e) => e.summary)).toEqual(['Newer'])
   })
 
+  it('takes what is too old out of the file at the next launch, also when nothing new happens', () => {
+    const log = reopen()
+    log.add(entry('Old words'))
+    log.flush()
+    time += 31 * DAY
+    reopen()
+    vi.advanceTimersByTime(1000)
+    expect(readFileSync(join(folder, 'activity.json'), 'utf8')).toBe('[]')
+  })
+
   it('settles a waiting entry, and one still waiting when the app quit has expired', () => {
     const log = reopen()
     const allowed = log.add(entry('A', { result: 'waiting' }))
@@ -78,8 +88,9 @@ describe('activity log', () => {
     writeFileSync(join(folder, 'activity.json'), '{nope')
     expect(reopen().entries()).toEqual([])
     expect(warned).toHaveBeenCalledOnce()
-    writeFileSync(join(folder, 'activity.json'), JSON.stringify([{ id: 'a1' }]))
+    writeFileSync(join(folder, 'activity.json'), JSON.stringify([{ id: 'a1', summary: 'Private words' }]))
     expect(reopen().entries()).toEqual([])
+    expect(warned).toHaveBeenLastCalledWith(expect.stringMatching(/dropped=1 code=BAD_ENTRY$/))
   })
 
   it('tells listeners about each change until they leave', () => {
@@ -179,6 +190,18 @@ describe('secrets in the log', () => {
     expect(redact('password: hunter2hunter2')).not.toContain('hunter2')
     const lyric = 'Amazing grace! How sweet the sound, that saved a wretch like me'
     expect(redact(lyric)).toBe(lyric)
+  })
+
+  it.each([
+    ['after a line break', 'Wifi for tonight\npassword: hunter22'],
+    ['after a line break, as a header', 'Use this\nBearer hunter22hunter'],
+    ['in quotes', 'password: "hunter22"'],
+    ['in pasted JSON', '{"token":"hunter22"}'],
+  ])('hides a secret in the inputs %s', (_, text) => {
+    const log = reopen()
+    log.add(entry('Notes', { inputs: { text, more: [{ text }] } }))
+    expect(log.entries()[0]?.inputs).toContain('[hidden]')
+    expect(log.entries()[0]?.inputs).not.toContain('hunter22')
   })
 
   it('a huge input does not hold up the show', () => {

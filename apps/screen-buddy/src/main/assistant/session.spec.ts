@@ -40,11 +40,15 @@ function setUp(folder = mkdtempSync(join(tmpdir(), 'sb-session-')), safe = crypt
   const log = activityLog(folder)
   const script: Step[] = []
   const asked: Ask[] = []
-  const net = { online: true, models: null as Error | null, slow: false }
+  const net = { online: true, models: null as Error | null, slow: false, held: null as Promise<void> | null }
   const brain: Brain = {
-    async models(_key, signal) {
+    async models(key, signal) {
       if (net.slow) await aborted(signal)
       if (net.models) throw net.models
+      if (net.held && key === KEY) {
+        await net.held
+        return { models: [{ id: 'late', name: 'Late' }], defaultModel: 'late' }
+      }
       return { models: [{ id: 'small', name: 'Small' }, { id: 'big', name: 'Big' }], defaultModel: 'small' }
     },
     async ask(ask) {
@@ -173,6 +177,21 @@ describe('connecting', () => {
     expect(t.view().active).toBe('grok')
     expect(t.provider('claude')).toMatchObject({ state: 'off', ending: null })
     expect(readFileSync(join(t.folder, 'secrets.json'), 'utf8')).not.toContain('claude')
+  })
+
+  it('a model list that comes in after a switch does not replace the new provider\'s', async () => {
+    await t.connect()
+    const u = setUp(t.folder)
+    const { promise, resolve } = Promise.withResolvers<void>()
+    u.net.held = promise
+    await u.session.command({ type: 'send', text: 'hi' })
+    await new Promise((done) => setTimeout(done, 5))
+    await u.connect('grok', 'xai-test-1234567890')
+    resolve()
+    await new Promise((done) => setTimeout(done, 5))
+    expect(u.provider('grok')?.models.map((m) => m.id)).toEqual(['small', 'big'])
+    expect(u.asked).toHaveLength(0)
+    u.session.stop()
   })
 
   it('a failed switch keeps the old provider', async () => {
@@ -354,6 +373,10 @@ describe('problems', () => {
     await t.connect()
     expect(t.provider('claude')?.state).toBe('connected')
     expect(t.view().problem).toBeNull()
+    // The message was never taken: fixing the key must not lose it.
+    expect(t.view().unsent?.text).toBe('hi')
+    await t.say('hi')
+    expect(t.view().unsent).toBeNull()
   })
 
   it('offline sends nothing and says so', async () => {
@@ -483,6 +506,31 @@ describe('when things go wrong', () => {
     expect(t.view().active).toBeNull()
   })
 
+  it('a key that could not be removed is gone after the next launch', async () => {
+    await t.connect()
+    const path = join(t.folder, 'secrets.json')
+    const before = readFileSync(path, 'utf8')
+    await t.session.command({ type: 'disconnect', provider: 'claude' })
+    writeFileSync(path, before)
+    const u = setUp(t.folder)
+    expect(u.view().active).toBeNull()
+    expect(readFileSync(path, 'utf8')).toBe('{"version":1,"keys":{}}')
+    u.session.stop()
+  })
+
+  it('a settings file that can\'t be read does not cost the operator the key', async () => {
+    await t.connect()
+    const path = join(t.folder, 'secrets.json')
+    const before = readFileSync(path, 'utf8')
+    for (const damaged of ['{nope', '[]']) {
+      warned = []
+      writeFileSync(join(t.folder, 'assistant.json'), damaged)
+      setUp(t.folder).session.stop()
+      expect(warned).toHaveLength(1)
+      expect(readFileSync(path, 'utf8')).toBe(before)
+    }
+  })
+
   it('a damaged settings file starts with nothing chosen and one warning', () => {
     writeFileSync(join(t.folder, 'assistant.json'), '{nope')
     const u = setUp(t.folder)
@@ -542,10 +590,11 @@ describe('when things go wrong', () => {
     expect(t.provider('claude')).toMatchObject({ state: 'off', error: null })
   })
 
-  it('a chat goes on with another provider, without the first one\'s own data', async () => {
+  it.each([['straight away', false], ['after Disconnect', true]])('a chat goes on with another provider %s, without the first one\'s own data', async (_, first) => {
     await t.connect()
     t.script.push({ text: 'Hello.', raw: { only: 'claude' } })
     await t.say('hi')
+    if (first) await t.session.command({ type: 'disconnect', provider: 'claude' })
     await t.connect('grok', 'xai-test-other-key-b7c2')
     await t.say('and now?')
     expect(t.asked.at(-1)?.key).toContain('xai')

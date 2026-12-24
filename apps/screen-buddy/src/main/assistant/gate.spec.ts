@@ -109,6 +109,8 @@ describe('reading', () => {
 
   it('answers not_found for an item that is not there', async () => {
     expect(await t.run(['get_item', { itemId: 'nope' }])).toMatchObject([{ ok: false, code: 'not_found' }])
+    expect(t.rows.get('get_item')).toMatchObject({ status: 'failed', error: 'No such item.' })
+    expect(t.results()).toEqual(['failed'])
   })
 })
 
@@ -158,6 +160,34 @@ describe('off air', () => {
     await done
     expect(t.items()).toEqual([])
     expect(t.state().service.name).toBe('Next week')
+  })
+})
+
+describe('words for the screens', () => {
+  const long = `${'Please move your car from the north lot. '.repeat(5)}Thank you.`
+  it.each([
+    ['message', { type: 'message', text: long, placement: 'banner' }],
+    ['lower third', { type: 'lower_third', title: 'Sam', subtitle: long }],
+  ])('a card shows all of a long %s before Allow', async (_, content) => {
+    t.goLive()
+    const done = t.run(['set_layer_content', { content }])
+    await t.settled()
+    expect(t.card()?.rows[0]?.text).toContain(long)
+    t.gate.answer(t.card()?.id ?? '', false)
+    await done
+  })
+
+  it('a countdown\'s title is shown whole when it is added, renamed and started', async () => {
+    t.goLive()
+    t.ok({ type: 'add_countdown', title: long, seconds: 60 })
+    const itemId = t.state().service.items.find((i) => i.kind === 'countdown')?.id
+    await t.run(['add_countdown', { title: long, seconds: 60 }], ['rename_item', { itemId, title: `${long} Now.` }])
+    expect(t.proposal()?.rows.map((row) => row.text)).toEqual([expect.stringContaining(long), expect.stringContaining(`${long} Now.`)])
+    const done = t.run(['set_layer_content', { content: { type: 'countdown', itemId } }])
+    await t.settled()
+    expect(t.card()?.rows[0]?.text).toContain(long)
+    t.gate.answer(t.card()?.id ?? '', false)
+    await done
   })
 })
 

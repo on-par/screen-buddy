@@ -67,6 +67,9 @@ export function quote(text: string, max = 70): string {
   return `"${flat.length > max ? `${flat.slice(0, max).trimEnd()}…` : flat}"`
 }
 
+/** For words that go straight to the screens: the operator must be able to read all of them before Allow. */
+const WHOLE = 1000
+
 const itemOf = (state: ShowState, itemId: string): Item | undefined => state.service.items.find((i) => i.id === itemId)
 const nameOf = (state: ShowState, itemId: string): string => quote(itemOf(state, itemId)?.title ?? itemId)
 const NO_ITEM: Refusal = { code: 'not_found', error: 'No such item.' }
@@ -247,7 +250,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
     writes: (a) => ({ text: a.title }),
     plan: ({ title: name, seconds, until, after: at }, state) => {
       const place = placeOf(state, at)
-      return place === null ? NO_ITEM : { act: { type: 'add_countdown', title: name, ...(seconds !== undefined && { seconds }), ...(until !== undefined && { until }), ...(at && { after: at }) }, text: `Add the countdown ${quote(name)}${place}.` }
+      return place === null ? NO_ITEM : { act: { type: 'add_countdown', title: name, ...(seconds !== undefined && { seconds }), ...(until !== undefined && { until }), ...(at && { after: at }) }, text: `Add the countdown ${quote(name, WHOLE)}${place}.` }
     },
   }),
   import_notes: change({
@@ -282,7 +285,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       const presents = findReferences(name).length > 0 && slides.some((slide) => !slide.reference)
       return { text: presents ? `${name}\n${slides.flatMap((slide) => slide.content.lines).join('\n')}` : name }
     },
-    plan: ({ itemId, title: name }, state) => ({ act: { type: 'rename_item', scope: 'service', itemId, title: name }, text: `Rename ${nameOf(state, itemId)} to ${quote(name)}.` }),
+    plan: ({ itemId, title: name }, state) => ({ act: { type: 'rename_item', scope: 'service', itemId, title: name }, text: `Rename ${nameOf(state, itemId)} to ${quote(name, WHOLE)}.` }),
   }),
   move_item: change({
     risk: 'edit', staged: true, description: 'Move an item in the service order. before is the item id it goes in front of, or null for the end.', input: z.strictObject({ itemId: id, before: id.nullable() }),
@@ -381,12 +384,12 @@ export const CATALOG: Record<string, CatalogEntry> = {
     writes: ({ content: c }) => (c.type === 'lower_third' ? { text: `${c.title}\n${c.subtitle}` } : c.type === 'message' ? { text: c.text } : null),
     plan: ({ content: c }, state) => {
       switch (c.type) {
-        case 'lower_third': return { act: { type: 'set_layer_content', layer: 'lowerThird', content: { title: c.title, subtitle: c.subtitle } }, text: `Show the lower third ${quote([c.title, c.subtitle].filter(Boolean).join(', '))}.` }
-        case 'message': return { act: { type: 'set_layer_content', layer: 'overlay', content: c }, text: `Show the message ${quote(c.text)} on the overlay.` }
+        case 'lower_third': return { act: { type: 'set_layer_content', layer: 'lowerThird', content: { title: c.title, subtitle: c.subtitle } }, text: `Show the lower third ${quote([c.title, c.subtitle].filter(Boolean).join(', '), WHOLE)}.` }
+        case 'message': return { act: { type: 'set_layer_content', layer: 'overlay', content: c }, text: `Show the message ${quote(c.text, WHOLE)} on the overlay.` }
         case 'clock': return { act: { type: 'set_layer_content', layer: 'overlay', content: c }, text: 'Show the clock on the overlay.' }
         default: {
           if ((c.itemId === undefined) === (c.seconds === undefined)) return { code: 'invalid', error: 'Give a countdown itemId or seconds, not both.' }
-          if (c.itemId !== undefined) return { act: { type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', itemId: c.itemId, nextDay: true } }, text: `Start the countdown ${nameOf(state, c.itemId)} on the overlay.` }
+          if (c.itemId !== undefined) return { act: { type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', itemId: c.itemId, nextDay: true } }, text: `Start the countdown ${quote(itemOf(state, c.itemId)?.title ?? c.itemId, WHOLE)} on the overlay.` }
           return { act: { type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', seconds: c.seconds ?? 0 } }, text: `Start a countdown of ${c.seconds} seconds on the overlay.` }
         }
       }
