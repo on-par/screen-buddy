@@ -29,7 +29,7 @@ const STEPS = 20
 
 /**
  * Fits slide text into the safe area (spec 5): starts at the theme size and shrinks, wrapping at spaces,
- * down to a floor of 60% of the theme size. Below the floor it stays at the floor and is clipped.
+ * down to a floor of 60% of the theme size (`smallest`, for text that may go smaller). Below the floor it stays at the floor and is clipped.
  */
 export function fitText(
   lines: string[],
@@ -37,8 +37,9 @@ export function fitText(
   themeSize: number,
   measure: Measure,
   lineHeight = 1.28,
+  smallest = 0.6,
 ): FittedText {
-  const floor = themeSize * 0.6
+  const floor = themeSize * smallest
   for (let step = 0; step <= STEPS; step++) {
     const size = themeSize - ((themeSize - floor) * step) / STEPS
     const wrapped = lines.flatMap((line) => wrap(line, size, box.width, measure))

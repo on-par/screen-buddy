@@ -6,6 +6,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isOpacity, type Item, type MediaRef, type Screen, type Service, type SongItem } from '../shared/model'
 import { isVideoEnd, type MediaItem } from '../shared/media'
+import { isStageFields } from '../shared/stage'
 import { parseStyle, type LyricStyle } from '../shared/style'
 import { isFile, isSpec } from './media/media-show'
 import type { ShowState } from './show'
@@ -131,7 +132,8 @@ export function savedFrom(data: unknown): Saved | string {
 
 function isScreen(value: unknown): value is Screen {
   if (!isRecord(value)) return false
-  const { id, name, layout, target } = value
+  const { id, name, layout, target, stage } = value
+  if (stage !== undefined && !isStageFields(stage)) return false
   if (!isText(id) || !isText(name) || !name.trim() || (layout !== 'full' && layout !== 'stage') || !isRecord(target)) return false
   if (target['type'] === 'window') return true
   const key = target['displayKey']
