@@ -38,6 +38,8 @@ describe('finding a passage', () => {
     expect(titleOf('  john 1 : 1 - 3 ')).toBe('John 1:1–3 (BSB)')
     expect(titleOf('Jn. 1.1–3')).toBe('John 1:1–3 (BSB)')
     expect(titleOf('John 1:2-2:1')).toBe('John 1:2–2:1 (BSB)')
+    expect(titleOf('John 1-2:1')).toBe('John 1:1–2:1 (BSB)')
+    expect(titleOf('John 1-1:2')).toBe('John 1:1–2 (BSB)')
     expect(titleOf('ps 1')).toBe('Psalm 1 (BSB)')
     expect(titleOf('Psalm 1-2')).toBe('Psalm 1:1–2:2 (BSB)')
     expect(titleOf('mark 1')).toBe('Mark 1 (BSB)')
@@ -47,6 +49,8 @@ describe('finding a passage', () => {
   it('reads a book of one chapter without its chapter', () => {
     expect(titleOf('Jude 5')).toBe('Jude 1:5 (BSB)')
     expect(titleOf('Jude 3-5')).toBe('Jude 1:3–5 (BSB)')
+    expect(titleOf('Jude 1-5')).toBe('Jude 1:1–5 (BSB)')
+    expect(titleOf('Jude 1-1:5')).toBe('Jude 1:1–5 (BSB)')
     expect(titleOf('Jude 1:5')).toBe('Jude 1:5 (BSB)')
     expect(titleOf('Jude 1')).toBe('Jude 1 (BSB)')
   })

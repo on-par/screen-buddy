@@ -71,9 +71,9 @@ export function passageOf(bible: Bible, typed: string): Passage | string {
   const chapters = book ? bible.get(book) : undefined
   if (!book || !chapters) return `We don't know the book "${written}". Check the spelling.`
 
-  // "Jude 5" is a verse: a book with one chapter is cited without it.
-  const verseOnly = chapters.length === 1 && second === undefined && fourth === undefined && first !== '1'
-  const wholeChapters = second === undefined && !verseOnly
+  // "Jude 5" and "Jude 1-5" are verses: a book with one chapter is cited without it. "Jude 1" is the whole book.
+  const verseOnly = chapters.length === 1 && second === undefined && fourth === undefined && (first !== '1' || third !== undefined)
+  const wholeChapters = second === undefined && fourth === undefined && !verseOnly
   const lengthOf = (chapter: number) => chapters[chapter - 1]?.length ?? 0
   const from: Place = verseOnly ? { chapter: 1, verse: Number(first) } : { chapter: Number(first), verse: Number(second ?? 1) }
   let to: Place

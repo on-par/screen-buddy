@@ -1,5 +1,5 @@
 // Add scripture: type a reference, preview its slides, add them. Main finds and splits the passage; nothing here goes live.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Snapshot } from '../../shared/model'
 import { TRANSLATION, type Passage } from '../../shared/passage'
@@ -15,6 +15,7 @@ export function ScripturePicker({ view, onClose }: { view: ControlView; onClose:
   const [reference, setReference] = useState('')
   const [passage, setPassage] = useState<Passage | null>(null)
   const [error, setError] = useState('')
+  const typed = useRef('')
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
@@ -29,6 +30,8 @@ export function ScripturePicker({ view, onClose }: { view: ControlView; onClose:
       warn('scripture-find', reason)
       return 'Could not look up that passage.'
     })
+    // The reference changed while main was looking: this answer is for the old one.
+    if (typed.current !== reference) return
     setPassage(typeof found === 'string' ? null : found)
     setError(typeof found === 'string' ? found : '')
   }
@@ -59,6 +62,7 @@ export function ScripturePicker({ view, onClose }: { view: ControlView; onClose:
           void find()
         }}>
           <input aria-label="Reference" autoFocus placeholder="John 3:16-18" value={reference} onChange={(event) => {
+            typed.current = event.target.value
             setReference(event.target.value)
             setPassage(null)
             setError('')
