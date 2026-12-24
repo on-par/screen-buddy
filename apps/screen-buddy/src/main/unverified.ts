@@ -8,15 +8,26 @@ export type Author = 'operator' | 'assistant'
 const words = (slide: Slide): string => slide.content.lines.join('\n')
 const slidesOf = (song: SongItem | undefined): Slide[] => song?.sections.flatMap((s) => s.slides) ?? []
 
+/** Pairs of neighbouring letters, without capitals, spaces and punctuation. */
+const pairs = (line: string): Set<string> => {
+  const letters = Array.from(line.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, ''))
+  return new Set(letters.length < 2 ? letters : letters.slice(1).map((letter, n) => `${letters[n]}${letter}`))
+}
+/** Whether one line is the other touched up (a typo put right, a word changed): at least half of their letter pairs are shared. */
+function touchedUp(line: Set<string>, waiting: Set<string>): boolean {
+  const shared = [...line].filter((pair) => waiting.has(pair)).length
+  return shared > 0 && shared * 4 >= line.size + waiting.size
+}
+
 function mark(before: SongItem | undefined, song: SongItem, by: Author): SongItem {
   if (before?.sections === song.sections) return song
   const old = slidesOf(before)
-  const waiting = new Set(old.filter((s) => s.unverified).flatMap((s) => s.content.lines))
+  const waiting = old.filter((s) => s.unverified).flatMap((s) => s.content.lines.map(pairs))
   const unverified = (slide: Slide): boolean => {
     const same = old.find((s) => s.id === slide.id && words(s) === words(slide)) ?? old.find((s) => words(s) === words(slide))
     if (same) return same.unverified === true
     // The operator's own words need no review, but splitting or touching up a waiting slide is not a review of it.
-    return by === 'assistant' || slide.unverified === true || slide.content.lines.some((line) => waiting.has(line))
+    return by === 'assistant' || slide.unverified === true || slide.content.lines.some((line) => waiting.some((was) => touchedUp(pairs(line), was)))
   }
   if (slidesOf(song).every((slide) => (slide.unverified === true) === unverified(slide))) return song
   return {

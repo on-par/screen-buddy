@@ -6,6 +6,8 @@ import { blocking, firstFixes, type Finding, type FitQuestion, type MediaCheck }
 import { fileRef } from '../shared/media'
 import type { Action, DisplayInfo, Item, Service, Slide } from '../shared/model'
 import { CHECK_DELAY_MS, serviceCheck, type CheckPorts } from './check-service'
+import { checkMedia } from './media/check-service'
+import { findingsOf } from './check-rules'
 import { bundledDictionary } from './dictionaries'
 import { FakeDisplays } from './fake-displays'
 import { runShow } from './outputs'
@@ -45,13 +47,14 @@ function setUp(items: Item[] = [], more: Partial<Service> = {}, load = bundledDi
     () => ({ documentId: show.state().documentId, ignoredWords: show.state().service.ignoredWords ?? [] }))
   // The disk and the page, as the pass sees them.
   const disk: { status: MediaCheck['status'] | null; unplayable: boolean } = { status: null, unplayable: false }
-  const looks: boolean[] = []
+  /** Whether trying to play a file is held up, and what lets it go on. */
+  const player: { slow: boolean; done: () => void } = { slow: false, done: () => undefined }
   const measure = { ask: (slides: FitQuestion['slides']) => Promise.resolve(slides.map((s) => s.lines.join('').length > 60)) }
   const ports: CheckPorts = {
-    media: (decode) => {
-      looks.push(decode)
-      const files = show.state().service.items.flatMap((i) => (i.kind === 'media' ? i.slides.map((s) => ({ file: s.content.media, uses: [i.title] })) : []))
-      return Promise.resolve(files.map((f) => ({ ...f, status: disk.status ?? (decode ? (disk.unplayable ? 'unsupported' as const : 'ready' as const) : 'available' as const) })))
+    media: async (decode) => {
+      if (decode && player.slow) await new Promise<void>((resolve) => { player.done = resolve })
+      const files = show.state().service.items.flatMap((i) => (i.kind === 'media' ? i.slides.map((s) => ({ file: s.content.media, uses: [i.title], itemId: i.id })) : []))
+      return files.map((f) => ({ ...f, status: disk.status ?? (decode && !show.state().onAir ? (disk.unplayable ? 'unsupported' as const : 'ready' as const) : 'available' as const) }))
     },
     tooLong: (slides) => measure.ask(slides),
   }
@@ -71,9 +74,11 @@ function setUp(items: Item[] = [], more: Partial<Service> = {}, load = bundledDi
     await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS)
     await at
   }
-  return { show, spelling, check, ok, pass, settle, disk, looks, measure, displays }
+  return { show, spelling, check, ok, pass, settle, disk, player, measure, displays }
 }
 
+const unplayable = (check: ReturnType<typeof setUp>['check']) => check.view().findings.filter((f) => f.kind === 'media_unplayable').map((f) => f.location)
+const gone = () => Promise.reject(Object.assign(new Error('x'), { code: 'ENOENT' }))
 const find = (findings: Finding[], kind: Finding['kind']) => findings.find((f) => f.kind === kind)
 
 describe('Check service rules (12.5, AC 78)', () => {
@@ -117,9 +122,17 @@ describe('Check service rules (12.5, AC 78)', () => {
     expect((await check.run()).findings).toMatchObject([{ kind: 'media_missing', title: "Media can't be read" }])
     disk.status = null
     disk.unplayable = true
-    const [unplayable] = (await check.run()).findings
-    expect(unplayable).toMatchObject({ group: 'fix', kind: 'media_unplayable' })
-    expect(unplayable).not.toHaveProperty('path')
+    const [row] = (await check.run()).findings
+    expect(row).toMatchObject({ group: 'fix', kind: 'media_unplayable' })
+    expect(row).not.toHaveProperty('path')
+  })
+
+  it('a missing song background goes to its song, also when it is the default background too', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const background = { media: { type: 'media' as const, ref: fileRef('/media/sky.png') }, dim: 0 }
+    const { show } = setUp([song('song-1', 'Grace', [slide('a', 'Grace')], { background })], { defaultBackground: background })
+    const media = await checkMedia(show.state().service, gone, null, () => true)
+    expect(findingsOf(show.state(), { media, misspellings: [], tooLong: new Set() })).toMatchObject([{ kind: 'media_missing', itemId: 'song-1' }, { kind: 'no_screens' }])
   })
 
   it('points at slides that are too long or empty, songs with no slides, and countdowns with no time', async () => {
@@ -183,7 +196,7 @@ describe('Check service rules (12.5, AC 78)', () => {
 
 describe('keeping the counts right (AC 79)', () => {
   it('a change to the service is counted soon after; taking a cue is not a change', async () => {
-    const { ok, check, settle, looks } = setUp([song('song-1', 'Grace', [slide('a', 'sweet')])])
+    const { ok, check, settle } = setUp([song('song-1', 'Grace', [slide('a', 'sweet')])])
     ok(MAIN)
     await settle()
     expect(check.view().findings).toEqual([])
@@ -201,7 +214,6 @@ describe('keeping the counts right (AC 79)', () => {
     ok({ type: 'ignore_word', word: 'Swet' })
     await settle()
     expect(check.view().findings).toEqual([])
-    expect(looks).not.toContain(true)
   })
 
   it('learning a word clears its rows', async () => {
@@ -214,26 +226,43 @@ describe('keeping the counts right (AC 79)', () => {
     expect(check.view().findings).toEqual([])
   })
 
-  it('looks at media again only when the files change or a full pass asks, and remembers what cannot be played', async () => {
-    const { ok, check, settle, looks, disk } = setUp([clip('/media/a.mp4')])
-    ok(MAIN)
+  it('counts media that cannot be played without being asked, and keeps counting it on air', async () => {
+    const { ok, check, settle, disk } = setUp([clip('/media/a.mp4')])
     disk.unplayable = true
+    ok(MAIN)
+    await settle()
+    await settle()
+    expect(unplayable(check)).toEqual(['a.mp4 · a'])
+    ok({ type: 'go_live' })
     await check.run()
-    expect(looks).toEqual([true])
-    ok({ type: 'add_text_item', title: 'Welcome', text: 'Hello' })
-    await settle()
-    expect(looks).toEqual([true])
-    ok({ type: 'add_media', file: fileRef('/media/b.mp4'), duration: 5 })
-    await settle()
-    expect(looks).toEqual([true, false])
-    expect(check.view().findings.filter((f) => f.kind === 'media_unplayable').map((f) => f.location)).toEqual(['a.mp4 · a'])
+    expect(unplayable(check)).toEqual(['a.mp4 · a'])
   })
 
-  it('never decodes media while on air', async () => {
-    const { ok, check, looks } = setUp([clip('/media/a.mp4')])
+  it('does not try to play media while on air', async () => {
+    const { ok, check, disk } = setUp([clip('/media/a.mp4')])
+    disk.unplayable = true
     ok(MAIN, { type: 'go_live' })
     await check.run()
-    expect(looks).toEqual([false])
+    expect(unplayable(check)).toEqual([])
+  })
+
+  it('a change while a full pass is still playing media keeps Checking on, and loses nothing the pass learns', async () => {
+    const { ok, check, settle, disk, player } = setUp([clip('/media/a.mp4')])
+    ok(MAIN)
+    await settle()
+    await settle()
+    disk.unplayable = true
+    player.slow = true
+    const full = check.run()
+    ok({ type: 'add_text_item', title: 'Welcome', text: 'swet' })
+    await settle()
+    expect(check.view().findings.map((f) => f.title)).toEqual(['swet'])
+    expect(check.view().checking).toBe(true)
+    player.done()
+    await full
+    expect(check.view().checking).toBe(false)
+    await settle()
+    expect(unplayable(check)).toEqual(['a.mp4 · a'])
   })
 
   it('shows Checking while a full pass runs, and stops saying so when one fails', async () => {
@@ -297,6 +326,21 @@ describe('quick fixes (AC 80)', () => {
     ok({ type: 'redo' })
     expect(words()).toEqual(['Welcome', 'Welcome!'])
     expect(texts(show)[0]?.[0]).toBe('Amazing Grace')
+  })
+
+  it('Undo of a fix puts back only words: a later opacity change stays, and other layers are left alone', async () => {
+    const { ok, show, check } = setUp(misspelt())
+    ok(MAIN,
+      { type: 'set_layer_content', layer: 'lowerThird', content: { title: 'Welcom', subtitle: '' } },
+      { type: 'set_layer_content', layer: 'overlay', content: { type: 'message', text: 'Hello', placement: 'chip' } })
+    ok({ type: 'fix_spelling', fixes: firstFixes((await check.run()).findings) },
+      { type: 'set_layer_opacity', layer: 'lowerThird', opacity: 0.5 }, { type: 'set_layer_opacity', layer: 'overlay', opacity: 0.4 },
+      { type: 'undo' })
+    const layer = (kind: string) => show.state().service.layers.find((l) => l.kind === kind)
+    expect(layer('lowerThird')).toMatchObject({ content: { title: 'Welcom' }, opacity: 0.5 })
+    expect(layer('overlay')).toMatchObject({ content: { text: 'Hello' }, opacity: 0.4 })
+    ok({ type: 'redo' })
+    expect(layer('lowerThird')).toMatchObject({ content: { title: 'Welcome' }, opacity: 0.5 })
   })
 
   it('a fix for words that have changed since is refused and changes nothing', () => {

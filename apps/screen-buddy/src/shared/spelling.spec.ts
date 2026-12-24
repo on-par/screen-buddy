@@ -32,6 +32,12 @@ describe('the words spell check looks at (12.2, 12.4)', () => {
     expect(words(text)).toEqual([])
   })
 
+  it('passes over a huge run without spaces quickly, and still finds the words around it', () => {
+    const started = performance.now()
+    expect(words(`swet ${'a.'.repeat(100_000)} ${'b'.repeat(100_000)} wrech`)).toEqual(['swet', 'wrech'])
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+
   it('checks longer words in capitals', () => {
     expect(words('AMZING')).toEqual(['AMZING'])
   })

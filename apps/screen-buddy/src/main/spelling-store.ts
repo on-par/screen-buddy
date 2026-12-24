@@ -13,18 +13,24 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 /** Each setting that checks out, and the default for each that does not. */
 function parse(data: unknown): SavedSpelling {
-  if (!isRecord(data)) return DEFAULTS
-  const { enabled, language, churchWords, words } = data
+  const { enabled, language, churchWords, words }: Record<string, unknown> = isRecord(data) ? data : {}
+  const kept = Array.isArray(words) ? words.filter((w): w is string => typeof w === 'string' && personalWord(w) === w) : []
+  if (typeof enabled !== 'boolean' || typeof churchWords !== 'boolean' || (language !== null && !isSpellingLanguage(language)) ||
+      !Array.isArray(words) || kept.length !== words.length) {
+    console.warn('[screen-buddy] spelling-read failed code=BAD_SETTINGS')
+  }
   return {
     enabled: enabled !== false,
     language: isSpellingLanguage(language) ? language : null,
     churchWords: churchWords !== false,
-    words: Array.isArray(words) ? words.filter((w): w is string => typeof w === 'string' && personalWord(w) === w) : [],
+    words: kept,
   }
 }
 
 export function spellingFile(folder: string): SpellingStore {
   const path = join(folder, 'spelling.json')
+  // A file that is there but can't be read or set aside still holds the operator's words: it is never written over.
+  let keep = false
   return {
     load() {
       if (!existsSync(path)) return DEFAULTS
@@ -32,16 +38,24 @@ export function spellingFile(folder: string): SpellingStore {
         return parse(JSON.parse(readFileSync(path, 'utf8')))
       } catch (error) {
         warn('spelling-read', error)
-        if (!(error instanceof SyntaxError)) return DEFAULTS
+        if (!(error instanceof SyntaxError)) {
+          keep = true
+          return DEFAULTS
+        }
       }
       try {
         renameSync(path, path + '.bad')
       } catch (error) {
         warn('spelling-set-aside', error)
+        keep = true
       }
       return DEFAULTS
     },
     save(settings) {
+      if (keep) {
+        console.warn('[screen-buddy] spelling-write failed code=UNREADABLE_FILE')
+        return
+      }
       try {
         writeAtomic(path, JSON.stringify(settings, null, 2))
       } catch (error) {

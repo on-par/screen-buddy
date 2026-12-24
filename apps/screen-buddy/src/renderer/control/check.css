@@ -27,11 +27,14 @@
 .check-groups h3 { font: var(--type-subheading); margin-bottom: var(--space-8); }
 .check-groups ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .check-row {
-  display: flex; align-items: center; gap: var(--space-8); padding-right: 8px; border-radius: 12px;
+  display: flex; align-items: center; gap: var(--space-8); padding: 0 8px 0 12px; border-radius: 12px;
   background: rgba(255, 255, 255, 0.04); content-visibility: auto; contain-intrinsic-height: auto 52px;
 }
+.check-row::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--color-mute); }
+.check-row[data-group='fix']::before { background: var(--color-warn); }
+.check-row[data-group='spelling']::before { background: var(--color-spell); }
 .check-row:hover { background: rgba(255, 255, 255, 0.08); }
-.check-row .go { flex: 1; min-width: 0; padding: 8px 0 8px 12px; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
+.check-row .go { flex: 1; min-width: 0; padding: 8px 0; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
 .check-row .go > * { display: block; }
 .check-row[data-kind='misspelled'] strong { text-decoration: underline wavy var(--color-spell) 1.5px; text-underline-offset: 3px; }
 .check-row .buttons { display: flex; gap: 4px; flex: none; max-width: 60%; }

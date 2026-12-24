@@ -348,7 +348,7 @@ function applyUnmarked(state: ShowState, input: unknown, now: number, open: Open
     if (graphic) return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), { graphic }], redo: [] } }
   }
   if (action?.type === 'fix_spelling') {
-    return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), { ...checkpoint(state), graphics: graphicLayers(state.service) }], redo: [] } }
+    return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), { ...checkpoint(state), graphics: state.service.layers.filter((l) => !result.state.service.layers.includes(l)) }], redo: [] } }
   }
   if (result.state.service.items === state.service.items) return result
   if (result.state.library !== state.library && result.state.library.length === state.library.length) {
@@ -368,11 +368,9 @@ interface ItemEditState {
   library: SongItem[]
   items: Item[]
   selectedItemId: string | null
-  /** Set when the edit also changed words on the Lower third or Overlay (spelling fixes). */
+  /** The Lower third or Overlay as it was, when a spelling fix changed its words. */
   graphics?: Layer[]
 }
-
-const graphicLayers = (service: Service): Layer[] => service.layers.filter((l) => l.kind === 'lowerThird' || l.kind === 'overlay')
 
 function checkpoint(state: ShowState): ItemEditState {
   return { library: state.library, items: state.service.items, selectedItemId: state.selectedItemId }
@@ -422,10 +420,14 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
   const next = {
     ...state,
     [direction]: state[direction].slice(0, -1),
-    [other]: [...state[other], { ...checkpoint(state), ...(target.graphics && { graphics: graphicLayers(service) }) }],
+    [other]: [...state[other], { ...checkpoint(state), ...(target.graphics && { graphics: service.layers.filter((l) => target.graphics?.some((g) => g.kind === l.kind)) }) }],
     service: {
       ...service, items: target.items, live,
-      ...(target.graphics && { layers: service.layers.map((l) => target.graphics?.find((g) => g.kind === l.kind) ?? l) }),
+      // Only the words go back: opacity and clearing are not part of a spelling fix.
+      ...(target.graphics && { layers: service.layers.map((l) => {
+        const was = target.graphics?.find((g) => g.kind === l.kind)
+        return was ? { ...was, opacity: l.opacity, cleared: l.cleared } : l
+      }) }),
     },
     selectedItemId: target.selectedItemId,
     library: state.library.map((song, index) => target.library[index] ?? song),

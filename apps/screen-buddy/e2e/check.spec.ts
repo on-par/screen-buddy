@@ -51,7 +51,7 @@ test('the count follows the service, the panel fixes and undoes, and rows go to 
   await control.getByRole('menuitem', { name: 'Ignore in this service' }).click()
   await expect(count).toHaveText('1')
 
-  // Esc closes the panel before it clears a screen.
+  // Off air, Esc closes the panel.
   await control.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
 })
@@ -107,6 +107,11 @@ test('Go Live asks once per show when something needs a look, and never when the
   await goLive.click()
   await expect(live).toBeVisible()
   await expect.poll(() => slides(launched)).toEqual({ '2': 'How swet the sound' })
+  // On air, Esc clears the screens at once, even with the panel open.
+  await control.keyboard.press('Escape')
+  await expect.poll(() => slides(launched)).toEqual({ '2': '-' })
+  await expect(panel).toBeVisible()
+  await control.keyboard.press('F2')
   await endShow()
 
   // The next show asks again.

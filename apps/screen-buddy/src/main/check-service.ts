@@ -1,5 +1,5 @@
 // Runs the Check service pass (spec 12.5). It changes nothing. A change to the service runs a quick pass a moment later,
-// so the counts stay right; Check again, opening the panel and the `check_service` action run a full one, which also
+// so the counts stay right, and off air tries to play files not tried yet; Check again, opening the panel and the `check_service` action run a full one, which also
 // looks at every media file again.
 import type { CheckView, FitQuestion, MediaCheck } from '../shared/check-service'
 import { warn } from '../shared/warn'
@@ -36,6 +36,9 @@ const checked = ({ service, appStyle, screens, missing, lostSince, documentId }:
   ...service.layers.map((l) => (l.kind === 'slide' ? l.content === null : l.content)),
 ]
 
+/** Whether some file is there but nobody has tried to play it yet. */
+const untried = (rows: MediaCheck[]) => rows.some((row) => row.status === 'available')
+
 export function serviceCheck(show: Show, spelling: Spelling, ports: CheckPorts, now: () => number = Date.now): ServiceCheck {
   let view: CheckView = { checking: false, at: null, findings: [], spellingUnavailable: null }
   const listeners = new Set<() => void>()
@@ -58,17 +61,27 @@ export function serviceCheck(show: Show, spelling: Spelling, ports: CheckPorts, 
     if (!full && media?.key === key) return media.rows
     // Decoding is for off air: it must not compete with the show.
     const decode = full && !onAir
-    const known = new Set(media?.rows.filter((r) => r.status === 'unsupported').map((r) => r.file.path))
     // Two passes at once share one look at the files.
     if (looking?.key !== key || (decode && !looking.decode)) looking = { key, decode, rows: ports.media(decode) }
     const mine = looking
     const found = await mine.rows.finally(() => {
       if (looking === mine) looking = null
     })
-    const rows = found.map((row) =>
-      !decode && row.status === 'available' && known.has(row.file.path) ? { ...row, status: 'unsupported' as const } : row)
+    const known = new Map(media?.rows.map((r) => [r.file.path, r.status]))
+    const rows = found.map((row) => {
+      const was = known.get(row.file.path)
+      return row.status === 'available' && (was === 'unsupported' || was === 'ready') ? { ...row, status: was } : row
+    })
     media = { rows, key }
     return rows
+  }
+  /** Whether a file plays takes a while to learn, so a quick pass answers first and counts it when it is known (AC 81). */
+  const tryMedia = async () => {
+    try {
+      if (!untried(await learnMedia(true))) later()
+    } catch (error) {
+      warn('check-media', error)
+    }
   }
 
   const learnSpelling = async (): Promise<Misspelling[]> => {
@@ -108,9 +121,11 @@ export function serviceCheck(show: Show, spelling: Spelling, ports: CheckPorts, 
     const mine = ++pass
     const [rows, misspellings, tooLong] = await Promise.all([learnMedia(full), learnSpelling(), learnFit()])
     const learned: Learned = { media: rows, misspellings, tooLong }
-    const found: CheckView = { checking: running > 1, at: now(), findings: findingsOf(show.state(), learned), spellingUnavailable: spelling.view().unavailable }
+    const found: CheckView = { checking: running > (full ? 1 : 0), at: now(), findings: findingsOf(show.state(), learned), spellingUnavailable: spelling.view().unavailable }
     // A newer pass has newer news; this one still answers whoever asked for it.
     if (mine === pass) publish(found)
+    else if (full) later() // what it learned about the media is not in the newer pass
+    if (!full && !show.state().onAir && untried(rows)) void tryMedia()
     return { ...found, checking: false }
   }
 

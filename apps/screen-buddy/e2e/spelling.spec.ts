@@ -60,7 +60,7 @@ test('lyrics are underlined while typing; the menu fixes a word, and names, labe
   await expect(lyrics).toHaveValue(/How sweet the sound/)
   await expect(lyrics).toBeFocused()
   await expect.poll(() => underlined(control)).toEqual(['wrech'])
-  await control.keyboard.press('Meta+Z')
+  await control.keyboard.press('ControlOrMeta+Z')
   await expect(lyrics).toHaveValue(/How swet the sound/)
 
   // Return takes the first suggestion; Esc only closes the menu.
@@ -74,7 +74,7 @@ test('lyrics are underlined while typing; the menu fixes a word, and names, labe
   await expect(lyrics).toHaveValue(/How sweet the sound/)
 
   // Nothing changes by itself.
-  await control.keyboard.press('Meta+ArrowDown')
+  await lyrics.evaluate((el: Area) => el.setSelectionRange(el.value.length, el.value.length))
   await lyrics.pressSequentially(' teh ')
   await expect.poll(() => underlined(control)).toContain('teh')
   await expect(lyrics).toHaveValue(/ teh $/)
@@ -87,8 +87,14 @@ test('⌘; goes from one misspelled word to the next and round again (74)', asyn
   const lyrics = control.getByLabel('Lyrics')
   await lyrics.fill(`swet\n${'grace\n'.repeat(60)}wrech`)
   await expect.poll(() => underlined(control)).toEqual(['swet', 'wrech'])
-  await lyrics.evaluate((el: Area) => { el.setSelectionRange(1, 1); el.scrollTop = 0 })
-  await control.keyboard.press('Meta+;')
+  // The key comes right after the field scrolls, before the next frame: the jump must still see where the field is.
+  await control.evaluate(`(() => {
+    const field = document.querySelector('textarea[aria-label="Lyrics"]')
+    field.focus()
+    field.setSelectionRange(1, 1)
+    field.scrollTop = 0
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: ';', metaKey: true, bubbles: true, cancelable: true }))
+  })()`)
   expect(await selection(lyrics)).toBe('wrech')
   expect(await lyrics.evaluate((el: Area) => el.scrollTop)).toBeGreaterThan(0)
   await control.keyboard.press('Meta+;')
@@ -102,12 +108,15 @@ test('pasting 10,000 words underlines within a second and does not hold up typin
   const lyrics = control.getByLabel('Lyrics')
   const paste = `${'Amazing grace how sweet the sound that saved a\n'.repeat(1110)}wrech`
   await lyrics.focus()
+  // insertHTML puts the text in at once, as a paste does (and leaves this Mac's clipboard alone). insertText would type it
+  // line by line, which takes the browser half a second or more by itself, in a field with no spell check too.
   const took = await control.evaluate<number>(`(async () => {
     const started = performance.now()
-    document.execCommand('insertText', false, ${JSON.stringify(paste)})
+    document.execCommand('insertHTML', false, ${JSON.stringify(paste)})
     while (!${RANGES}.length && performance.now() - started < 10000) await new Promise((done) => setTimeout(done, 10))
     return performance.now() - started
   })()`)
+  await expect(lyrics).toHaveValue(paste)
   test.info().annotations.push({ type: 'underlined after ms', description: String(Math.round(took)) })
   expect(took).toBeLessThan(1000)
 })

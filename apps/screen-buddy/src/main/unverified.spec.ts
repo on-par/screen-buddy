@@ -73,6 +73,13 @@ describe('unverified lyrics: created or edited by the assistant and not yet revi
     expect(waiting()).toEqual(['I once was lost', 'But now am found'])
   })
 
+  it('touching up a waiting line in Edit lyrics is not a review; replacing it with other words is', () => {
+    const { ok, waiting } = setUp()
+    ok({ ...ADD, lyrics: 'Halelujah\n\nPraise the Lrod\n\nForever and ever' }, 'assistant')
+    ok({ type: 'edit_lyrics', itemId: 'song-1', linesPerSlide: 1, scope: 'service', lyrics: 'Hallelujah!\n\nPraise the Lord\n\nCome thou fount' })
+    expect(waiting()).toEqual(['Hallelujah!', 'Praise the Lord'])
+  })
+
   it('Mark reviewed clears the listed slides, or the whole song, and Undo brings the mark back', () => {
     const { ok, waiting, findings } = setUp()
     ok(ADD, 'assistant')

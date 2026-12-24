@@ -57,8 +57,12 @@ export function startSpelling(control: BrowserWindow, show: Show, media: CheckPo
     if (isControl(event) && typeof id === 'number' && Array.isArray(answers)) waiting.get(id)?.(answers.map((a) => a === true))
   })
   ipcMain.handle('spelling:view', () => spelling.view())
-  ipcMain.handle('spelling:check', (event, text: unknown) =>
-    isControl(event) && typeof text === 'string' && text.length <= MAX_TEXT ? spelling.misspellings(text) : [])
+  ipcMain.handle('spelling:check', (event, text: unknown) => {
+    if (!isControl(event) || typeof text !== 'string') return []
+    if (text.length <= MAX_TEXT) return spelling.misspellings(text)
+    console.warn('[screen-buddy] spelling-check failed code=TOO_LONG')
+    return []
+  })
   ipcMain.handle('spelling:suggest', (event, word: unknown) => (isControl(event) && typeof word === 'string' ? spelling.suggest(word) : []))
   ipcMain.handle('spelling:set', (event, change: unknown) => {
     if (isControl(event)) spelling.set(settingsFrom(change))
@@ -76,7 +80,7 @@ export function startSpelling(control: BrowserWindow, show: Show, media: CheckPo
     spelling.onChange(() => send('spelling:changed', spelling.view())),
     check.onChange(() => send('check:view', check.view())),
   ]
-  // A word ignored in the service (or an undo of it) changes what is underlined too.
+  // A word ignored in the service changes what is underlined too.
   let ignored = show.state().service.ignoredWords
   let { documentId } = show.state()
   offs.push(show.onChange(() => {

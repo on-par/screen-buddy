@@ -145,7 +145,7 @@ interface RowProps {
 function Row({ finding, ...rest }: RowProps) {
   const { title, location, kind } = finding
   return (
-    <li className="check-row" data-kind={kind}>
+    <li className="check-row" data-kind={kind} data-group={finding.group}>
       <button type="button" className="go" onClick={() => rest.jump(jumpTo(finding))}>
         <strong>{title}</strong>
         <small className="mute">{location}</small>

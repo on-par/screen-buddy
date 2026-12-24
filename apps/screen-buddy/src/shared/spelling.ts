@@ -37,18 +37,22 @@ const NOT_WORDS = /\S+@\S+|(?:https?:\/\/|www\.)\S+|(?<![\p{L}\d])[@#][\p{L}\d_]
 // A word keeps its apostrophes and hyphens ("wouldn't", "Pre-Chorus"); quote marks around it stay outside.
 const WORD = /[\p{L}\p{M}\p{N}]+(?:['’-][\p{L}\p{M}\p{N}]+)*/gu
 const ACRONYM = /^\p{Lu}{2,4}$/u
+/** No word, or run of words joined by dashes, is this long. Looking for addresses takes time that grows with the square of a run's length. */
+const LONG_RUN = /\S{201,}/gu
 const LATIN = /^[\p{Script=Latin}\p{M}'’-]+$/u
+
+const blank = (match: string) => ' '.repeat(match.length)
 
 /**
  * The words of `text` to check (spec 12.2, 12.4). Left out: section label lines, addresses, anything with a digit,
- * 2 to 4 capitals, single letters, and words in scripts the bundled dictionaries do not cover.
+ * 2 to 4 capitals, single letters, runs of over 200 characters without a space, and words in scripts the bundled dictionaries do not cover.
  */
 export function wordsToCheck(text: string): Word[] {
   const found: Word[] = []
   let offset = 0
   for (const line of text.split('\n')) {
     if (!isLyricLabel(line)) {
-      const plain = line.replace(NOT_WORDS, (match) => ' '.repeat(match.length))
+      const plain = line.replace(LONG_RUN, blank).replace(NOT_WORDS, blank)
       for (const match of plain.matchAll(WORD)) {
         const [word] = match
         if (word.length < 2 || ACRONYM.test(word) || !LATIN.test(word)) continue

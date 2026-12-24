@@ -5,6 +5,8 @@ import type { ResolvedStyle } from './style'
 export interface MediaCheck {
   file: FileRef
   uses: string[]
+  /** The first item that uses it; none for the default background. */
+  itemId?: string
   status: 'available' | 'missing' | 'unreadable' | 'unsupported' | 'ready'
 }
 

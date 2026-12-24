@@ -114,6 +114,7 @@ export function attachUnderlines(field: Field, host: HTMLElement, shadow: Shadow
 
   const wrong = () => ranges.filter((range) => !range.collapsed)
   const onMenu = (event: MouseEvent) => {
+    scroll() // the field may have scrolled since the last frame
     const hit = wrong().find((range) => [...range.getClientRects()].some((r) =>
       event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom))
     if (!hit) return
@@ -139,6 +140,7 @@ export function attachUnderlines(field: Field, host: HTMLElement, shadow: Shadow
     const next = all.find((range) => range.startOffset > caret) ?? all[0]
     if (!next) return
     field.setSelectionRange(next.startOffset, next.endOffset)
+    scroll() // measure where the field is now: its scroll event comes only with the next frame
     const at = next.getBoundingClientRect()
     const seen = box.getBoundingClientRect()
     if (at.top < seen.top || at.bottom > seen.bottom) field.scrollTop += at.top - seen.top - seen.height / 2

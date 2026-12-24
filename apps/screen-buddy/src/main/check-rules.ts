@@ -24,11 +24,10 @@ export interface Learned {
 
 const LAYER_NAMES: Record<LayerKind, string> = { background: 'Background', slide: 'Slide', lowerThird: 'Lower third', overlay: 'Overlay' }
 
-function mediaFindings(state: ShowState, media: MediaCheck[]): Finding[] {
-  return media.flatMap(({ file, uses, status }): Finding[] => {
+function mediaFindings(media: MediaCheck[]): Finding[] {
+  return media.flatMap(({ file, uses, status, itemId }): Finding[] => {
     if (status === 'available' || status === 'ready') return []
-    const item = state.service.items.find((i) => i.kind === 'media' && i.slides.some((s) => s.content.media.path === file.path))
-    const base = { group: 'fix' as const, location: [file.name, ...uses.filter((use) => use !== file.name)].join(' · '), ...(item && { itemId: item.id }) }
+    const base = { group: 'fix' as const, location: [file.name, ...uses.filter((use) => use !== file.name)].join(' · '), ...(itemId && { itemId }) }
     return status === 'unsupported'
       ? [{ ...base, id: `media_unplayable:${file.path}`, kind: 'media_unplayable', title: "Media can't be played" }]
       : [{ ...base, id: `media_missing:${file.path}`, kind: 'media_missing', path: file.path, title: status === 'missing' ? 'Media not found' : "Media can't be read" }]
@@ -102,7 +101,7 @@ function routingFindings({ screens, service }: ShowState): Finding[] {
 
 /** Every finding, in panel order: Needs a fix, Spelling, Worth a look; each in service order. */
 export const findingsOf = (state: ShowState, { media, misspellings, tooLong }: Learned): Finding[] => [
-  ...mediaFindings(state, media),
+  ...mediaFindings(media),
   ...itemFindings(state, tooLong),
   ...screenFindings(state),
   ...spellingFindings(misspellings),

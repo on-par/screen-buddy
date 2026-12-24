@@ -161,12 +161,14 @@ describe('spelling.json', () => {
     expect(setUp({ folder }).spelling.view()).toMatchObject({ enabled: false, churchWords: false })
   })
 
-  it('drops what does not check out and keeps the rest', () => {
+  it('drops what does not check out, says so, and keeps the rest', () => {
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const folder = newFolder()
     writeFileSync(join(folder, 'spelling.json'), JSON.stringify({ enabled: 'x', language: 'xx', churchWords: false, words: ['Jobe', 7, 'two words'] }))
     expect(setUp({ folder }).spelling.view()).toMatchObject({ enabled: true, language: 'en-US', churchWords: false, words: ['Jobe'] })
     writeFileSync(join(folder, 'spelling.json'), 'null')
     expect(setUp({ folder }).spelling.view()).toMatchObject({ enabled: true, words: [] })
+    expect(log).toHaveBeenCalledTimes(2)
   })
 
   it('sets a damaged file aside with one warn line', () => {
@@ -177,6 +179,19 @@ describe('spelling.json', () => {
     expect(existsSync(join(folder, 'spelling.json'))).toBe(false)
     expect(readFileSync(join(folder, 'spelling.json.bad'), 'utf8')).toContain('Jobe')
     expect(log).toHaveBeenCalledTimes(1)
+  })
+
+  it('never writes over a file it could not read, and says so', () => {
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { spelling, folder } = setUp()
+    spelling.add('Kaytlin')
+    const file = join(folder, 'spelling.json')
+    chmodSync(file, 0o000)
+    const locked = setUp({ folder })
+    locked.spelling.add('Jobe')
+    chmodSync(file, 0o600)
+    expect(setUp({ folder }).spelling.view().words).toEqual(['Kaytlin'])
+    expect(log.mock.calls.flat().join(' ')).toMatch(/spelling-read failed code=EACCES.*spelling-write failed/)
   })
 
   it('says so when the words cannot be written, and keeps them for this run', async () => {

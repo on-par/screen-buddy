@@ -294,11 +294,12 @@ export function App() {
         return
       }
       // A1 11: T opens or closes the Lyric style panel; Esc closes it before it clears any screen.
+      // The Check panel often stays open into the show, so on air Esc always clears (spec 13.6).
       if ((event.key === 't' || event.key === 'T') && !event.metaKey && !event.altKey && !event.ctrlKey) {
         toggleStyle()
         return
       }
-      if (event.key === 'Escape' && panel) {
+      if (event.key === 'Escape' && panel && !(panel === 'check' && view.onAir)) {
         setPanel(null)
         return
       }

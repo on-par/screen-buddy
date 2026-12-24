@@ -236,7 +236,9 @@ export function startMedia(control: BrowserWindow, show: Show): { check: CheckPo
     event.sender === control.webContents && event.senderFrame === event.sender.mainFrame
   const check = (decode: boolean) => {
     const { service, documentId } = show.state()
-    return checkMedia(service, readable, decode ? probe : null, () => show.state().documentId === documentId)
+    // Going live stops the rest: decoding must not compete with the show.
+    const offAir = (path: string) => (show.state().onAir ? Promise.resolve(null) : probe(path))
+    return checkMedia(service, readable, decode ? offAir : null, () => show.state().documentId === documentId)
   }
   ipcMain.handle('media:relink', async (event, oldPath: unknown) => {
     if (!isControl(event) || typeof oldPath !== 'string') return denied
