@@ -14,7 +14,7 @@ export function Ask({ ask }: { ask: AskView }) {
   }, [])
   const first = ask.answers[0]
   return (
-    <dialog className="song-scope glass" ref={ref} aria-label={ask.title} onCancel={(event) => {
+    <dialog className="song-scope panel" ref={ref} aria-label={ask.title} onCancel={(event) => {
       event.preventDefault()
       if (first) answer(ask.id, first.id)
     }}>

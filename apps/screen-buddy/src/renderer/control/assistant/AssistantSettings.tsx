@@ -164,7 +164,7 @@ export function SettingsDialog({ children }: { children: ReactNode }) {
     return () => dialog?.close()
   }, [])
   return (
-    <dialog ref={ref} tabIndex={-1} className="assistant-dialog glass" aria-labelledby="assistant-dialog-title" onCancel={(event) => {
+    <dialog ref={ref} tabIndex={-1} className="assistant-dialog panel" aria-labelledby="assistant-dialog-title" onCancel={(event) => {
       event.preventDefault()
       close()
     }}>

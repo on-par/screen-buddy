@@ -14,7 +14,7 @@
 .timers .row small { display: block; }
 .timers form, .timer-active {
   display: grid; gap: 10px; background: rgba(0,0,0,.22); padding: 12px;
-  border: 1px solid var(--color-glass-edge); border-radius: 14px;
+  border: 1px solid var(--color-edge); border-radius: var(--radius-panel);
 }
 .timers input { min-width: 0; }
 .timer-active { grid-template-columns: minmax(0, 1fr); text-align: center; }

@@ -1,4 +1,5 @@
 import '@vitejs/plugin-react/preamble' // dev fast refresh without an inline script the CSP would block
+import '@fontsource-variable/geist'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/geist-mono'
 import '@fontsource-variable/bricolage-grotesque'

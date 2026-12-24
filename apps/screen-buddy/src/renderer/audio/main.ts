@@ -61,7 +61,7 @@ function follow(): void {
   const loop = cue.clock.playing && !!cue.clock.loop
   if (sound.loop !== loop) sound.loop = loop
   const target = playbackTarget(cue.clock, cue.duration, Date.now())
-  const step = syncStep(sound.currentTime, target, cue.clock.playing, cue.duration)
+  const step = syncStep(sound.currentTime, target, cue.clock.playing, cue.duration, loop)
   if (step.seek !== null) sound.currentTime = step.seek
   sound.playbackRate = step.rate
   if (step.play && sound.paused) sound.play().catch((error: unknown) => warnCode('audio-play', error))

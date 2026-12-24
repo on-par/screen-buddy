@@ -17,7 +17,7 @@ export function AssistantPanel({ cards }: { cards: ReactNode }) {
   if (!current) return null
   const { Body, Footer } = current
   return (
-    <aside id="assistant-panel" className="assistant-panel glass" aria-label="Assistant panel" onClick={releaseFocus}>
+    <aside id="assistant-panel" className="assistant-panel panel" aria-label="Assistant panel" onClick={releaseFocus}>
       <header>
         {/* Every tab is a Tab stop: the arrow keys belong to the show. */}
         <div className="as-tabs" role="tablist" aria-label="Panel">

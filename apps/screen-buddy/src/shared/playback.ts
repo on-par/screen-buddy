@@ -19,13 +19,15 @@ export interface SyncStep {
 /**
  * What an element at `current` seconds does to follow the clock at `target` seconds.
  * Before the scheduled start (target below 0) it waits at 0; at the end it stops.
+ * In a loop the end and the start meet: an element that starts over just before the clock is a little ahead, not a pass behind.
  */
-export function syncStep(current: number, target: number, playing: boolean, duration: number): SyncStep {
+export function syncStep(current: number, target: number, playing: boolean, duration: number, loop = false): SyncStep {
   if (!playing || target < 0 || target >= duration) {
     const hold = Math.min(Math.max(target, 0), duration)
     return { seek: Math.abs(current - hold) > SEEK_SECONDS / 5 ? hold : null, rate: 1, play: false }
   }
-  const drift = current - target
+  const apart = current - target
+  const drift = loop && Math.abs(apart) > duration / 2 ? apart - Math.sign(apart) * duration : apart
   if (Math.abs(drift) > SEEK_SECONDS) return { seek: target, rate: 1, play: true }
   if (Math.abs(drift) > NUDGE_SECONDS) return { seek: null, rate: drift > 0 ? 0.97 : 1.03, play: true }
   return { seek: null, rate: 1, play: true }
