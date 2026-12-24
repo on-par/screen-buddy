@@ -226,6 +226,8 @@ canvas[role='img'] { display: block; width: 100%; height: 100%; }
 }
 .pill.live { background: var(--color-live); color: #fff; }
 .pill.preview { background: #fff; color: #16161d; }
+.pill.unverified { background: var(--color-warn, #ffb454); color: #16161d; }
+.pill.unverified + .pill { margin-left: 0; }
 .pill.next { background: var(--layer-slide); color: #16161d; }
 
 /* Banner, popovers, toast */

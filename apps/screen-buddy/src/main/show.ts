@@ -4,7 +4,7 @@ import { graphicFor, isGraphicAction, pauseCountdown } from './graphics'
 import { isOpacity, screenNameError } from '../shared/model'
 import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
-import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, songFromLyrics, withSlideLines } from './songs'
+import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, songFromLyrics, withSlideLines, isUnverified, markUnverified, markVerified } from './songs'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
 import type { VideoPlayback } from '../shared/media'
@@ -240,6 +240,12 @@ function isTarget(target: unknown): boolean {
 
 /** The fields each action needs. Actions arrive over IPC (and later the API), so none is trusted before it is checked. */
 const validSongScope = (value: unknown) => value === undefined || value === 'service' || value === 'library'
+const isFlag = (value: unknown) => value === undefined || value === true
+/** What `apply_edits` may hold: edits of items, which one checkpoint can undo together. */
+const EDITS = new Set<unknown>([
+  'add_countdown', 'add_text_item', 'add_library_song', 'add_song_from_lyrics', 'edit_lyrics', 'update_slide', 'set_arrangement',
+  'rename_item', 'move_item', 'delete_item', 'set_item_background',
+] satisfies Action['type'][])
 const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolean> = {
   add_screen: (a) => (a['layout'] === undefined || a['layout'] === 'stage' || a['layout'] === 'full') && isText(a['name']) && isTarget(a['target']),
   assign_display: (a) => isText(a['screenId']) && (a['displayId'] === null || isText(a['displayId'])),
@@ -271,11 +277,13 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   add_song_from_lyrics: (a) =>
     isText(a['title']) &&
     isText(a['lyrics']) &&
-    (a['linesPerSlide'] === undefined || LINES.includes(a['linesPerSlide'])) &&
+    (a['linesPerSlide'] === undefined || LINES.includes(a['linesPerSlide'])) && isFlag(a['unverified']) &&
     (a['after'] === undefined || isText(a['after'])),
   edit_lyrics: (a) => (a['scope'] === 'service' || a['scope'] === 'library') && isText(a['itemId']) &&
-    isText(a['lyrics']) && LINES.includes(a['linesPerSlide']),
-  update_slide: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isText(a['slideId']) && isTextList(a['lines']),
+    isText(a['lyrics']) && LINES.includes(a['linesPerSlide']) && isFlag(a['unverified']),
+  verify_lyrics: (a) => isText(a['itemId']),
+  apply_edits: (a) => (a['from'] === null || isText(a['from'])) && Array.isArray(a['actions']) && a['actions'].every((one) => isRecord(one) && EDITS.has(one['type'])),
+  update_slide: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isText(a['slideId']) && isTextList(a['lines']) && isFlag(a['unverified']),
   set_arrangement: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isTextList(a['sectionIds']),
   undo: () => true,
   redo: () => true,
@@ -308,6 +316,7 @@ export function apply(state: ShowState, input: unknown, now: number, open: OpenF
   const action = isAction(input) ? input : null
   if (action?.type === 'undo' || action?.type === 'redo') return travel(state, action.type, now)
   if (action?.type === 'create_service' || action?.type === 'open_service') return replaceService(state, action, now, open)
+  if (action?.type === 'apply_edits') return applyEdits(state, action, now)
   const result = perform(state, action, now)
   if (!result.ok) return result
   if (result.state.screens !== state.screens) {
@@ -329,6 +338,21 @@ export function apply(state: ShowState, input: unknown, now: number, open: OpenF
     if (new Set(identities).size !== identities.length) return fail('That song is already in the library. Choose This service only.')
   }
   return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), checkpoint(state)], redo: [] } }
+}
+
+/** All of the edits or none, with one checkpoint for them together. */
+function applyEdits(state: ShowState, { from, actions }: Extract<Action, { type: 'apply_edits' }>, now: number): Applied {
+  let next = { ...state, selectedItemId: from }
+  for (const action of actions) {
+    const applied = apply(next, action, now)
+    if (!applied.ok) return applied
+    next = applied.state
+  }
+  if (next.service.items === state.service.items) return { ok: true, state }
+  // A new item is selected, as always. Edits alone leave the operator's selection, and so their next cue, where it is.
+  const added = !state.service.items.some((i) => i.id === next.selectedItemId)
+  const kept = next.service.items.some((i) => i.id === state.selectedItemId)
+  return { ok: true, state: { ...next, selectedItemId: !added && kept ? state.selectedItemId : next.selectedItemId, undo: [...state.undo.slice(-99), checkpoint(state)], redo: [] } }
 }
 
 type Edit = ItemEditState | { graphic: Layer } | { screens: Screen[] } | { cleared: Partial<Record<LayerKind, boolean>> }
@@ -534,6 +558,7 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       return { ok: true, state: { ...state, review: null } }
     case 'add_notes':
       return addNotes(state, action)
+    case 'verify_lyrics':
     case 'edit_lyrics':
     case 'update_slide':
     case 'set_arrangement':
@@ -598,7 +623,7 @@ function addSong(state: ShowState, action: Extract<Action, { type: 'add_song_fro
   const id = `song-${state.nextItem}`
   const song = songFromLyrics(id, action.title, action.lyrics, action.linesPerSlide ?? 2)
   if (typeof song === 'string') return fail(song)
-  const entry = catalogSong(state.library, song)
+  const entry = catalogSong(state.library, action.unverified ? markUnverified(song) : song)
   return addItem({ ...state, library: entry.library }, entry.song, action.after)
 }
 
@@ -677,7 +702,7 @@ function updateLibrarySong(song: SongItem, serviceSong: SongItem,
   return song
 }
 
-type ItemEdit = Extract<Action, { type: 'edit_lyrics' | 'update_slide' | 'set_arrangement' | 'delete_item' | 'rename_item' | 'move_item' }>
+type ItemEdit = Extract<Action, { type: 'verify_lyrics' | 'edit_lyrics' | 'update_slide' | 'set_arrangement' | 'delete_item' | 'rename_item' | 'move_item' }>
 
 /** Edits of one item. A changed slide that is live reaches the screens at once. */
 function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
@@ -718,12 +743,19 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       reordered.splice(index, 0, item)
       return { ok: true, state: { ...state, service: { ...state.service, items: reordered } } }
     }
+    case 'verify_lyrics': {
+      if (item.kind !== 'song' || !isUnverified(item)) return { ok: true, state }
+      // The library copy of the same words has been read too.
+      const library = state.library.map((song) => (song.id === item.libraryId && songIdentity(song) === songIdentity(item) ? markVerified(song) : song))
+      return { ok: true, state: { ...withItem(markVerified(item)), library } }
+    }
     case 'edit_lyrics': {
       if (item.kind !== 'song') return fail('Only songs have lyrics to edit.')
       const showing = state.service.layers.some(l => l.kind === 'slide' && l.content?.itemId === item.id)
       if (state.onAir && showing) return fail('That item is on screen. Take another cue first.')
-      const rebuilt = songFromLyrics(item.id, item.title, action.lyrics, action.linesPerSlide)
-      if (typeof rebuilt === 'string') return fail(rebuilt)
+      const split = songFromLyrics(item.id, item.title, action.lyrics, action.linesPerSlide)
+      if (typeof split === 'string') return fail(split)
+      const rebuilt = action.unverified ? markUnverified(split, item) : split
       const arrangement = keepArrangement(item, rebuilt) ? item.arrangement.map(id =>
         rebuilt.sections[item.sections.findIndex(section => section.id === id)]?.id ?? id) : rebuilt.arrangement
       const next = { ...item, sections: rebuilt.sections, arrangement, linesPerSlide: action.linesPerSlide }
@@ -737,7 +769,7 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       if (item.kind !== 'song' && item.kind !== 'text') return fail('Only songs have lyrics to edit.')
       const lines = action.lines.map((l) => l.trim()).filter(Boolean)
       if (!lines.length) return fail('A slide needs at least one line.')
-      const next = withSlideLines(item, action.slideId, lines)
+      const next = withSlideLines(item, action.slideId, lines, action.unverified && item.kind === 'song')
       return next ? { ok: true, state: withItem(next) } : fail('No such slide.')
     }
     case 'set_arrangement': {

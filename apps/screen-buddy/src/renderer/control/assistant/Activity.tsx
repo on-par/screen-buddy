@@ -11,7 +11,7 @@ const FILTERS: { id: Filter; label: string; empty: string }[] = [
   { id: 'operator', label: 'You', empty: 'Nothing from you yet.' },
 ]
 const RESULT_LABEL: Record<ActivityResult, string> = {
-  done: 'Done', waiting: 'Waiting', denied: 'Denied', expired: 'Expired', failed: 'Failed', refused: 'Refused', undone: 'Undone',
+  done: 'Done', waiting: 'Waiting', denied: 'Denied', expired: 'Expired', failed: 'Failed', refused: 'Refused', undone: 'Undone', proposed: 'Proposed', discarded: 'Discarded',
 }
 // en-GB for a plain 24 hour HH:MM:SS.
 const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })

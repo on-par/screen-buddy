@@ -31,6 +31,8 @@ export interface Slide {
   edited: boolean
   /** A scripture slide's canonical reference, shown as its last line (spec 9.4, 16). */
   reference?: string
+  /** Lyrics the assistant wrote or changed, until the operator edits or reviews the slide. For Check service. */
+  unverified?: true
 }
 
 export interface Section {
@@ -163,14 +165,18 @@ export type Action =
   | { type: 'restore_layer'; layer: LayerKind }
   | { type: 'clear_all' }
   | { type: 'add_library_song'; libraryId: string }
-  | { type: 'add_song_from_lyrics'; title: string; lyrics: string; linesPerSlide?: 1 | 2 | 3 | 4; after?: string }
+  | { type: 'add_song_from_lyrics'; title: string; lyrics: string; linesPerSlide?: 1 | 2 | 3 | 4; after?: string; unverified?: true }
   | { type: 'add_countdown'; title: string; seconds?: number; until?: string; after?: string }
   | { type: 'add_text_item'; title: string; text: string; after?: string }
   | { type: 'import_notes'; name: string; text?: string; format?: 'txt' | 'md' | 'pdf' | 'paste'; paragraphs?: DocxParagraph[]; skipped?: Partial<Skipped> }
   | { type: 'close_notes' }
   | { type: 'add_notes'; items: NotesItemInput[]; after?: string }
-  | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4 }
-  | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[] }
+  | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4; unverified?: true }
+  /** The operator has read these lyrics: clears `unverified` on the whole song. */
+  | { type: 'verify_lyrics'; itemId: string }
+  /** Several edits of the service as one step: all of them or none, and one Undo. `from` is the item new ones go after. */
+  | { type: 'apply_edits'; from: string | null; actions: Action[] }
+  | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[]; unverified?: true }
   | { type: 'set_arrangement'; scope?: 'service' | 'library'; itemId: string; sectionIds: string[] }
   | { type: 'rename_item'; scope?: 'service' | 'library'; itemId: string; title: string }
   | { type: 'move_item'; itemId: string; before: string | null }

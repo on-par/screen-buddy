@@ -6,8 +6,12 @@ import { activityLog } from './activity'
 import { cuesOf } from '../cues'
 import { fixtureShow, projector } from './assistant.fixture'
 import { toolSpecs } from './catalog'
-import { createGate, newTurn, type Row } from './gate'
+import { createGate, newTurn, type Outcome, type Row } from './gate'
+import { isRecord } from './records'
 import { ASSISTANT, recorder, YOU } from './recorder'
+
+/** The id of the item an edit adds. */
+const madeId = (outcome: Outcome | undefined) => (outcome?.ok && isRecord(outcome.data) ? String(outcome.data['itemId']) : '')
 
 function setUp() {
   const world = fixtureShow()
@@ -29,6 +33,9 @@ function setUp() {
     /** Lets a run reach its card. */
     settled: () => vi.advanceTimersByTimeAsync(0),
     card: () => gate.cards()[0],
+    proposal: () => gate.proposal(),
+    apply: () => gate.apply(gate.proposal()?.id ?? ''),
+    slideId: () => t.state().service.items.flatMap(cuesOf)[0]?.slide.id,
     songId: () => state().service.items[0]?.id,
     /** The imported scripture item. */
     reading() {
@@ -106,32 +113,14 @@ describe('reading', () => {
 })
 
 describe('off air', () => {
-  it('applies an edit at once, and Undo on its row takes it back', async () => {
-    const before = t.items()
-    const [outcome] = await t.run(['add_countdown', { title: 'Starting soon', seconds: 300 }])
-    expect(outcome).toMatchObject({ ok: true, data: { itemId: t.state().service.items.at(-1)?.id } })
-    expect(t.items()).toEqual([...before, 'Starting soon'])
-    const logId = t.rows.get('add_countdown')?.logId ?? ''
-    expect(t.record.canUndo(logId)).toBe(true)
-    expect(t.record.undo(logId)).toEqual({ ok: true })
-    expect(t.items()).toEqual(before)
-    expect(t.results()).toEqual(['undone'])
-    expect(t.record.undo(logId).ok).toBe(false)
-  })
-
-  it('offers Undo only on the latest edit, then on the one before it', async () => {
-    await t.run(['add_text_item', { title: 'A', text: 'a' }])
-    const first = t.rows.get('add_text_item')?.logId ?? ''
-    await t.run(['add_text_item', { title: 'B', text: 'b' }])
-    const second = t.rows.get('add_text_item')?.logId ?? ''
-    expect([t.record.canUndo(first), t.record.canUndo(second)]).toEqual([false, true])
-    t.record.undo(second)
-    expect(t.record.canUndo(first)).toBe(true)
-  })
-
   it('an undo by the assistant does not offer to undo somebody else\'s edit', async () => {
     t.ok({ type: 'add_text_item', title: 'Mine', text: 'x' }, { type: 'add_text_item', title: 'Mine 2', text: 'y' })
-    await t.run(['undo'])
+    const done = t.run(['undo'])
+    await t.settled()
+    expect(t.items()).toContain('Mine 2')
+    t.gate.answer(t.card()?.id ?? '', true)
+    await done
+    expect(t.items()).not.toContain('Mine 2')
     expect(t.record.canUndo(t.rows.get('undo')?.logId ?? '')).toBe(false)
   })
 
@@ -143,54 +132,201 @@ describe('off air', () => {
   it('reports the show\'s own refusal', async () => {
     expect(await t.run(['delete_item', { itemId: 'nope' }])).toMatchObject([{ ok: false, code: 'not_found' }])
     expect(t.results()).toEqual(['failed'])
+    expect(t.proposal()).toBeNull()
   })
 
-  it('asks before removing more than one item, the first one included', async () => {
-    t.ok({ type: 'add_text_item', title: 'A', text: 'a' }, { type: 'add_text_item', title: 'B', text: 'b' })
-    const [, a, b] = t.state().service.items.map((i) => i.id)
-    const done = t.run(['delete_item', { itemId: a }], ['delete_item', { itemId: b }])
+  it.each([
+    ['add_screen', { name: 'Lobby' }],
+    ['set_transition', { kind: 'fade', seconds: 1 }],
+  ])('%s is no part of a proposal, so it asks', async (name, input) => {
+    const before = t.state()
+    const done = t.run([name, input])
     await t.settled()
-    expect(t.items()).toHaveLength(3)
-    expect(t.card()?.rows).toHaveLength(2)
-    t.gate.answer(t.card()?.id ?? '', true)
+    expect(t.state()).toBe(before)
+    expect(t.card()?.rows).toHaveLength(1)
+    t.gate.answer(t.card()?.id ?? '', false)
     await done
-    expect(t.items()).toHaveLength(1)
   })
 
-  it('asks for a second removal later in the same turn, not in the next turn', async () => {
-    t.ok(...['A', 'B', 'C'].map((title) => ({ type: 'add_text_item', title, text: 'x' })))
-    const ids = t.state().service.items.map((i) => i.id)
-    await t.run(['delete_item', { itemId: ids[1] }])
-    expect(t.items()).toHaveLength(3)
-    const second = t.run(['delete_item', { itemId: ids[2] }])
-    await t.settled()
-    expect(t.gate.cards()).toHaveLength(1)
-    t.gate.answer(t.card()?.id ?? '', false)
-    await second
-    t.newTurn()
-    await t.run(['delete_item', { itemId: ids[2] }])
-    expect(t.items()).toHaveLength(2)
-  })
-
-  it('asks before replacing all slides of a song', async () => {
-    const itemId = t.state().service.items[0]?.id
-    const done = t.run(['edit_lyrics', { itemId, lyrics: 'New words here', linesPerSlide: 1 }])
-    await t.settled()
-    expect(t.gate.cards()).toHaveLength(1)
-    t.gate.answer(t.card()?.id ?? '', false)
-    expect(await done).toMatchObject([{ ok: false, code: 'denied' }])
-  })
-
-  it('asks before a new service drops unsaved work, and not when there is none', async () => {
+  it('asks before a new service, and says when unsaved work goes', async () => {
     t.ok({ type: 'add_text_item', title: 'Unsaved', text: 'x' })
     const done = t.run(['create_service', { name: 'Next week' }])
     await t.settled()
     expect(t.items()).toContain('Unsaved')
+    expect(t.card()?.rows[0]?.text).toContain('Unsaved changes')
     t.gate.answer(t.card()?.id ?? '', true)
     await done
     expect(t.items()).toEqual([])
-    await t.run(['create_service', { name: 'Another' }])
-    expect(t.state().service.name).toBe('Another')
+    expect(t.state().service.name).toBe('Next week')
+  })
+})
+
+describe('a proposal', () => {
+  const song = { title: 'Holy Night', lyrics: 'O holy night the stars are brightly shining\nIt is the night of our dear birth', linesPerSlide: 1 }
+
+  it('changes nothing until Apply, then everything at once, and one Undo takes it all back', async () => {
+    const before = t.state()
+    const outcomes = await t.run(['add_countdown', { title: 'Starting soon', seconds: 300 }], ['add_text_item', { title: 'Welcome', text: 'Hello' }], ['rename_item', { itemId: t.songId(), title: 'Grace' }])
+    expect(outcomes.every((o) => o.ok)).toBe(true)
+    expect(t.state()).toBe(before)
+    expect(t.gate.cards()).toEqual([])
+    expect(t.proposal()?.rows.map((r) => r.action)).toEqual(['add_countdown', 'add_text_item', 'rename_item'])
+    expect(t.results()).toEqual(['proposed', 'proposed', 'proposed'])
+
+    expect(t.apply()).toEqual({ ok: true })
+    expect(t.items()).toEqual(['Grace', 'Starting soon', 'Welcome'])
+    expect(t.proposal()).toBeNull()
+    expect(t.results()).toEqual(['done', 'done', 'done', 'done'])
+    t.ok({ type: 'undo' })
+    expect(t.state().service.items).toEqual(before.service.items)
+    t.ok({ type: 'redo' })
+    expect(t.items()).toEqual(['Grace', 'Starting soon', 'Welcome'])
+  })
+
+  it('can be undone from its row in the log while it is the latest change', async () => {
+    const before = t.items()
+    await t.run(['add_text_item', { title: 'A', text: 'a' }], ['add_text_item', { title: 'B', text: 'b' }])
+    t.apply()
+    const row = t.log.entries().at(-1)
+    expect(row).toMatchObject({ action: 'apply_changes', result: 'done' })
+    expect(t.record.undo(row?.id ?? '')).toEqual({ ok: true })
+    expect(t.items()).toEqual(before)
+    expect(t.results()).toEqual(['undone', 'undone', 'undone'])
+  })
+
+  it('Discard changes nothing and says so in the log', async () => {
+    const before = t.state()
+    await t.run(['add_text_item', { title: 'A', text: 'a' }])
+    expect(t.gate.discard(t.proposal()?.id)).toEqual({ ok: true })
+    expect(t.state()).toBe(before)
+    expect(t.proposal()).toBeNull()
+    expect(t.results()).toEqual(['discarded'])
+  })
+
+  it('lets later edits build on earlier ones, also in the next turn', async () => {
+    const [added] = await t.run(['add_text_item', { title: 'Draft', text: 'First words' }])
+    const itemId = madeId(added)
+    t.newTurn()
+    const [read] = await t.run(['get_item', { itemId }])
+    expect(JSON.stringify(read)).toContain('First words')
+    await t.run(['rename_item', { itemId, title: 'Welcome' }], ['move_item', { itemId, before: t.songId() }])
+    expect(t.proposal()?.rows).toHaveLength(3)
+    t.apply()
+    expect(t.items()[0]).toBe('Welcome')
+  })
+
+  it('shows the words that go and the words that come', async () => {
+    const itemId = t.songId()
+    await t.run(['update_slide', { itemId, slideId: t.slideId(), lines: ['New words'] }])
+    const [row] = t.proposal()?.rows ?? []
+    expect(row?.before).toHaveLength(1)
+    expect(row?.before[0]).toContain('Amazing grace')
+    expect(row?.after).toEqual(['New words'])
+  })
+
+  it('keeps its place when the operator selects something else, and goes in where it was proposed', async () => {
+    t.ok({ type: 'add_text_item', title: 'Last', text: 'x' }, { type: 'select_item', itemId: t.songId() })
+    await t.run(['add_text_item', { title: 'Middle', text: 'a' }])
+    t.ok({ type: 'select_item', itemId: t.state().service.items.at(-1)?.id })
+    t.apply()
+    expect(t.items().slice(1)).toEqual(['Middle', 'Last'])
+  })
+
+  it('survives a change it has nothing to do with', async () => {
+    t.ok({ type: 'add_text_item', title: 'Other', text: 'x' })
+    await t.run(['rename_item', { itemId: t.songId(), title: 'Grace' }])
+    t.ok({ type: 'rename_item', itemId: t.state().selectedItemId, title: 'Changed' }, { type: 'next' })
+    t.apply()
+    expect(t.items()).toEqual(['Grace', 'Changed'])
+  })
+
+  it('leaves the operator on the item they selected, unless it adds one', async () => {
+    t.ok({ type: 'add_text_item', title: 'Mine', text: 'x' }, { type: 'select_item', itemId: t.songId() })
+    await t.run(['rename_item', { itemId: t.songId(), title: 'Grace' }])
+    const mine = t.state().service.items.at(-1)?.id
+    t.ok({ type: 'select_item', itemId: mine })
+    t.apply()
+    expect(t.state().selectedItemId).toBe(mine)
+  })
+
+  it('says where a new item goes, refuses a place that is not there, and ends when it goes', async () => {
+    expect(await t.run(['add_text_item', { title: 'A', text: 'a', after: 'nope' }])).toMatchObject([{ ok: false, code: 'not_found' }])
+    t.ok({ type: 'add_text_item', title: 'Anchor', text: 'x' }, { type: 'select_item', itemId: t.songId() })
+    const after = t.state().service.items.at(-1)?.id
+    await t.run(['add_text_item', { title: 'A', text: 'a', after }])
+    expect(t.proposal()?.rows[0]?.text).toContain('after "Anchor"')
+    t.ok({ type: 'delete_item', itemId: after })
+    expect(t.proposal()).toBeNull()
+  })
+
+  it('shows slides that only change order or repeat', async () => {
+    t.ok({ type: 'add_song_from_lyrics', title: 'Three', lyrics: 'one\n\ntwo\n\nthree', linesPerSlide: 1 })
+    await t.run(['edit_lyrics', { itemId: t.state().selectedItemId, lyrics: 'three\n\none\n\ntwo\n\ntwo again', linesPerSlide: 1 }])
+    expect(t.proposal()?.rows[0]).toMatchObject({ before: ['one', 'two', 'three'], after: ['three', 'one', 'two', 'two again'] })
+  })
+
+  it.each([
+    ['the item it is about changed', () => t.ok({ type: 'rename_item', itemId: t.songId(), title: 'Mine' })],
+    ['the item it is about is gone', () => t.ok({ type: 'delete_item', itemId: t.songId() })],
+    ['another service is open', () => t.ok({ type: 'create_service', name: 'New', discard: true })],
+  ])('ends when %s', async (_, change) => {
+    await t.run(['update_slide', { itemId: t.songId(), slideId: t.slideId(), lines: ['New words'] }])
+    const { id = '' } = t.proposal() ?? {}
+    change()
+    const after = t.state()
+    expect(t.proposal()).toBeNull()
+    expect(t.gate.apply(id).ok).toBe(false)
+    expect(t.state()).toBe(after)
+    expect(t.results()).toEqual(['expired'])
+  })
+
+  it('ends when a new item takes the id a later edit points to', async () => {
+    const [added] = await t.run(['add_text_item', { title: 'Theirs', text: 'a' }])
+    const itemId = madeId(added)
+    await t.run(['rename_item', { itemId, title: 'Renamed' }])
+    t.ok({ type: 'add_text_item', title: 'Mine', text: 'b' })
+    expect(t.proposal()).toBeNull()
+    expect(t.items()).toContain('Mine')
+  })
+
+  it('an Apply counts only for the proposal that was read', async () => {
+    await t.run(['add_text_item', { title: 'A', text: 'a' }])
+    const { id = '' } = t.proposal() ?? {}
+    await t.run(['delete_item', { itemId: t.songId() }])
+    expect(t.gate.apply(id).ok).toBe(false)
+    expect(t.gate.discard(id).ok).toBe(false)
+    expect(t.items()).toHaveLength(1)
+    expect(t.apply().ok).toBe(true)
+  })
+
+  it('is out of reach for live actions until it is applied', async () => {
+    const [added] = await t.run(['add_text_item', { title: 'A', text: 'a' }])
+    const itemId = madeId(added)
+    expect(await t.run(['go_to_cue', { itemId, cueIndex: 0 }])).toMatchObject([{ ok: false, code: 'not_applied' }])
+    t.apply()
+    expect(await t.run(['go_to_cue', { itemId, cueIndex: 0 }])).toMatchObject([{ ok: true }])
+  })
+
+  it('refuses a verse put in over two proposed slides', async () => {
+    const [added] = await t.run(['add_text_item', { title: 'Welcome', text: 'One\n\nTwo' }])
+    const itemId = madeId(added)
+    expect(await t.run(['update_slide', { itemId, slideId: `${itemId}-1`, lines: ['For God so'] }], ['update_slide', { itemId, slideId: `${itemId}-2`, lines: ['loved the world'] }]))
+      .toMatchObject([{ ok: true }, { ok: false, code: 'scripture_refused' }])
+  })
+
+  it('marks lyrics the assistant wrote as unverified', async () => {
+    await t.run(['add_song_from_lyrics', song], ['update_slide', { itemId: t.songId(), slideId: t.slideId(), lines: ['New words'] }])
+    expect(t.proposal()?.unverified).toBe(true)
+    t.apply()
+    const flags = t.state().service.items.map((i) => (i.kind === 'song' ? i.sections.flatMap((s) => s.slides.map((slide) => slide.unverified === true)) : []))
+    expect(flags[0]?.filter(Boolean)).toHaveLength(1)
+    expect(flags[1]).toEqual([true, true])
+  })
+
+  it('does not doubt a song that comes from the library, or plain text', async () => {
+    t.ok({ type: 'add_song_from_lyrics', title: 'Mine', lyrics: 'My own words' })
+    await t.run(['add_library_song', { libraryId: t.state().library.at(-1)?.id }], ['add_text_item', { title: 'A', text: 'a' }])
+    expect(t.proposal()).toMatchObject({ unverified: false })
   })
 })
 
@@ -253,19 +389,17 @@ describe('on air', () => {
     expect(t.gate.cards()).toEqual([])
   })
 
-  it('an edit that no screen shows applies at once', async () => {
+  it('a proposal that no screen shows says nothing changes on them', async () => {
     await t.run(['add_text_item', { title: 'Welcome', text: 'Hello' }])
-    expect(t.items()).toContain('Welcome')
+    expect(t.proposal()).toMatchObject({ onAir: true, effects: [] })
+    expect(t.items()).not.toContain('Welcome')
   })
 
-  it('an edit that would reach a live screen asks', async () => {
-    const itemId = t.songId()
+  it('a proposal that reaches a live screen says which, and waits for Apply', async () => {
     const slideId = t.state().service.layers.flatMap((l) => (l.kind === 'slide' ? [l.content?.slideId] : []))[0]
-    const done = t.run(['update_slide', { itemId, slideId, lines: ['Oops'] }])
-    await t.settled()
-    expect(t.gate.cards()).toHaveLength(1)
-    t.gate.answer(t.card()?.id ?? '', false)
-    await done
+    await t.run(['update_slide', { itemId: t.songId(), slideId, lines: ['Oops'] }])
+    expect(t.proposal()?.effects).toEqual(['Main changes.'])
+    expect(JSON.stringify(t.state().service)).not.toContain('Oops')
   })
 
   it('an undo that would change a live screen asks', async () => {
@@ -277,16 +411,13 @@ describe('on air', () => {
     await done
   })
 
-  it('an edit that changes what follows a video by itself asks', async () => {
+  it('a proposal that changes what follows a video by itself says so', async () => {
     t.ok({ type: 'add_media', file: { type: 'file', path: '/tmp/clip.mp4', kind: 'video', name: 'clip.mp4' }, duration: 5 })
     const clip = t.state().service.items.at(-1)?.id
     t.ok({ type: 'set_cue_video', itemId: clip, slideId: t.state().service.items.flatMap(cuesOf).at(-1)?.slide.id, end: 'advance' }, { type: 'go_to_cue', itemId: clip, cueIndex: 0 })
-    const done = t.run(['add_text_item', { title: 'After', text: 'a' }])
-    await t.settled()
-    expect(t.card()?.rows[0]?.text).toContain('follows this video')
+    await t.run(['add_text_item', { title: 'After', text: 'a' }])
+    expect(t.proposal()?.effects.join()).toContain('follows this video')
     expect(t.items()).not.toContain('After')
-    t.gate.answer(t.card()?.id ?? '', false)
-    await done
   })
 
   it('an undo that would stop the sound asks', async () => {
@@ -447,7 +578,8 @@ describe('on air', () => {
     expect(t.items()).not.toContain('After')
     t.gate.answer(t.card()?.id ?? '', false)
     await done
-    expect(t.items()).toContain('After')
+    expect(t.items()).not.toContain('After')
+    expect(t.proposal()?.rows).toHaveLength(1)
   })
 
   it('Stop takes the card down and answers every call', async () => {
@@ -466,7 +598,7 @@ describe('20 calls a turn', () => {
     const outcomes = await t.run(...Array.from({ length: 10 }, (_, i): [string, unknown] => ['add_text_item', { title: `T${i}`, text: 'x' }]))
     expect(outcomes.filter((o) => o.ok)).toHaveLength(5)
     expect(outcomes.at(-1)).toMatchObject({ ok: false, code: 'rate_limited' })
-    expect(t.items()).toHaveLength(6)
+    expect(t.proposal()?.rows).toHaveLength(5)
     // A model that keeps going can't push the rest out of the log.
     expect(t.results().filter((r) => r === 'refused')).toHaveLength(1)
   })
@@ -528,6 +660,7 @@ describe('the scripture guard at the action layer', () => {
 
   it('will not present an item\'s own words as a passage', async () => {
     await t.run(['add_text_item', { title: 'Thought', text: 'The Lord is good, a refuge in times of trouble' }])
+    t.apply()
     expect(await t.run(['rename_item', { itemId: t.state().selectedItemId, title: 'Nahum 1:7' }])).toMatchObject([{ ok: false, code: 'scripture_refused' }])
   })
 

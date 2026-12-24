@@ -15,6 +15,8 @@ export interface CueView {
   media?: 'image' | 'video' | 'audio'
   video?: { slideId: string; end: VideoEnd }
   duration?: number
+  /** Lyrics the assistant wrote, not reviewed yet. */
+  unverified?: true
 }
 
 export interface LayerView {

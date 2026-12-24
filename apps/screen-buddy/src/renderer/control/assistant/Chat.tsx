@@ -9,7 +9,7 @@ const MAX_MESSAGE = 8000
 
 const STATUS_LABEL: Record<ToolStatus, string> = {
   running: 'Running', waiting: 'Waiting', done: 'Done', failed: 'Failed', refused: 'Refused',
-  denied: 'Denied', expired: 'Expired', stopped: 'Stopped', undone: 'Undone',
+  denied: 'Denied', expired: 'Expired', stopped: 'Stopped', undone: 'Undone', proposed: 'Proposed', discarded: 'Discarded',
 }
 
 const connecting = (view: AssistantView) => view.providers.find(p => p.state === 'connecting')
@@ -32,7 +32,7 @@ function ToolRow({ entry }: { entry: Extract<ChatEntry, { kind: 'tool' }> }) {
     <li className={`as-tool ${status}`}>
       <div className="line">
         <span className="state">
-          {status === 'running' ? <Spinner /> : <Icon name={status === 'done' ? 'check' : status === 'waiting' ? 'clock' : 'cross'} />}
+          {status === 'running' ? <Spinner /> : <Icon name={status === 'done' ? 'check' : status === 'waiting' || status === 'proposed' ? 'clock' : 'cross'} />}
           {(status === 'running' || status === 'done') && <span className="as-hidden">{STATUS_LABEL[status]}</span>}
         </span>
         <code>{entry.action}</code>
@@ -187,7 +187,7 @@ export function Composer() {
           ? <button type="submit" className="btn primary" disabled={!enabled || !draft.trim()}>Send</button>
           : <button type="button" className="btn" onClick={() => void run({ type: 'stop' })}>Stop</button>}
       </div>
-      <p className="mute">It sees your service text and screen list. It asks before anything goes on screen.</p>
+      <p className="mute">It sees your service text and screen list. You apply its changes, and it asks before anything goes on screen.</p>
     </form>
   )
 }

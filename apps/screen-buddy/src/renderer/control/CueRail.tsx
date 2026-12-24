@@ -19,6 +19,9 @@ export function CueRail({ view, railRef, onEdit, onPaste }: { view: ControlView;
         </span>
         {(item?.kind === 'song' || item?.kind === 'text') &&
           <button type="button" className="btn" onClick={onEdit}>Edit slides</button>}
+        {item?.cues.some((cue) => cue.unverified) &&
+          <button type="button" className="btn warn" title="The assistant wrote some of these lyrics. Read them, then mark them as reviewed."
+            onClick={() => void act({ type: 'verify_lyrics', itemId: item.id })}>Mark lyrics reviewed</button>}
         {item && selectedVideo && liveHere === undefined && <VideoEndPicker itemId={item.id} {...selectedVideo} />}
         <div className="rail-hints">
           <span className="kbd">←</span>
@@ -63,6 +66,7 @@ export function CueRail({ view, railRef, onEdit, onPaste }: { view: ControlView;
               <div className="meta">
                 <span className="mono">{cue.number}</span>
                 {cue.section}
+                {cue.unverified && <span className="pill unverified">Unverified</span>}
                 {pill && <span className={`pill ${state === 'selected' ? 'preview' : state}`}>{pill}</span>}
               </div>
             </button>

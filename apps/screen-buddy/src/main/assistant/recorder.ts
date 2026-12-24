@@ -39,15 +39,20 @@ export type Recorder = ReturnType<typeof recorder>
 export function recorder(show: Show, log: ActivityLog) {
   /** The edit each row made. It can be undone while that edit is on top of the undo stack. */
   const edits = new Map<string, Edit>()
+  /** The rows of the edits a row applied together: they are undone with it. */
+  const parts = new Map<string, string[]>()
 
   /** Runs `action` and remembers its edit under the row `log` answers. */
-  function perform(action: unknown, row: (result: ActionResult) => string): ActionResult {
+  function perform(action: unknown, row: (result: ActionResult) => string, together: string[] = []): ActionResult {
     const before = show.state().undo
     const result = show.act(action)
     const edit = show.state().undo.at(-1)
     const id = row(result)
     // An undo leaves an older edit on top: that one is not this row's.
-    if (result.ok && edit && !before.includes(edit)) edits.set(id, edit)
+    if (result.ok && edit && !before.includes(edit)) {
+      edits.set(id, edit)
+      parts.set(id, together)
+    }
     return result
   }
 
@@ -64,7 +69,7 @@ export function recorder(show: Show, log: ActivityLog) {
       const result = show.act({ type: 'undo' })
       if (!result.ok) return { ok: false, error: result.error }
       edits.delete(id)
-      log.settle(id, 'undone')
+      for (const row of [id, ...parts.get(id) ?? []]) log.settle(row, 'undone')
       return { ok: true }
     },
     /** The same show for another door, with its actions logged: all of them, or only the types in `only`. */

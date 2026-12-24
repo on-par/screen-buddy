@@ -16,6 +16,10 @@ import type { ToolSpec } from './brain'
 
 export interface Reading {
   state: ShowState
+  /** The show as it would be with the proposed edits. The same as `state` when there are none. */
+  proposed: ShowState
+  /** What is proposed, one sentence each. */
+  changes: string[]
   now: number
   log: LogEntry[]
   pending: number
@@ -23,7 +27,7 @@ export interface Reading {
 
 export type Refusal = { code: string; error: string }
 /** What an input becomes: a show action, and the plain sentence for the operator. */
-export type Plan = { act: Action; text: string; ask?: boolean } | Refusal
+export type Plan = { act: Action; text: string } | Refusal
 
 interface Base {
   description: string
@@ -36,8 +40,10 @@ export type CatalogEntry = Base & (
       plan(input: unknown, state: ShowState): Plan
       /** Text the action would put in the service or on a screen, for the scripture guard. `label` is shown with it. */
       writes?(input: unknown, state: ShowState): { text: string; label?: string; song?: boolean; replaces?: Item | undefined; slide?: { item: Item; slideId: string; lines: string[] } } | null
-      /** Removes a whole item: more than one in a turn asks. */
-      deletes?: boolean
+      /** An edit of the service's items: it goes in the proposal, and the operator applies them all at once. */
+      staged?: boolean
+      /** Asks off air too: it can't be part of a proposal, or it starts or ends the show. */
+      asks?: boolean
       /** Covers the operator's window, so it asks while on air. */
       interrupts?: boolean
       /** The show reads a file for it, so it can't be tried out first. */
@@ -65,6 +71,13 @@ const itemOf = (state: ShowState, itemId: string): Item | undefined => state.ser
 const nameOf = (state: ShowState, itemId: string): string => quote(itemOf(state, itemId)?.title ?? itemId)
 const NO_ITEM: Refusal = { code: 'not_found', error: 'No such item.' }
 
+/** Where a new item goes: said on the card, and refused when it is after nothing. */
+function placeOf(state: ShowState, anchor: string | undefined): string | null {
+  if (anchor !== undefined && !itemOf(state, anchor)) return null
+  const at = anchor ?? state.selectedItemId
+  return at !== null && itemOf(state, at) ? ` after ${nameOf(state, at)}` : ''
+}
+
 function cueText(state: ShowState, cue: Cue): string {
   const words = slideLines(cue.slide).join(' / ')
   return `${quote(cue.sectionName, 40)} of ${nameOf(state, cue.itemId)}${words ? `, which reads ${quote(words)}` : ''}`
@@ -80,7 +93,8 @@ function change<S extends z.ZodType>(entry: {
   input: S
   plan: (input: z.output<S>, state: ShowState) => Plan
   writes?: (input: z.output<S>, state: ShowState) => ReturnType<NonNullable<Extract<CatalogEntry, { risk: 'edit' | 'live' }>['writes']>>
-  deletes?: boolean
+  staged?: boolean
+  asks?: boolean
   interrupts?: boolean
   untried?: boolean
   result?: (state: ShowState) => Record<string, unknown>
@@ -146,7 +160,7 @@ function itemView(item: Item) {
 const recentName = (path: string) => basename(path)
 
 export const CATALOG: Record<string, CatalogEntry> = {
-  get_state: read('The show right now: service order, on air or not, live and next cue, layers, screens, timers.', 'Read the show', nothing, (_, { state, now, pending }) => {
+  get_state: read('The show right now: service order, on air or not, live and next cue, layers, screens, timers.', 'Read the show', nothing, (_, { state, proposed, changes, now, pending }) => {
     const { service, onAir, selectedItemId } = state
     const { itemId, cueIndex } = service.live
     return {
@@ -159,14 +173,15 @@ export const CATALOG: Record<string, CatalogEntry> = {
       layers: service.layers.map((l) => layerView(state, l, now)),
       screens: screensView(state), displays: displaysView(state),
       waitingForOperator: pending,
+      ...(changes.length && { proposedAndNotApplied: { changes, items: proposed.service.items.map((i) => ({ id: i.id, kind: i.kind, title: i.title })) } }),
     }
   }),
-  get_service: read('The whole service. Set includeSlides to read every slide.', 'Read the service', z.strictObject({ includeSlides: z.boolean().optional() }), ({ includeSlides }, { state: { service } }) => ({
+  get_service: read('The whole service, with proposed edits in it. Set includeSlides to read every slide.', 'Read the service', z.strictObject({ includeSlides: z.boolean().optional() }), ({ includeSlides }, { proposed: { service } }) => ({
     id: service.id, name: service.name, transition: service.transition,
     items: service.items.map((i) => (includeSlides ? itemView(i) : { id: i.id, kind: i.kind, title: i.title, cues: cuesOf(i).length })),
   })),
-  get_item: read('One item with its sections and slides, and its cues in play order.', 'Read an item', z.strictObject({ itemId: id }), ({ itemId }, { state }) => {
-    const item = itemOf(state, itemId)
+  get_item: read('One item with its sections and slides, and its cues in play order, with proposed edits in it.', 'Read an item', z.strictObject({ itemId: id }), ({ itemId }, { proposed }) => {
+    const item = itemOf(proposed, itemId)
     return item ? { ...itemView(item), cues: cuesOf(item).map((c) => ({ cueIndex: c.cueIndex, slideId: c.slide.id })) } : null
   }),
   list_screens: read('Screens with their status and the layers each carries.', 'Read the screens', nothing, (_, { state }) => screensView(state)),
@@ -183,52 +198,57 @@ export const CATALOG: Record<string, CatalogEntry> = {
   }),
 
   create_service: change({
-    risk: 'edit', description: 'Start a new empty service. Not possible while on air.', input: z.strictObject({ name: title }),
+    risk: 'edit', asks: true, description: 'Start a new empty service. Not possible while on air.', input: z.strictObject({ name: title }),
     writes: ({ name }) => ({ text: name }),
     plan: ({ name }, state) => {
       const dirty = isDirty(state)
-      return { act: { type: 'create_service', name, ...(dirty && { discard: true }) }, ask: dirty, text: `Start a new service called ${quote(name)}.${dirty ? ` Unsaved changes to ${quote(state.service.name)} will be lost.` : ''}` }
+      return { act: { type: 'create_service', name, ...(dirty && { discard: true }) }, text: `Start a new service called ${quote(name)}.${dirty ? ` Unsaved changes to ${quote(state.service.name)} will be lost.` : ''}` }
     },
   }),
   open_service: change({
-    risk: 'edit', untried: true, description: 'Open a service this Mac used recently. path is a name from recentServices in get_state. Not possible while on air.', input: z.strictObject({ path: line.min(1) }),
+    risk: 'edit', asks: true, untried: true, description: 'Open a service this Mac used recently. path is a name from recentServices in get_state. Not possible while on air.', input: z.strictObject({ path: line.min(1) }),
     plan: ({ path }, state) => {
       if (state.onAir) return { code: 'show_live_blocked', error: 'End the show before opening another service.' }
       const known = state.recent.filter((p) => recentName(p) === path)
       const [file] = known
       if (!file || known.length > 1) return { code: 'not_found', error: 'Only a service from the recent list can be opened here.' }
       const dirty = isDirty(state)
-      return { act: { type: 'open_service', path: file, ...(dirty && { discard: true }) }, ask: dirty, text: `Open ${quote(path)}.${dirty ? ` Unsaved changes to ${quote(state.service.name)} will be lost.` : ''}` }
+      return { act: { type: 'open_service', path: file, ...(dirty && { discard: true }) }, text: `Open ${quote(path)}.${dirty ? ` Unsaved changes to ${quote(state.service.name)} will be lost.` : ''}` }
     },
   }),
   add_library_song: change({
-    risk: 'edit', description: 'Add a song from the library after the selected item.', input: z.strictObject({ libraryId: id }), result: added,
+    risk: 'edit', staged: true, description: 'Add a song from the library after the selected item.', input: z.strictObject({ libraryId: id }), result: added,
     plan: ({ libraryId }, state) => {
       const song = state.library.find((s) => s.id === libraryId)
-      return song ? { act: { type: 'add_library_song', libraryId }, text: `Add the song ${quote(song.title)}.` } : { code: 'not_found', error: 'Song not found.' }
+      return song ? { act: { type: 'add_library_song', libraryId }, text: `Add the song ${quote(song.title)}${placeOf(state, undefined)}.` } : { code: 'not_found', error: 'Song not found.' }
     },
   }),
   add_song_from_lyrics: change({
-    risk: 'edit', description: 'Add a song. Use blank lines or labels like Verse 1 and Chorus to split the lyrics. Never for Bible text.', result: added,
+    risk: 'edit', staged: true, description: 'Add a song. Use blank lines or labels like Verse 1 and Chorus to split the lyrics. Never for Bible text.', result: added,
     input: z.strictObject({ title, lyrics: z.string().trim().min(1).max(MAX_LYRICS), linesPerSlide: linesPerSlide.optional(), after }),
     writes: (a) => ({ text: a.lyrics, label: a.title, song: true }),
-    plan: ({ title: name, lyrics, linesPerSlide: per, after: at }) => ({
-      act: { type: 'add_song_from_lyrics', title: name, lyrics, ...(per && { linesPerSlide: per }), ...(at && { after: at }) }, text: `Add the song ${quote(name)}.`,
-    }),
+    plan: ({ title: name, lyrics, linesPerSlide: per, after: at }, state) => {
+      const place = placeOf(state, at)
+      return place === null ? NO_ITEM : { act: { type: 'add_song_from_lyrics', title: name, lyrics, ...(per && { linesPerSlide: per }), ...(at && { after: at }), unverified: true }, text: `Add the song ${quote(name)}${place}.` }
+    },
   }),
   add_text_item: change({
-    risk: 'edit', description: 'Add a text item. Each block between blank lines is one slide. Never for Bible text: name the passage only.', result: added,
+    risk: 'edit', staged: true, description: 'Add a text item. Each block between blank lines is one slide. Never for Bible text: name the passage only.', result: added,
     input: z.strictObject({ title, text: z.string().trim().min(1).max(20_000), after }),
     writes: (a) => ({ text: a.text, label: a.title }),
-    plan: ({ title: name, text, after: at }) => ({ act: { type: 'add_text_item', title: name, text, ...(at && { after: at }) }, text: `Add the text item ${quote(name)}.` }),
+    plan: ({ title: name, text, after: at }, state) => {
+      const place = placeOf(state, at)
+      return place === null ? NO_ITEM : { act: { type: 'add_text_item', title: name, text, ...(at && { after: at }) }, text: `Add the text item ${quote(name)}${place}.` }
+    },
   }),
   add_countdown: change({
-    risk: 'edit', description: 'Add a countdown item to the service. Give seconds, or until as a 24 hour time like 09:30. It does not start by itself.', result: added,
+    risk: 'edit', staged: true, description: 'Add a countdown item to the service. Give seconds, or until as a 24 hour time like 09:30. It does not start by itself.', result: added,
     input: z.strictObject({ title, seconds: z.int().min(1).max(86_400).optional(), until: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), after }),
     writes: (a) => ({ text: a.title }),
-    plan: ({ title: name, seconds, until, after: at }) => ({
-      act: { type: 'add_countdown', title: name, ...(seconds !== undefined && { seconds }), ...(until !== undefined && { until }), ...(at && { after: at }) }, text: `Add the countdown ${quote(name)}.`,
-    }),
+    plan: ({ title: name, seconds, until, after: at }, state) => {
+      const place = placeOf(state, at)
+      return place === null ? NO_ITEM : { act: { type: 'add_countdown', title: name, ...(seconds !== undefined && { seconds }), ...(until !== undefined && { until }), ...(at && { after: at }) }, text: `Add the countdown ${quote(name)}${place}.` }
+    },
   }),
   import_notes: change({
     risk: 'edit', interrupts: true, description: 'Open notes in the review sheet. Adds nothing: the operator reviews and adds them.',
@@ -239,22 +259,22 @@ export const CATALOG: Record<string, CatalogEntry> = {
       : { act: { type: 'import_notes', name, text, ...(format && { format }) }, text: `Open the notes ${quote(name)} for review.` }),
   }),
   update_slide: change({
-    risk: 'edit', description: 'Replace the text of one slide in this service. Slides marked scripture cannot be reworded.',
+    risk: 'edit', staged: true, description: 'Replace the text of one slide in this service. Slides marked scripture cannot be reworded.',
     input: z.strictObject({ itemId: id, slideId: id, lines: z.array(line).min(1).max(12) }),
     writes: ({ itemId, slideId, lines }, state) => {
       const item = itemOf(state, itemId)
       return item ? { text: lines.join('\n'), slide: { item, slideId, lines } } : null
     },
-    plan: ({ itemId, slideId, lines }, state) => ({ act: { type: 'update_slide', scope: 'service', itemId, slideId, lines }, text: `Change a slide of ${nameOf(state, itemId)} to ${quote(lines.join(' / '))}.` }),
+    plan: ({ itemId, slideId, lines }, state) => ({ act: { type: 'update_slide', scope: 'service', itemId, slideId, lines, unverified: true }, text: `Change a slide of ${nameOf(state, itemId)} to ${quote(lines.join(' / '))}.` }),
   }),
   edit_lyrics: change({
-    risk: 'edit', description: 'Replace all slides of a song in this service with new lyrics. The operator is asked first.',
+    risk: 'edit', staged: true, description: 'Replace all slides of a song in this service with new lyrics.',
     input: z.strictObject({ itemId: id, lyrics: z.string().trim().min(1).max(MAX_LYRICS), linesPerSlide }),
     writes: ({ itemId, lyrics }, state) => ({ text: lyrics, label: itemOf(state, itemId)?.title ?? '', song: true, replaces: itemOf(state, itemId) }),
-    plan: ({ itemId, lyrics, linesPerSlide: per }, state) => ({ act: { type: 'edit_lyrics', scope: 'service', itemId, lyrics, linesPerSlide: per }, ask: true, text: `Replace every slide of ${nameOf(state, itemId)} with new lyrics.` }),
+    plan: ({ itemId, lyrics, linesPerSlide: per }, state) => ({ act: { type: 'edit_lyrics', scope: 'service', itemId, lyrics, linesPerSlide: per, unverified: true }, text: `Replace every slide of ${nameOf(state, itemId)} with new lyrics.` }),
   }),
   rename_item: change({
-    risk: 'edit', description: 'Rename an item in this service.', input: z.strictObject({ itemId: id, title }),
+    risk: 'edit', staged: true, description: 'Rename an item in this service.', input: z.strictObject({ itemId: id, title }),
     // A Bible reference as the new title would present the item's own words as that passage.
     writes: ({ itemId, title: name }, state) => {
       const item = itemOf(state, itemId)
@@ -265,15 +285,15 @@ export const CATALOG: Record<string, CatalogEntry> = {
     plan: ({ itemId, title: name }, state) => ({ act: { type: 'rename_item', scope: 'service', itemId, title: name }, text: `Rename ${nameOf(state, itemId)} to ${quote(name)}.` }),
   }),
   move_item: change({
-    risk: 'edit', description: 'Move an item in the service order. before is the item id it goes in front of, or null for the end.', input: z.strictObject({ itemId: id, before: id.nullable() }),
+    risk: 'edit', staged: true, description: 'Move an item in the service order. before is the item id it goes in front of, or null for the end.', input: z.strictObject({ itemId: id, before: id.nullable() }),
     plan: ({ itemId, before }, state) => ({ act: { type: 'move_item', itemId, before }, text: `Move ${nameOf(state, itemId)} ${before === null ? 'to the end' : `before ${nameOf(state, before)}`}.` }),
   }),
   delete_item: change({
-    risk: 'edit', deletes: true, description: 'Remove one item from the service. Removing more than one asks the operator.', input: z.strictObject({ itemId: id }),
+    risk: 'edit', staged: true, description: 'Remove one item from the service.', input: z.strictObject({ itemId: id }),
     plan: ({ itemId }, state) => ({ act: { type: 'delete_item', itemId }, text: `Remove ${nameOf(state, itemId)} from the service.` }),
   }),
   set_item_background: change({
-    risk: 'edit', description: 'Set the background behind a song: default, aurora, or a color like #102030. dim is 0 to 0.8.',
+    risk: 'edit', staged: true, description: 'Set the background behind a song: default, aurora, or a color like #102030. dim is 0 to 0.8.',
     input: z.strictObject({ itemId: id, background: z.union([z.enum(['default', 'aurora']), z.string().regex(/^#[0-9a-fA-F]{6}$/)]), dim: z.number().min(0).max(0.8).optional() }),
     plan: ({ itemId, background, dim = 0 }, state) => ({
       act: {
@@ -284,7 +304,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
     }),
   }),
   set_arrangement: change({
-    risk: 'edit', description: 'Set the play order of a song\'s sections. Section ids may repeat.', input: z.strictObject({ itemId: id, sectionIds: z.array(id).min(1).max(200) }),
+    risk: 'edit', staged: true, description: 'Set the play order of a song\'s sections. Section ids may repeat.', input: z.strictObject({ itemId: id, sectionIds: z.array(id).min(1).max(200) }),
     plan: ({ itemId, sectionIds }, state) => {
       const item = itemOf(state, itemId)
       if (!item) return NO_ITEM
@@ -293,34 +313,34 @@ export const CATALOG: Record<string, CatalogEntry> = {
     },
   }),
   add_screen: change({
-    risk: 'edit', description: 'Add a screen on a connected display, or in a window when displayId is left out. layout full is for the room, stage for the platform.',
+    risk: 'edit', asks: true, description: 'Add a screen on a connected display, or in a window when displayId is left out. layout full is for the room, stage for the platform.',
     input: z.strictObject({ name: title, layout: z.enum(['full', 'stage']).optional(), displayId: id.optional() }),
     result: (state) => ({ screenId: state.screens.at(-1)?.id }),
     plan: ({ name, layout, displayId }) => ({ act: { type: 'add_screen', name, ...(layout && { layout }), target: displayId ? { type: 'display', displayId } : { type: 'window' } }, text: `Add the screen ${quote(name)}.` }),
   }),
   rename_screen: change({
-    risk: 'edit', description: 'Rename a screen.', input: z.strictObject({ screenId: id, name: title }),
+    risk: 'edit', asks: true, description: 'Rename a screen.', input: z.strictObject({ screenId: id, name: title }),
     plan: ({ screenId, name }, state) => ({ act: { type: 'rename_screen', screenId, name }, text: `Rename the screen ${quote(state.screens.find((s) => s.id === screenId)?.name ?? screenId)} to ${quote(name)}.` }),
   }),
   assign_display: change({
-    risk: 'edit', description: 'Move a screen to a connected display, or to a window when displayId is null.', input: z.strictObject({ screenId: id, displayId: id.nullable() }),
+    risk: 'edit', asks: true, description: 'Move a screen to a connected display, or to a window when displayId is null.', input: z.strictObject({ screenId: id, displayId: id.nullable() }),
     plan: ({ screenId, displayId }, state) => ({
       act: { type: 'assign_display', screenId, displayId },
       text: `Move the screen ${quote(state.screens.find((s) => s.id === screenId)?.name ?? screenId)} to ${displayId === null ? 'a window' : quote(state.world.displays.find((d) => d.id === displayId)?.label ?? displayId)}.`,
     }),
   }),
-  undo: change({ risk: 'edit', description: 'Undo the last change to the service, whoever made it.', input: nothing, plan: () => ({ act: { type: 'undo' }, text: 'Undo the last change.' }) }),
-  redo: change({ risk: 'edit', description: 'Redo the change that was last undone.', input: nothing, plan: () => ({ act: { type: 'redo' }, text: 'Redo the last undone change.' }) }),
+  undo: change({ risk: 'edit', asks: true, description: 'Undo the last change to the service, whoever made it.', input: nothing, plan: () => ({ act: { type: 'undo' }, text: 'Undo the last change.' }) }),
+  redo: change({ risk: 'edit', asks: true, description: 'Redo the change that was last undone.', input: nothing, plan: () => ({ act: { type: 'redo' }, text: 'Redo the last undone change.' }) }),
 
   go_live: change({
-    risk: 'live', description: 'Go on air: opens the outputs. Always asks the operator.', input: nothing,
+    risk: 'live', asks: true, description: 'Go on air: opens the outputs. Always asks the operator.', input: nothing,
     plan: (_, state) => (state.onAir ? { code: 'invalid', error: 'The show is already on air.' } : {
-      act: { type: 'go_live' }, ask: true, text: `Go live. The outputs open on ${joinNames(state.screens.filter((s) => statusOf(s, state) === 'ready').map((s) => s.name))}.`,
+      act: { type: 'go_live' }, text: `Go live. The outputs open on ${joinNames(state.screens.filter((s) => statusOf(s, state) === 'ready').map((s) => s.name))}.`,
     }),
   }),
   end_show: change({
-    risk: 'live', description: 'Go off air: closes the outputs. Always asks the operator.', input: nothing,
-    plan: (_, state) => (state.onAir ? { act: { type: 'end_show' }, ask: true, text: 'End the show. The screens go black.' } : { code: 'invalid', error: 'The show is not on air.' }),
+    risk: 'live', asks: true, description: 'Go off air: closes the outputs. Always asks the operator.', input: nothing,
+    plan: (_, state) => (state.onAir ? { act: { type: 'end_show' }, text: 'End the show. The screens go black.' } : { code: 'invalid', error: 'The show is not on air.' }),
   }),
   go_to_cue: change({
     risk: 'live', description: 'Put a cue on screen. Give slideId or cueIndex, from get_item.', input: z.strictObject({ itemId: id, slideId: id.optional(), cueIndex: z.int().min(0).optional() }),
@@ -373,7 +393,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
     },
   }),
   set_transition: change({
-    risk: 'live', description: 'How cues change: cut, or fade over 0 to 2 seconds.', input: z.strictObject({ kind: z.enum(['cut', 'fade']), seconds: z.number().min(0).max(2).optional() }),
+    risk: 'live', asks: true, description: 'How cues change: cut, or fade over 0 to 2 seconds.', input: z.strictObject({ kind: z.enum(['cut', 'fade']), seconds: z.number().min(0).max(2).optional() }),
     plan: ({ kind, seconds }) => ({ act: { type: 'set_transition', kind, ...(seconds !== undefined && { seconds }) }, text: kind === 'cut' ? 'Change cues with a cut.' : `Change cues with a fade${seconds === undefined ? '' : ` of ${seconds} seconds`}.` }),
   }),
 }

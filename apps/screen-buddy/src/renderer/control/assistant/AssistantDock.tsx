@@ -63,7 +63,7 @@ export function AssistantDock() {
 /** The toolbar button. Icon only: the toolbar is full at 1280 wide. */
 export function AssistantToggle() {
   const { view, open } = useAssistant()
-  const waiting = view.cards.length
+  const waiting = view.cards.length + (view.proposal ? 1 : 0)
   return (
     <button type="button" className="btn assistant-toggle" aria-label={waiting ? `Assistant, ${waiting} waiting` : 'Assistant'} aria-expanded={open}
       aria-keyshortcuts="Meta+J" title="Assistant (⌘J)" onClick={(event) => {

@@ -11,6 +11,8 @@ const COMMAND = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('cancel_retry') }),
   z.strictObject({ type: z.literal('new_chat') }),
   z.strictObject({ type: z.literal('answer'), cardId: id, allow: z.boolean() }),
+  z.strictObject({ type: z.literal('apply'), proposalId: id }),
+  z.strictObject({ type: z.literal('discard'), proposalId: id }),
   z.strictObject({ type: z.literal('undo'), id }),
   z.strictObject({ type: z.literal('connect'), provider, key: z.string().min(1).max(1000) }),
   z.strictObject({ type: z.literal('disconnect'), provider }),

@@ -147,7 +147,8 @@ export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, u
  */
 export function pageMayAct(action: unknown, service: Service): boolean {
   if (!isRecord(action)) return true
-  if (action['type'] === 'add_media') return false
+  // Edits in a list would not be looked at one by one here. Only the assistant's gate sends them, from main.
+  if (action['type'] === 'add_media' || action['type'] === 'apply_edits') return false
   if ((action['type'] !== 'set_default_background' && action['type'] !== 'set_item_background') || !isSpec(action['spec'])) return true
   const { media } = action['spec']
   return media.type !== 'media' || media.ref.type !== 'file' || referencedPaths(service).has(media.ref.path)

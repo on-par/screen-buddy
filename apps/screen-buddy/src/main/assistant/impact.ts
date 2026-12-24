@@ -1,5 +1,6 @@
 // What the room sees, worked out from the state alone: used to tell the operator which screens an action changes, and
 // to catch an edit that would reach a live screen.
+import type { Item } from '../../shared/model'
 import { stepCue } from '../cues'
 import { endOfCue } from '../media/media-show'
 import { joinNames, statusOf, type ShowState } from '../show'
@@ -42,6 +43,20 @@ export function effects(before: ShowState, after: ShowState): string[] {
     ...(before.onAir && JSON.stringify(before.video) !== JSON.stringify(after.video) ? ['What is playing changes.'] : []),
     ...(before.video === after.video && upNext(before) !== upNext(after) ? ['The cue that follows this video by itself changes.'] : []),
   ]
+}
+
+const slidesOf = (item: Item | undefined): string[] =>
+  item?.kind === 'song' || item?.kind === 'text' ? item.sections.flatMap((s) => s.slides.map((slide) => slide.content.lines.join('\n'))) : []
+
+// Slide by slide while they line up. Split differently, both are shown whole, so a new order or a repeat can't hide.
+const only = (mine: readonly string[], other: readonly string[]) => (mine.length === other.length ? mine.filter((text, n) => text !== other[n]) : mine)
+
+/** The words an edit takes away and puts in, one text per slide, for the operator to read before Apply. */
+export function slidesChanged(before: ShowState, after: ShowState): { before: string[]; after: string[] } {
+  const was = before.service.items.filter((i) => !after.service.items.includes(i))
+  const is = after.service.items.filter((i) => !before.service.items.includes(i))
+  const pairs = [...new Set([...was, ...is].map((i) => i.id))].map((id) => [slidesOf(was.find((i) => i.id === id)), slidesOf(is.find((i) => i.id === id))] as const)
+  return { before: pairs.flatMap(([a, b]) => only(a, b)), after: pairs.flatMap(([a, b]) => only(b, a)) }
 }
 
 /** What a waiting card rests on: if any of this changes, the card no longer describes what would happen (spec 11.5). */

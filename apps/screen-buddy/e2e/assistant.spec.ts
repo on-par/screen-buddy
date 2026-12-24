@@ -26,6 +26,7 @@ test.afterEach(() => run.close())
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Assistant panel' })
 const composer = (page: Page) => page.getByRole('textbox', { name: 'Message to the assistant' })
 const card = (page: Page) => page.getByRole('group', { name: 'Waiting for you' })
+const proposal = (page: Page) => page.getByRole('group', { name: 'Proposed changes' })
 const row = (page: Page, action: string) => page.getByRole('list', { name: 'Chat' }).getByRole('listitem').filter({ hasText: action })
 const provider = (page: Page, name: string) => page.getByRole('list', { name: 'Providers' }).getByRole('listitem', { name })
 
@@ -98,21 +99,42 @@ test('connects with a key, refuses a bad one, and forgets it on disconnect', asy
   await expect(composer(control)).toBeDisabled()
 })
 
-test('edits the service with MCP off, logs it, and undoes it from the row', async () => {
+test('proposes edits with MCP off, applies them as one step, and undoes them from the row', async () => {
   const { control } = run
   await connect(control)
   expect(await control.evaluate(() => mcp.status())).toMatchObject({ enabled: false })
-  play({ calls: [{ name: 'add_countdown', input: { title: 'Starting soon', seconds: 300 } }] }, { text: 'I added a 5 minute countdown.' })
-  await say(control, 'Add a 5 minute countdown')
-  await expect(row(control, 'add_countdown')).toBeVisible()
+  const steps: Step[] = [
+    { calls: [{ name: 'add_countdown', input: { title: 'Starting soon', seconds: 300 } }, { name: 'add_song_from_lyrics', input: { title: 'Holy Night', lyrics: 'O holy night the stars are brightly shining' } }] },
+    { text: 'I propose a countdown and a song.' },
+  ]
+  play(...steps, ...steps)
   const titles = async () => (await view(control)).items.map((i) => i.title)
-  expect(await titles()).toEqual(['Starting soon'])
+  await say(control, 'Add a 5 minute countdown and Holy Night')
+  await expect(proposal(control)).toContainText('Starting soon')
+  await expect(proposal(control)).toContainText('Unverified')
+  await expect(proposal(control).getByRole('button', { name: 'Apply' })).toBeEnabled()
+  expect(await titles()).toEqual([])
+  await proposal(control).getByRole('button', { name: 'Discard' }).click()
+  await expect(proposal(control)).toHaveCount(0)
+  await expect(row(control, 'add_countdown')).toContainText('Discarded')
+  expect(await titles()).toEqual([])
+
+  await say(control, 'Add the countdown and Holy Night after all')
+  await proposal(control).getByRole('button', { name: 'Apply' }).click()
+  await expect.poll(titles).toEqual(['Starting soon', 'Holy Night'])
+  await expect(proposal(control)).toHaveCount(0)
+
+  // The assistant's lyrics stay marked until the operator has read them.
+  const cue = control.getByRole('button', { name: /^Cue 01/ })
+  await expect(cue).toContainText('Unverified')
+  await control.getByRole('button', { name: 'Mark lyrics reviewed' }).click()
+  await expect(cue).not.toContainText('Unverified')
+  await act(control, { type: 'undo' })
 
   await control.getByRole('tab', { name: 'Activity' }).click()
-  const entry = control.getByRole('list', { name: 'Activity' }).getByRole('listitem').first()
-  await expect(entry).toContainText('Starting soon')
+  await expect(control.getByRole('list', { name: 'Activity' }).getByRole('listitem').first()).toContainText('Starting soon')
   await control.getByRole('tab', { name: 'Assistant' }).click()
-  await row(control, 'add_countdown').getByRole('button', { name: /Undo/ }).click()
+  await row(control, 'apply_changes').getByRole('button', { name: /Undo/ }).click()
   await expect.poll(titles).toEqual([])
 })
 

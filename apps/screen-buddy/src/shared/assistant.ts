@@ -28,7 +28,7 @@ export interface ProviderView {
 /** Spec 10.6: what an action may touch. */
 export type Risk = 'read' | 'edit' | 'live'
 
-export type ToolStatus = 'running' | 'waiting' | 'done' | 'failed' | 'refused' | 'denied' | 'expired' | 'stopped' | 'undone'
+export type ToolStatus = 'running' | 'waiting' | 'done' | 'failed' | 'refused' | 'denied' | 'expired' | 'stopped' | 'undone' | 'proposed' | 'discarded'
 
 export type ChatEntry =
   | { kind: 'user'; id: string; text: string }
@@ -57,8 +57,21 @@ export interface CardView {
   expiresAt: number
 }
 
+/** The assistant's edits, worked out but not made: nothing changes until the operator applies them all. */
+export interface ProposalView {
+  /** New whenever what the card says changes, so an Apply counts only for what was read. */
+  id: string
+  /** One plain sentence per edit, with the slides it takes away and the ones it puts in. */
+  rows: { action: string; text: string; before: string[]; after: string[] }[]
+  /** What the room would see change at once. Empty off air. */
+  effects: string[]
+  onAir: boolean
+  /** Some of it is lyrics nobody has checked. */
+  unverified: boolean
+}
+
 export type ActorKind = 'assistant' | 'client' | 'operator'
-export type ActivityResult = 'done' | 'waiting' | 'denied' | 'expired' | 'failed' | 'refused' | 'undone'
+export type ActivityResult = 'proposed' | 'discarded' | 'done' | 'waiting' | 'denied' | 'expired' | 'failed' | 'refused' | 'undone'
 
 /** One Activity row (spec 11.6). Never holds a secret: main redacts before it stores. */
 export interface ActivityView {
@@ -91,11 +104,12 @@ export interface AssistantView {
   unsent: { id: number; text: string } | null
   /** Oldest first; the shortcuts answer the first one. */
   cards: CardView[]
+  proposal: ProposalView | null
   /** Newest first. */
   activity: ActivityView[]
 }
 
-/** What the page may ask main to do. None of these can approve anything except `answer`, which only a click or shortcut sends. */
+/** What the page may ask main to do. Only `answer` and `apply` approve anything, and only a click or shortcut sends them. */
 export type AssistantCommand =
   | { type: 'send'; text: string }
   | { type: 'stop' }
@@ -105,6 +119,8 @@ export type AssistantCommand =
   | { type: 'cancel_retry' }
   | { type: 'new_chat' }
   | { type: 'answer'; cardId: string; allow: boolean }
+  | { type: 'apply'; proposalId: string }
+  | { type: 'discard'; proposalId: string }
   /** An Activity row id, or a tool row's undoId (they are the same ids). */
   | { type: 'undo'; id: string }
   | { type: 'connect'; provider: ProviderId; key: string }

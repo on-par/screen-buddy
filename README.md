@@ -40,7 +40,9 @@ The assistant can build the service and run it with you. It uses your own accoun
 
 1. Choose the sparkle button on the toolbar, then **Open settings**. Choose **Add API key** beside a provider and paste a key from its site. A chat subscription is not the same as API access. The key is encrypted on this Mac and only its last four characters are shown.
 2. Ask in plain words, such as "Add a five minute countdown before the first song". The provider receives your messages and the parts of the service it reads.
-3. While you are live, anything that would change a screen waits for you. Read the card, then choose **Allow** or **Deny**. It expires after one minute.
+3. Its edits are only a proposal. Read **Proposed changes**, then choose **Apply** or **Discard**. One Undo takes back everything you applied.
+4. Live actions wait for you too: read the card, then choose **Allow** or **Deny**. It expires after one minute.
+5. Lyrics it wrote are marked **Unverified**. Read them, then edit the slide or choose **Mark lyrics reviewed**.
 
 **Activity** lists what the assistant, MCP clients and you did. Use **Undo** there while a change is still the latest. The assistant can't write or change Bible text, and it can be wrong about that in both directions: check anything it adds, and paste a song yourself if it refuses one.
 

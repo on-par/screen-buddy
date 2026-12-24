@@ -20,7 +20,7 @@ interface PanelState {
 let state: PanelState = {
   view: {
     providers: PROVIDER_IDS.map(id => ({ id, state: 'off', ending: null, model: null, models: [], error: null })),
-    active: null, letStep: false, chat: [], status: 'idle', problem: null, unsent: null, cards: [], activity: [],
+    active: null, letStep: false, chat: [], status: 'idle', problem: null, unsent: null, cards: [], proposal: null, activity: [],
   },
   offline: !navigator.onLine,
   open: false,

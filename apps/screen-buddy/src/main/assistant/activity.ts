@@ -32,7 +32,7 @@ export function redact(text: string): string {
 const isText = (value: unknown): value is string => typeof value === 'string'
 const isTextOrNull = (value: unknown): value is string | null => value === null || isText(value)
 const ACTORS: unknown[] = ['assistant', 'client', 'operator'] satisfies ActorKind[]
-const RESULTS: unknown[] = ['done', 'waiting', 'denied', 'expired', 'failed', 'refused', 'undone'] satisfies ActivityResult[]
+const RESULTS: unknown[] = ['proposed', 'discarded', 'done', 'waiting', 'denied', 'expired', 'failed', 'refused', 'undone'] satisfies ActivityResult[]
 
 const isEntry = (v: unknown): v is Entry =>
   isRecord(v) && isText(v['id']) && typeof v['at'] === 'number' && isRecord(v['actor']) && ACTORS.includes(v['actor']['kind']) &&
@@ -44,8 +44,8 @@ function read(path: string): Entry[] {
   try {
     const data: unknown = JSON.parse(readFileSync(path, 'utf8'))
     if (Array.isArray(data)) {
-      // A card can't outlive the app: what was waiting when it quit never happened.
-      return data.filter(isEntry).map((e) => (e.result === 'waiting' ? { ...e, result: 'expired' as const } : e))
+      // Cards and proposals can't outlive the app: what was waiting when it quit never happened.
+      return data.filter(isEntry).map((e) => (e.result === 'waiting' || e.result === 'proposed' ? { ...e, result: 'expired' as const } : e))
     }
     console.warn('[screen-buddy] activity-read failed code=BAD_FILE')
   } catch (error) {

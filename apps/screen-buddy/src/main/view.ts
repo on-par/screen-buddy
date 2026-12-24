@@ -159,6 +159,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
         ...(cue.slide.content.type === 'media' && { media: cue.slide.content.media.kind }),
         ...('video' in cue.slide && cue.slide.content.media.kind === 'video' &&
           { video: { slideId: cue.slide.id, end: cue.slide.video.end ?? 'hold' } }),
+        ...('unverified' in cue.slide && { unverified: true as const }),
         ...('duration' in cue.slide && { duration: cue.slide.duration }),
       })),
       ...(item.kind === 'song' || item.kind === 'text' ? songParts(state, item) : { linesPerSlide: 1, sections: [], arrangement: [], style: null, notes: [] }),

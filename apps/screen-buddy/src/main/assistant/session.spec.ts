@@ -197,24 +197,69 @@ describe('connecting', () => {
   })
 })
 
+/** Two edits proposed in one turn; answers the proposal's id. */
+const propose = async () => {
+  t.script.push({ calls: [call('add_text_item', { title: 'A', text: 'a' }, 'a1'), call('add_text_item', { title: 'B', text: 'b' }, 'b1')] })
+  await t.say('add A and B')
+  return t.view().proposal?.id ?? ''
+}
+
 describe('a turn', () => {
   beforeEach(() => t.connect())
 
   it('runs the tools the model asks for and hands the results back', async () => {
     t.script.push({ calls: [call('add_countdown', { title: 'Soon', seconds: 300 })], raw: { kept: true } }, { text: 'Added it.' })
     await t.say('Add a 5 minute countdown')
-    expect(t.show.state().service.items.at(-1)?.title).toBe('Soon')
-    expect(t.texts()).toEqual(['user:Add a 5 minute countdown', 'add_countdown:done', 'assistant:Added it.'])
+    expect(t.show.state().service.items.at(-1)?.title).not.toBe('Soon')
+    expect(t.texts()).toEqual(['user:Add a 5 minute countdown', 'add_countdown:proposed', 'assistant:Added it.'])
     expect(t.asked[1]?.messages).toMatchObject([{ role: 'user' }, { role: 'assistant', raw: { kept: true } }, { role: 'tool', results: [{ id: 'add_countdown' }] }])
   })
 
-  it('Undo on a tool row takes the edit back and marks the row', async () => {
-    t.script.push({ calls: [call('add_text_item', { title: 'A', text: 'a' })] })
-    await t.say('add A')
-    const row = t.view().chat.find((e) => e.kind === 'tool')
+  it('Apply makes the proposed edits, and Undo on its row takes them all back', async () => {
+    const before = t.show.state().service.items.length
+    expect(await t.session.command({ type: 'apply', proposalId: await propose() })).toEqual({ ok: true })
+    expect(t.show.state().service.items).toHaveLength(before + 2)
+    expect(t.view().proposal).toBeNull()
+    expect(t.texts().filter((line) => line.endsWith(':done'))).toEqual(['add_text_item:done', 'add_text_item:done', 'apply_changes:done'])
+    const row = t.view().chat.at(-1)
     expect(await t.session.command({ type: 'undo', id: row?.kind === 'tool' ? row.undoId ?? '' : '' })).toEqual({ ok: true })
-    expect(t.texts()).toContain('add_text_item:undone')
+    expect(t.show.state().service.items).toHaveLength(before)
+    expect(t.texts().filter((line) => line.endsWith(':undone'))).toHaveLength(3)
     expect(t.view().activity[0]).toMatchObject({ result: 'undone', undoable: false })
+  })
+
+  it('tells the model whether its proposal is waiting, applied or discarded', async () => {
+    const proposalId = await propose()
+    await t.say('what now?')
+    expect(t.asked.at(-1)?.system).toContain('not in the service yet')
+    await t.session.command({ type: 'discard', proposalId })
+    expect(t.texts()).toContain('add_text_item:discarded')
+    await t.say('and now?')
+    expect(t.asked.at(-1)?.system).toContain('discarded')
+    await t.session.command({ type: 'apply', proposalId: await propose() })
+    await t.say('and now?')
+    expect(t.asked.at(-1)?.system).toContain('applied')
+  })
+
+  it('says so when the service changed under a proposal, and a new chat drops one', async () => {
+    await propose()
+    t.ok({ type: 'create_service', name: 'New', discard: true })
+    expect(t.view().proposal).toBeNull()
+    expect(t.texts().at(-1)).toMatch(/^assistant:.*cancelled/)
+    await propose()
+    await t.session.command({ type: 'new_chat' })
+    expect(t.view()).toMatchObject({ proposal: null, chat: [] })
+    expect(t.show.state().service.items).toEqual([])
+  })
+
+  it('cannot be applied while the assistant is still adding to it', async () => {
+    const proposalId = await propose()
+    t.script.push((ask) => aborted(ask.signal))
+    await t.session.command({ type: 'send', text: 'more' })
+    expect((await t.session.command({ type: 'apply', proposalId })).ok).toBe(false)
+    await t.session.command({ type: 'stop' })
+    await t.idle()
+    expect(await t.session.command({ type: 'apply', proposalId })).toEqual({ ok: true })
   })
 
   it('stops after 20 calls and says so', async () => {
@@ -249,7 +294,7 @@ describe('a turn', () => {
     expect(t.view().status).toBe('waiting')
     await t.session.command({ type: 'stop' })
     await t.idle()
-    expect(t.show.state().service.items.at(-1)?.title).toBe('Kept')
+    expect(t.view().proposal?.rows[0]?.text).toContain('Kept')
     expect(t.show.state().service.layers.some((l) => l.cleared)).toBe(false)
     expect(t.texts().at(-1)).toMatch(/Kept.*Clear every layer/)
     // Every call has its answer, so the next message can be sent.
@@ -325,8 +370,8 @@ describe('problems', () => {
     expect(t.view()).toMatchObject({ problem: { kind: 'provider' }, unsent: null })
     await t.session.command({ type: 'retry' })
     await t.idle()
-    expect(t.texts()).toEqual(['user:add A', 'add_text_item:done', 'assistant:All done.'])
-    expect(t.show.state().service.items.filter((i) => i.title === 'A')).toHaveLength(1)
+    expect(t.texts()).toEqual(['user:add A', 'add_text_item:proposed', 'assistant:All done.'])
+    expect(t.view().proposal?.rows).toHaveLength(1)
   })
 
   describe('rate limited', () => {

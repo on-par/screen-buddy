@@ -1,14 +1,16 @@
 // The one way an assistant tool call reaches the show (spec 11.5, 11.8). Allow-list, input check, scripture guard,
 // 20 calls a turn, and the operator's OK are all decided here from the show's state. Nothing the model writes can
 // approve anything: only `answer`, which the control window sends for a click or a shortcut.
-import type { CardView, CommandResult, Risk, ToolStatus } from '../../shared/assistant'
+import type { CardView, CommandResult, ProposalView, Risk, ToolStatus } from '../../shared/assistant'
+import type { Item, SongItem } from '../../shared/model'
 import { warn } from '../../shared/warn'
 import { apply, type ShowState } from '../show'
 import type { Show } from '../outputs'
+import { isUnverified } from '../songs'
 import type { ActivityLog } from './activity'
 import type { ToolCall } from './brain'
 import { entryFor, quote, type CatalogEntry, type Refusal } from './catalog'
-import { effects, stamp } from './impact'
+import { effects, slidesChanged, stamp } from './impact'
 import { isRecord } from './records'
 import { ASSISTANT, codeOf, type Recorder } from './recorder'
 import { looksLikeScripture, mayRewrite, sameWords, scriptureSlides, SCRIPTURE_REFUSED } from './scripture-guard'
@@ -23,11 +25,10 @@ export interface Turn {
   /** What the operator asked for lately, for the scripture guard. */
   request: string
   calls: number
-  deletes: number
   /** The 20 call limit is in the log already. */
   limited: boolean
 }
-export const newTurn = (request: string): Turn => ({ request, calls: 0, deletes: 0, limited: false })
+export const newTurn = (request: string): Turn => ({ request, calls: 0, limited: false })
 
 /** How a call shows in the chat. */
 export interface Row {
@@ -49,6 +50,25 @@ interface Ready {
   leaves: ShowState
 }
 
+/** One proposed edit. */
+interface Step extends Ready {
+  request: string
+  logId: string
+  /** The service it was proposed for. */
+  documentId: number
+  /** The items and library songs it is about, as they were: a change to one of them ends the proposal. */
+  relies: (Item | SongItem)[]
+  /** The id of the item it adds. */
+  made: string | undefined
+}
+interface Replay {
+  state: ShowState
+  steps: Ready[]
+  /** What Apply would change for the room. */
+  effects: string[]
+}
+export type DraftEnd = 'applied' | 'discarded' | 'expired'
+
 type Verdict = 'allowed' | 'denied' | 'expired' | 'stale' | 'stopped'
 interface Card {
   view: CardView
@@ -63,10 +83,11 @@ const REASONS: Record<Exclude<Verdict, 'allowed'>, Refusal & { status: 'denied' 
   stopped: { status: 'stopped', code: 'stopped', error: 'Stopped before it ran.' },
 }
 const LIMIT: Refusal = { code: 'rate_limited', error: `The assistant stops after ${MAX_CALLS} actions in one go.` }
+const NOT_APPLIED: Refusal = { code: 'not_applied', error: 'Apply the proposed changes first.' }
+const GONE: CommandResult = { ok: false, error: 'Those changes are different now. Read them again.' }
 const SKIPPED: Refusal = { code: 'skipped', error: 'Skipped, because the action before it failed.' }
 
 const isRefusal = (value: object): value is Refusal => 'code' in value
-const removes = (entry: CatalogEntry | Refusal): boolean => !isRefusal(entry) && entry.risk !== 'read' && entry.deletes === true
 
 /** Refuses text that is, or may be, Bible text the assistant wrote or reworded. */
 function breaksScripture(entry: Changing, input: unknown, state: ShowState, request: string): boolean {
@@ -81,6 +102,15 @@ function breaksScripture(entry: Changing, input: unknown, state: ShowState, requ
   return looksLikeScripture(text, { label, request, song: song === true })
 }
 
+/** The item one edit adds, if it adds one. */
+const newItem = (before: ShowState, after: ShowState): string | undefined =>
+  after.service.items.find((i) => i.id === after.selectedItemId && !before.service.items.some((b) => b.id === i.id))?.id
+
+const itemIdOf = (call: ToolCall): string | undefined => {
+  const itemId = isRecord(call.input) ? call.input['itemId'] : undefined
+  return typeof itemId === 'string' ? itemId : undefined
+}
+
 export type Gate = ReturnType<typeof createGate>
 
 export function createGate(options: {
@@ -90,20 +120,30 @@ export function createGate(options: {
   /** "Let the assistant press Next and Prev without asking". */
   letStep: () => boolean
   onChange: () => void
+  /** What became of a proposal, with the log row of an Apply. */
+  onDraft?: (end: DraftEnd, applied: { summary: string; logId: string } | null) => void
   now?: () => number
 }) {
-  const { show, log, recorder, letStep, onChange, now = Date.now } = options
+  const { show, log, recorder, letStep, onChange, onDraft = () => undefined, now = Date.now } = options
   let cards: Card[] = []
   let nextCard = 1
+  /** The proposed edits, in order. Nothing in the show knows about them. */
+  let draft: Step[] = []
+  /** The item new ones go after, as it was when the proposal began: looking around must not move them. */
+  let from: string | null = null
+  let shown = { key: '', id: '' }
+  let nextProposal = 1
+  let replayed: { real: ShowState | null; draft: Step[]; result: Replay | null } = { real: null, draft, result: null }
+  const applyAll = (steps: Ready[]) => ({ type: 'apply_edits', from, actions: steps.map((step) => step.act) })
 
   /** Works out what a call would do from `state`, and whether the operator must OK it. Changes nothing. */
-  function prepare(call: ToolCall, entry: Changing, state: ShowState, turn: Turn, removing: number, at: number): Ready | Refusal {
+  function prepare(call: ToolCall, entry: Changing, state: ShowState, request: string, at: number): Ready | Refusal {
     const parsed = entry.input.safeParse(call.input ?? {})
     if (!parsed.success) {
       const [issue] = parsed.error.issues
       return { code: 'invalid', error: `Check ${issue?.path.join('.') || 'the input'}: ${issue?.message ?? 'not valid'}.` }
     }
-    if (breaksScripture(entry, parsed.data, state, turn.request)) return { code: 'scripture_refused', error: SCRIPTURE_REFUSED }
+    if (breaksScripture(entry, parsed.data, state, request)) return { code: 'scripture_refused', error: SCRIPTURE_REFUSED }
     const plan = entry.plan(parsed.data, state)
     if (isRefusal(plan)) return plan
     const tried = entry.untried ? { ok: true as const, state } : apply(state, plan.act, at)
@@ -112,11 +152,108 @@ export function createGate(options: {
     const starts = call.name === 'go_live' || call.name === 'end_show'
     const changes = starts ? [] : effects(state, tried.state)
     const step = call.name === 'next' || call.name === 'prev'
-    const asks = plan.ask === true || starts
+    const asks = entry.asks === true
       || (state.onAir && ((entry.risk === 'live' && !(step && letStep())) || (!step && changes.length > 0) || entry.interrupts === true))
-      || (entry.deletes === true && removing > 1)
-    const where = !state.onAir || starts ? '' : ` ${changes.join(' ') || 'No screen changes.'}`
+    // A proposal says once what all of its edits change together.
+    const where = !state.onAir || starts || entry.staged ? '' : ` ${changes.join(' ') || 'No screen changes.'}`
     return { call, entry, act: plan.act, text: plan.text + where, asks, leaves: tried.state }
+  }
+
+  /** The proposed edits worked out again on the show as it is now, or null when they would no longer do what they say. */
+  function replay(): Replay | null {
+    const real = show.state()
+    // Asked for on every push to the panel: worked out once for each state of the show and the proposal.
+    if (replayed.real !== real || replayed.draft !== draft) replayed = { real, draft, result: workOut(real) }
+    return replayed.result
+  }
+
+  function workOut(real: ShowState): Replay | null {
+    if (from !== null && !real.service.items.some((i) => i.id === from)) return null
+    let state: ShowState = { ...real, selectedItemId: from }
+    const here = new Set<Item | SongItem>([...real.service.items, ...real.library])
+    const steps: Ready[] = []
+    for (const step of draft) {
+      if (step.documentId !== real.documentId || step.relies.some((one) => !here.has(one))) return null
+      const again = prepare(step.call, step.entry, state, step.request, now())
+      // An id that now goes to something else would send the edits after it to the wrong item.
+      if (isRefusal(again) || again.text !== step.text || newItem(state, again.leaves) !== step.made) return null
+      steps.push(again)
+      state = again.leaves
+    }
+    const applied = apply(real, applyAll(steps), now())
+    return applied.ok ? { state, steps, effects: effects(real, applied.state) } : null
+  }
+
+  const proposed = (): ShowState => (draft.length ? replay()?.state : undefined) ?? show.state()
+
+  /** The call names an item that is only in the proposal. */
+  function onlyProposed(call: ToolCall): boolean {
+    const itemId = itemIdOf(call)
+    return itemId !== undefined && !show.state().service.items.some((i) => i.id === itemId) && proposed().service.items.some((i) => i.id === itemId)
+  }
+
+  function stage(ready: Ready, onto: ShowState, request: string, logId: string): void {
+    const real = show.state()
+    if (!draft.length) from = real.selectedItemId
+    const { input } = ready.call
+    const itemId = itemIdOf(ready.call)
+    const relies = [
+      ...real.service.items.filter((i) => i.id === itemId),
+      ...real.library.filter((song) => isRecord(input) && song.id === input['libraryId']),
+    ]
+    draft = [...draft, { ...ready, request, logId, relies, documentId: real.documentId, made: newItem(onto, ready.leaves) }]
+  }
+
+  function dropDraft(result: 'discarded' | 'expired'): void {
+    const dropped = draft
+    draft = []
+    for (const { logId } of dropped) log.settle(logId, result, result, REASONS[result === 'expired' ? 'stale' : 'denied'].error)
+    onDraft(result, null)
+    onChange()
+  }
+
+  function proposal(): ProposalView | null {
+    const again = draft.length ? replay() : null
+    if (!again) return null
+    const real = show.state()
+    let before: ShowState = real
+    const rows = again.steps.map((step) => {
+      const row = { action: step.call.name, text: step.text, ...slidesChanged(before, step.leaves) }
+      before = step.leaves
+      return row
+    })
+    const view = {
+      rows, effects: again.effects, onAir: real.onAir,
+      unverified: again.state.service.items.some((item) => isUnverified(item) && !real.service.items.includes(item)),
+    }
+    const key = JSON.stringify(view)
+    if (key !== shown.key) shown = { key, id: `proposal-${nextProposal++}` }
+    return { id: shown.id, ...view }
+  }
+
+  /** The operator's Apply: every edit at once, as one step for Undo. */
+  function applyDraft(proposalId: string): CommandResult {
+    const again = proposal()?.id === proposalId ? replay() : null
+    if (!again) return GONE
+    const steps = draft
+    // Emptied first: the show tells its listeners before `act` returns.
+    draft = []
+    const rows = steps.map((step) => step.logId)
+    const summary = `Apply ${steps.length} ${steps.length === 1 ? 'change' : 'changes'}. ${steps.map((step) => step.text).join(' ')}`
+    let logId = ''
+    const result = recorder.perform(applyAll(again.steps), (r) => {
+      logId = log.add({ actor: ASSISTANT, action: 'apply_changes', summary, result: r.ok ? 'done' : 'failed', errorCode: r.ok ? null : codeOf(r.error), detail: r.ok ? null : r.error })
+      return logId
+    }, rows)
+    if (!result.ok) {
+      draft = steps
+      onChange()
+      return { ok: false, error: result.error }
+    }
+    for (const row of rows) log.settle(row, 'done')
+    onDraft('applied', { summary, logId })
+    onChange()
+    return { ok: true }
   }
 
   function dismiss(card: Card, verdict: Verdict): void {
@@ -127,14 +264,11 @@ export function createGate(options: {
   }
 
   /** Puts up one card for `group` and waits for the operator, the clock, a change that makes it untrue, or Stop. */
-  function askOperator(group: Ready[], before: ShowState, turn: Turn, removing: number, signal: AbortSignal): Promise<Verdict> {
+  function askOperator(group: Ready[], before: ShowState, turn: Turn, signal: AbortSignal): Promise<Verdict> {
     const at = now()
     const basis = stamp(before)
     const items = new Map(before.service.items.map((i) => [i.id, i]))
-    const targets = group.flatMap(({ call }) => {
-      const itemId = isRecord(call.input) ? call.input['itemId'] : undefined
-      return typeof itemId === 'string' ? [itemId] : []
-    })
+    const targets = group.flatMap(({ call }) => itemIdOf(call) ?? [])
     const replaces = group.some(({ call }) => call.name === 'create_service' || call.name === 'open_service')
     const travels = group.some(({ call }) => call.name === 'undo' || call.name === 'redo')
     /** The card still says exactly what would happen: same basis, same items, and the same sentences when worked out again. */
@@ -145,7 +279,7 @@ export function createGate(options: {
       if (travels && (state.undo !== before.undo || state.redo !== before.redo)) return false
       if (targets.some((id) => state.service.items.find((i) => i.id === id) !== items.get(id))) return false
       return group.every((ready) => {
-        const again = prepare(ready.call, ready.entry, state, turn, removing, at)
+        const again = prepare(ready.call, ready.entry, state, turn.request, at)
         if (isRefusal(again) || again.text !== ready.text) return false
         state = again.leaves
         return true
@@ -176,6 +310,7 @@ export function createGate(options: {
 
   const offShow = show.onChange(() => {
     for (const card of cards) if (!card.still()) dismiss(card, 'stale')
+    if (draft.length && !replay()) dropDraft('expired')
   })
 
   /** Runs one turn step's calls in order and answers every one of them. */
@@ -233,24 +368,31 @@ export function createGate(options: {
           refuse(call, 'read', { code: 'invalid', error: 'Check the input.' }, 'failed', entry.summary)
           continue
         }
-        const data = entry.read(parsed.data, { state: show.state(), now: now(), log: log.entries(), pending: cards.length })
+        const data = entry.read(parsed.data, { state: show.state(), proposed: proposed(), changes: draft.map((step) => step.text), now: now(), log: log.entries(), pending: cards.length })
         const logId = log.add({ actor: ASSISTANT, action: call.name, summary: entry.summary, inputs: parsed.data, result: 'done' })
         onRow(call, { summary: entry.summary, risk: 'read', status: 'done', error: null, logId })
         outcomes.push(data === null ? { ok: false, code: 'not_found', error: 'No such item.' } : { ok: true, data })
         continue
       }
 
-      // Look ahead, so the first of several removals asks too and not only the second.
-      const ahead = calls.slice(outcomes.length).filter((c) => removes(entryFor(c.name))).length
-      const removing = turn.deletes + ahead
       const before = show.state()
-      const first = prepare(call, entry, before, turn, removing, now())
+      // An edit builds on the edits already proposed. Everything else acts on the show as it is.
+      const onto = entry.staged ? proposed() : before
+      const first = prepare(call, entry, onto, turn.request, now())
       if (isRefusal(first)) {
-        refuse(call, entry.risk, first, first.code === 'scripture_refused' ? 'refused' : 'failed', summary)
+        const why = !entry.staged && onlyProposed(call) ? NOT_APPLIED : first
+        refuse(call, entry.risk, why, why.code === 'scripture_refused' ? 'refused' : 'failed', summary)
+        continue
+      }
+      if (entry.staged) {
+        const logId = log.add({ actor: ASSISTANT, action: call.name, summary: first.text, inputs: call.input, result: 'proposed' })
+        stage(first, onto, turn.request, logId)
+        onRow(call, { summary: first.text, risk: entry.risk, status: 'proposed', error: null, logId })
+        outcomes.push({ ok: true, data: { proposed: first.text, note: 'Not in the service yet. The operator applies or discards it.', ...entry.result?.(first.leaves) } })
+        onChange()
         continue
       }
       if (!first.asks) {
-        if (entry.deletes) turn.deletes++
         perform(first)
         continue
       }
@@ -259,8 +401,8 @@ export function createGate(options: {
       const group = [first]
       for (const following of calls.slice(outcomes.length + 1)) {
         const nextEntry = entryFor(following.name)
-        if (turn.calls >= MAX_CALLS || isRefusal(nextEntry) || nextEntry.risk === 'read') break
-        const ready = prepare(following, nextEntry, group.at(-1)?.leaves ?? before, turn, removing, now())
+        if (turn.calls >= MAX_CALLS || isRefusal(nextEntry) || nextEntry.risk === 'read' || nextEntry.staged) break
+        const ready = prepare(following, nextEntry, group.at(-1)?.leaves ?? before, turn.request, now())
         if (isRefusal(ready) || !ready.asks) break
         turn.calls++
         group.push(ready)
@@ -270,12 +412,11 @@ export function createGate(options: {
         onRow(ready.call, { summary: ready.text, risk: ready.entry.risk, status: 'waiting', error: null, logId })
         return logId
       })
-      const verdict = await askOperator(group, before, turn, removing, signal)
+      const verdict = await askOperator(group, before, turn, signal)
       let going = verdict === 'allowed'
       for (const [i, ready] of group.entries()) {
         const logId = waiting[i] ?? ''
         if (going) {
-          if (ready.entry.deletes) turn.deletes++
           going = perform(ready, logId)
           continue
         }
@@ -292,6 +433,13 @@ export function createGate(options: {
   return {
     run,
     cards: (): CardView[] => cards.map((c) => c.view),
+    proposal,
+    apply: applyDraft,
+    discard(proposalId?: string): CommandResult {
+      if (proposalId !== undefined && proposal()?.id !== proposalId) return GONE
+      if (draft.length) dropDraft('discarded')
+      return { ok: true }
+    },
     /** The operator's answer. An Allow counts only while the card is on time and still true. */
     answer(cardId: string, allow: boolean): CommandResult {
       const card = cards.find((c) => c.view.id === cardId)
