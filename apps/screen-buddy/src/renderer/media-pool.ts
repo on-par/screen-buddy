@@ -170,7 +170,7 @@ export function mediaPool(): MediaPool {
     const loop = clock.playing && !!clock.loop
     if (element.loop !== loop) element.loop = loop
     const target = playbackTarget(clock, element.duration, now)
-    const step = syncStep(element.currentTime, target, clock.playing, element.duration)
+    const step = syncStep(element.currentTime, target, clock.playing, element.duration, loop)
     if (step.seek !== null && !(element.ended && step.seek >= element.duration)) element.currentTime = step.seek
     element.playbackRate = step.rate
     if (step.play) play(element)

@@ -35,7 +35,7 @@ export function Layers({ view }: { view: ControlView }) {
   const anyShown = view.layers.some((l) => !l.empty && !l.cleared)
   const [editing, setEditing] = useState<Editing | null>(null)
   return (<>
-    <aside className="dock glass" aria-label="Layers">
+    <aside className="dock panel" aria-label="Layers">
       <div className="layers-head">
         <h2>Layers</h2>
         <button type="button" className="btn" aria-pressed={adjusting} onClick={() => adjust(!adjusting)}>

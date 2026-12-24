@@ -45,6 +45,10 @@ declare global {
     /** The service file (control window): ⌘S, Save as, ⌘O, ⌘N, the sample, and answers to the open question. */
     files: {
       command(command: 'save' | 'saveAs' | 'open' | 'create' | 'sample'): Promise<void>
+      /** Saves the service as a named template; main asks first if the name is taken. */
+      saveTemplate(name: string): Promise<ActionResult>
+      /** Starts a new service from a template, with the same questions as ⌘N. */
+      createFromTemplate(name: string): Promise<void>
       answer(askId: number, answer: string): Promise<void>
     }
     audio: {

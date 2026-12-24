@@ -36,7 +36,7 @@ export function Popover({ onClose, className = '', label, children }: { onClose:
     }
   }, [onClose])
   return (
-    <div ref={ref} role="dialog" aria-label={label} className={`popover glass ${className}`}>
+    <div ref={ref} role="dialog" aria-label={label} className={`popover panel ${className}`}>
       {children}
     </div>
   )

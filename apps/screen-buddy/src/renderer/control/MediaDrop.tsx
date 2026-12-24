@@ -54,11 +54,11 @@ export function MediaDrop() {
   }, [])
   if (dragging) return (
     <div className="media-drop" role="status">
-      <div className="glass">
+      <div className="panel">
         <strong>Drop to add media to the service</strong>
         <span>Images, videos or audio · MP3, WAV, M4A, AAC, FLAC, OGG or Opus</span>
       </div>
     </div>
   )
-  return notice ? <div className="media-drop-notice glass" role="status">{notice}</div> : null
+  return notice ? <div className="media-drop-notice panel" role="status">{notice}</div> : null
 }

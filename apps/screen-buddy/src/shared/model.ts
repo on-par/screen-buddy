@@ -187,7 +187,8 @@ export type Action =
   /** Spec 10.6: refused while on air, and with unsaved changes unless `discard` is true. */
   /** `sample` fills the new service with the sample Sunday and previews its first slide. */
   | { type: 'create_service'; name: string; discard?: boolean; sample?: boolean }
-  | { type: 'open_service'; path: string; discard?: boolean }
+  /** `template` starts a new, unsaved service from the file and leaves the file alone. */
+  | { type: 'open_service'; path: string; discard?: boolean; template?: boolean }
   | MediaAction
 
 /** Where a style edit is written (A1 5, Q-V): a song, the service, or all songs on this Mac. */

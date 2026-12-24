@@ -8,7 +8,7 @@ How to work in this repo, for coding agents and people.
 - Lyrics and styling are pure modules: `src/shared/lyrics.ts` (spec 8 split), `src/shared/style.ts` (lyric style shape, validation, resolution, layout), `src/main/songs.ts` (songs from lyrics, the empty service) and `src/main/styling.ts` (style actions). `src/main/amazing-grace.fixture.ts` is the Amazing Grace test fixture. `src/main/sample-service.ts` is the sample Sunday (first launch, Open sample service).
 - `src/shared/hold.ts` is the Black and Logo hold: outputs draw it in front of the snapshot, so it never touches the service. The logo image is kept in `workspace.json`.
 - `src/shared/shortcuts.ts` lists the shortcuts for the `?` help and the tooltips. Keys are handled in `src/shared/keys.ts` and `App.tsx`: change both together (`shortcuts.spec.ts` checks the Show keys).
-- Saving: the service is a `.screenbuddy` file (`src/main/service-file.ts`: format, relative media paths, checks). `src/main/service-session.ts` does ⌘S, the recovery file (`recovery/session.json`, 2 s after a change, gone after a clean quit), "Restore last session?" and the quit questions. The data folder keeps `songs.json` (library) and `workspace.json` (screens, all-songs style, recent services) (`src/main/saved.ts`). At start the app reopens the last service file. e2e runs pass `--user-data-dir` so they never touch the real one, and stub the native Save and Open dialogs (`pickNext` in `e2e/app.ts`).
+- Saving: the service is a `.screenbuddy` file (`src/main/service-file.ts`: format, relative media paths, checks). `src/main/service-session.ts` does ⌘S, the recovery file (`recovery/session.json`, 2 s after a change, gone after a clean quit), "Restore last session?" and the quit questions. The data folder keeps `songs.json` (library) and `workspace.json` (screens, all-songs style, recent services) (`src/main/saved.ts`). Service templates are the same files in the data folder's `templates/`, named by file name; `open_service` with `template: true` starts an unsaved copy. At start the app reopens the last service file. e2e runs pass `--user-data-dir` so they never touch the real one, and stub the native Save and Open dialogs (`pickNext` in `e2e/app.ts`).
 - `examples/`: example `.screenbuddy` files, checked by the `schema` stage.
 - `src/main/media/`: media cues, the default background, the `sb-media` door, the audio window and the sound output port (ADR-005). `src/renderer/audio/` is the hidden audio window; `src/renderer/media-pool.ts` holds each page's muted media elements.
 - `packages/`: shared packages (`@buddy/*`), pure data and functions only. Empty in M0.
@@ -34,6 +34,7 @@ CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck,
 - Tests describe behaviour a user could observe (which window opens on which display). No tests of private functions, internal state or call counts.
 - No silent error swallowing: every catch or fallback logs one warn line with the identifier and the error code, never a body or a token.
 - Renderers keep `contextIsolation`, `sandbox` and no Node integration. Permissions go through one rule (`mayUse` in `src/main/index.ts`): `local-fonts` for the control window only (Beckett Q-U); `media` and `speaker-selection` for the audio window only. Media loads only through the `sb-media` scheme; outputs are always muted.
+- The look is shared with Sound Buddy and Booth Buddy. `src/renderer/control/buddy-tokens.css` is generated in `on-par/sound-buddy` (`packages/design-tokens`): change it there and copy the file here, never edit it. Stylesheets take colors from `tokens.css` only (`src/main/design.spec.ts` checks both).
 - Pinned versions only, `package-lock.json` committed. Use the repo's binaries (`npm run`, `npx --no-install`); install nothing globally.
 - Never commit with `--no-verify` or otherwise skip hooks. Never force-push or push to `main`.
 - Docs are only this file, `docs/adr/` and `README.md`.
@@ -41,7 +42,6 @@ CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck,
 
 ## Deferred
 
-- `packages/tokens`: waits for Pixel's palette.
 - A separate `build` stage in verify (today the e2e stage builds).
 - Matching a display by label plus pixel size when its id changes (spec 14.2). Today only the same display id brings a lost screen back.
 - Screens view (its tab is inert), Looks and the routing UI (dragging layers, wires), Stage layout.
@@ -49,6 +49,7 @@ CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck,
 - Lower third and Overlay content (their pucks are empty), the Timers card, the Fade transition (Cut only).
 - Media: drag and drop, thumbnails and the Media dock, Find file ("Media not found"), audio cues; video end modes other than hold the last frame, scrubbing, the test tone, Check service rows, per-song background overrides in the UI, dim and opacity controls.
 - Service file: "Open last autosave" in the can't-open dialog, Try again and Save as… buttons on the save-failed toast, the "Not saved" chip, opening a file from Finder, Looks and `ignoredWords` in the file (kept as unknown fields today), `createdAt`/`modifiedAt`.
+- Service templates: rename and delete, moving them between Macs, File menu entries, empty slots for recurring items.
 - Screen states `missing` ("Display not found"), `opening` and `error` ("Couldn't open output"); the banner's Review button (needs the Screens view).
 - Dragging, resizing, panning and zooming screen cards; removing and renaming screens.
 - The "Text too long" cue badge (text is already fitted down to 60% and clipped below that).
