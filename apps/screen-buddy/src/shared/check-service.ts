@@ -29,7 +29,7 @@ export type FindingGroup = (typeof FINDING_GROUPS)[number]
 
 export type FindingKind =
   | 'media_missing' | 'media_unplayable' | 'text_too_long' | 'empty_slide' | 'countdown_no_time' | 'no_slides' | 'screen_missing'
-  | 'misspelled' | 'layer_unseen' | 'no_screens'
+  | 'misspelled' | 'unverified_lyrics' | 'layer_unseen' | 'no_screens'
 
 export interface Finding {
   /** The same problem keeps its id from one pass to the next. */
@@ -43,6 +43,8 @@ export interface Finding {
   itemId?: string
   slideId?: string
   screenId?: string
+  /** The song's slides waiting for review. */
+  slideIds?: string[]
   /** The media file to replace. */
   path?: string
   /** Set on a misspelled word: where it stands and its replacements, best first. */

@@ -40,6 +40,7 @@
     "src/main/spelling-store.ts",
     "src/main/spelling-texts.ts",
     "src/main/check-rules.ts",
+    "src/main/unverified.ts",
     "src/main/check-service.ts",
     "src/main/notes-read.ts"
   ],

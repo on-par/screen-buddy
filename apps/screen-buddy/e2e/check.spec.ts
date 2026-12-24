@@ -1,5 +1,10 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { addScreen, addSong, laptop, launch, projector, slides, type Launched } from './app'
+import { fileText } from '../src/main/service-file'
+import { emptyService, songFromLyrics } from '../src/main/songs'
+import { markUnverified } from '../src/main/unverified'
+import { addScreen, addSong, laptop, launch, pickNext, projector, slides, type Launched } from './app'
 
 let launched: Launched
 test.afterEach(async () => {
@@ -115,4 +120,28 @@ test('Go Live asks once per show when something needs a look, and never when the
   await goLive.click()
   await expect(live).toBeVisible()
   await expect(reminder).toHaveCount(0)
+})
+
+test('lyrics an assistant adds are unverified until someone reviews them', async () => {
+  launched = await launch()
+  const { control } = launched
+  // A service saved after an assistant wrote its song (the MCP door itself is covered in unverified.spec.ts).
+  const song = songFromLyrics('song-1', 'Grace', 'Amazing grace\n\nHow sweet the sound', 2)
+  if (typeof song === 'string') throw new Error(song)
+  const file = join(launched.userData, 'Assistant.screenbuddy')
+  writeFileSync(file, fileText({ ...emptyService(), items: markUnverified([], [song], 'assistant') }, file))
+  await pickNext(launched, 'open', file)
+  await control.keyboard.press('Meta+O')
+  await expect.poll(() => launched.title()).toBe('Assistant')
+
+  await control.keyboard.press('Meta+Shift+K')
+  const look = control.getByRole('region', { name: 'Worth a look' })
+  const row = look.getByRole('listitem').filter({ hasText: 'Grace' })
+  await row.getByRole('button').first().click()
+  await expect(control.getByRole('button', { name: /^Slide Amazing grace/ })).toBeFocused()
+  const badges = control.getByLabel('Sections').getByText('Unverified')
+  await expect(badges).toHaveCount(2)
+  await row.getByRole('button', { name: 'Mark reviewed' }).click()
+  await expect(row).toHaveCount(0)
+  await expect(badges).toHaveCount(0)
 })

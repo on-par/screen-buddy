@@ -32,6 +32,8 @@ export interface Slide {
   edited: boolean
   /** A scripture slide's canonical reference, shown as its last line (spec 9.4, 16). */
   reference?: string
+  /** A lyric slide the assistant created or edited, until the operator marks it reviewed. */
+  unverified?: true
 }
 
 export interface Section {
@@ -173,6 +175,8 @@ export type Action =
   | { type: 'close_notes' }
   | { type: 'add_notes'; items: NotesItemInput[]; after?: string }
   | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4 }
+  /** Clears the mark on unverified lyrics: these slides, or the whole song. The operator only. */
+  | { type: 'mark_lyrics_reviewed'; itemId: string; slideIds?: string[] }
   | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[] }
   | { type: 'delete_slide'; itemId: string; slideId: string }
   | { type: 'fix_spelling'; fixes: SpellingFix[] }

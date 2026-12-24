@@ -15,6 +15,7 @@ import { fileText, openError, type Extra, type OpenError, type Opened } from './
 import { emptyService } from './songs'
 import { fixSpelling, isFixAction } from './spelling-texts'
 import { wordKey } from '../shared/spelling'
+import { markUnverified, reviewed, reviewedCopy, type Author } from './unverified'
 
 /** The connected displays and which one is the operator's: the display the control window is on. */
 export interface World {
@@ -280,6 +281,7 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   update_slide: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isText(a['slideId']) && isTextList(a['lines']),
   delete_slide: (a) => isText(a['itemId']) && isText(a['slideId']),
   fix_spelling: isFixAction,
+  mark_lyrics_reviewed: (a) => isText(a['itemId']) && (a['slideIds'] === undefined || isTextList(a['slideIds'])),
   ignore_word: (a) => isText(a['word']) && a['word'].trim() !== '',
   set_arrangement: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isTextList(a['sectionIds']),
   undo: () => true,
@@ -306,8 +308,25 @@ export class ImportPresentation {
 
 const cannotRead: OpenFile = () => openError('READ_FAILED')
 
-/** The one action layer: every change to the show goes through here, whichever door it came in by. */
-export function apply(state: ShowState, input: unknown, now: number, open: OpenFile = cannotRead): Applied {
+// These change no lyrics by hand: a library copy, a review, a step back in history or another service keep the marks they have.
+const KEEPS_MARKS: ReadonlySet<unknown> = new Set(['add_library_song', 'mark_lyrics_reviewed', 'undo', 'redo', 'create_service', 'open_service', 'import_presentation'])
+
+/**
+ * The one action layer: every change to the show goes through here, whichever door it came in by. `by` is who asks:
+ * lyrics the assistant creates or edits stay marked unverified until the operator reviews them.
+ */
+export function apply(state: ShowState, input: unknown, now: number, open: OpenFile = cannotRead, by: Author = 'operator'): Applied {
+  const type = isRecord(input) ? input['type'] : null
+  if (type === 'mark_lyrics_reviewed' && by === 'assistant') return fail('Only the operator can mark lyrics reviewed.')
+  const result = applyUnmarked(state, input, now, open)
+  if (!result.ok || KEEPS_MARKS.has(type)) return result
+  const items = markUnverified(state.service.items, result.state.service.items, by)
+  const library = markUnverified(state.library, result.state.library, by)
+  if (items === result.state.service.items && library === result.state.library) return result
+  return { ok: true, state: { ...result.state, library, service: { ...result.state.service, items } } }
+}
+
+function applyUnmarked(state: ShowState, input: unknown, now: number, open: OpenFile): Applied {
   if (input instanceof ImportPresentation) return replaceService(state, input, now, open)
   if (input instanceof RelinkMedia) return input.apply(state, now)
   const action = isAction(input) ? input : null
@@ -559,6 +578,17 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       const { ignoredWords = [] } = state.service
       if (ignoredWords.some((w) => wordKey(w) === wordKey(action.word))) return { ok: true, state }
       return { ok: true, state: { ...state, service: { ...state.service, ignoredWords: [...ignoredWords, action.word.trim()] } } }
+    }
+    case 'mark_lyrics_reviewed': {
+      const song = state.service.items.find((i) => i.id === action.itemId)
+      if (song?.kind !== 'song') return fail('No such song.')
+      const next = reviewed(song, action.slideIds)
+      if (!next) return { ok: true, state }
+      return { ok: true, state: {
+        ...state,
+        library: state.library.map((copy) => (copy.id === song.libraryId ? reviewedCopy(copy, next) : copy)),
+        service: { ...state.service, items: state.service.items.map((i) => (i === song ? next : i)) },
+      } }
     }
     case 'edit_lyrics':
     case 'update_slide':

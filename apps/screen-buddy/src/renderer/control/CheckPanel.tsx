@@ -39,7 +39,7 @@ export interface Jump {
 }
 
 function jumpTo({ kind, group, itemId, slideId }: Finding): Jump {
-  if (kind === 'screen_missing' || group === 'look') return { tab: 'screens' }
+  if (kind === 'screen_missing' || (group === 'look' && !itemId)) return { tab: 'screens' }
   if (!itemId) return { tab: 'show' }
   return slideId || kind === 'no_slides' ? { tab: 'build', itemId, ...(slideId && { slideId }) } : { tab: 'show', itemId }
 }
@@ -159,7 +159,7 @@ function Row({ finding, ...rest }: RowProps) {
 /** The buttons that put one finding right (spec 12.5). */
 function Fixes({ finding, view, jump, send, relink }: RowProps) {
   const [choosing, setChoosing] = useState(false)
-  const { kind, title, itemId, slideId, screenId, path, spelling } = finding
+  const { kind, title, itemId, slideId, slideIds, screenId, path, spelling } = finding
   const go = (label: string) => <button type="button" className="btn" onClick={() => jump(jumpTo(finding))}>{label}</button>
   switch (kind) {
     case 'misspelled': {
@@ -190,6 +190,8 @@ function Fixes({ finding, view, jump, send, relink }: RowProps) {
       return go('Open in Build')
     case 'countdown_no_time':
       return go('Open')
+    case 'unverified_lyrics':
+      return itemId && slideIds ? <button type="button" className="btn" onClick={() => send({ type: 'mark_lyrics_reviewed', itemId, slideIds })}>Mark reviewed</button> : null
     case 'layer_unseen':
     case 'no_screens':
       return go('Open Screens')

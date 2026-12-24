@@ -112,6 +112,7 @@ const songParts = (state: ShowState, item: SongItem | TextItem): Pick<ItemView, 
     slides: section.slides.map((slide) => ({
       id: slide.id,
       lines: slide.content.lines,
+      ...(slide.unverified && { unverified: true as const }),
       thumb: cueThumb(state, item, { itemId: item.id, cueIndex: -1, slide, sectionName: section.name }),
     })),
   })),

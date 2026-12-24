@@ -58,7 +58,7 @@ export interface DisplayView {
 export interface SectionView {
   id: string
   name: string
-  slides: { id: string; lines: string[]; thumb: Snapshot }[]
+  slides: { id: string; lines: string[]; thumb: Snapshot; unverified?: true }[]
 }
 
 export interface ItemView {

@@ -40,6 +40,7 @@ const isTextSlide = (value: unknown): boolean =>
   isText(value['id']) &&
   typeof value['edited'] === 'boolean' &&
   (value['reference'] === undefined || isText(value['reference'])) &&
+  (value['unverified'] === undefined || value['unverified'] === true) &&
   isRecord(value['content']) &&
   value['content']['type'] === 'text' &&
   isTextList(value['content']['lines'])

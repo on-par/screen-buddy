@@ -27,6 +27,7 @@ Use **File → Open** (⌘O) or **New Service** (⌘N) while off air. Opening ke
 - Words on slides, titles, lower thirds, messages and pasted notes are checked as you type. Right-click an underlined word for suggestions, **Ignore**, **Ignore in this service** or **Add to dictionary**. ⌘; goes to the next one. Spelling is checked on this Mac only, and nothing changes by itself.
 - Open **Settings** (⌘,) to turn underlines off, pick English (US) or English (UK), leave out church words, or edit your personal dictionary.
 - Open **Check service** (⇧⌘K) before you go live. It lists misspelled words, missing media, text that is too long, empty slides and screens with no display, each with a way to fix it. The number on the button follows the service.
+- Lyrics an assistant added or changed over MCP are marked **Unverified** in Build and listed in Check service until you choose **Mark reviewed**.
 - **Go Live** reminds you once per show when something needs a fix or is misspelled.
 
 ## Run media and timers

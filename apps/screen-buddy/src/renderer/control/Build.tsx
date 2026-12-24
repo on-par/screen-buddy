@@ -32,7 +32,7 @@ const PLACEHOLDER = 'Paste lyrics here. Add labels like Verse 1 or Chorus if you
 interface Cluster {
   key: string
   name: string
-  slides: { id: string; lines: string[]; thumb: Snapshot }[]
+  slides: { id: string; lines: string[]; thumb: Snapshot; unverified?: true }[]
 }
 
 /** A slide to bring into view, from Check service; a new `at` brings it back again. */
@@ -116,6 +116,7 @@ function SectionCluster({ cluster, color, itemId, onScreen, edit, reveal }: { re
               }}
             >
               <Preview snapshot={slide.thumb} label={slide.lines.join('\n')} />
+              {slide.unverified && <span className="unverified">Unverified</span>}
             </button>
           ),
         )}

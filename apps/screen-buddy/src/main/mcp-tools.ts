@@ -44,7 +44,7 @@ export const tools = [
   tool('get_show', 'Read on-air status, last cue, next cue, layers and service order.', true),
   tool('list_screens', 'Read output layouts and connection status, and detected non-operator displays.', true),
   tool('list_cues', 'Read one item’s cues in play order, including repeated sections and zero-based indices.', true, { itemId: itemIdSchema }),
-  tool('check_service', 'Check the service before going live, without changing it. Lists misspelled words with suggestions, missing or unplayable media, text that is too long, empty slides and screens with no display.', true),
+  tool('check_service', 'Check the service before going live, without changing it. Lists misspelled words with suggestions, missing or unplayable media, text that is too long, empty slides, screens with no display, and lyrics you added or changed that the operator has not reviewed.', true),
   tool('search_library', 'Find songs by title or first line. Use an empty query to list all songs.', true, { query: line }),
   tool('add_library_song', 'Insert a library song after the selection and select it without taking it live.', false, {
     libraryId: { type: 'string', minLength: 1, description: 'Library ID from search_library.' },
@@ -106,7 +106,7 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
 
   const { itemId } = args
   function act(action: unknown): ToolResult {
-    const result = show.act(action)
+    const result = show.act(action, 'assistant')
     return result.ok ? success(result) : failure(result.error)
   }
 
@@ -163,7 +163,7 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
     }
     case 'add_library_song':
     case 'add_song_from_lyrics': {
-      const result = show.act({ ...args, type: toolName })
+      const result = show.act({ ...args, type: toolName }, 'assistant')
       return result.ok ? success({ itemId: show.state().selectedItemId }) : failure(result.error)
     }
     case 'set_lower_third':

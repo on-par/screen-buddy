@@ -77,6 +77,19 @@ function spellingFindings(misspellings: Misspelling[]): Finding[] {
   })
 }
 
+/** Lyric slides the assistant created or edited and nobody has reviewed yet: one row per song, going to the first. */
+function unverifiedFindings({ service }: ShowState): Finding[] {
+  return service.items.flatMap((item): Finding[] => {
+    if (item.kind !== 'song') return []
+    const slideIds = item.sections.flatMap((s) => s.slides).filter((s) => s.unverified).map((s) => s.id)
+    const [slideId] = slideIds
+    return slideId === undefined ? [] : [{
+      id: `unverified_lyrics:${item.id}`, group: 'look', kind: 'unverified_lyrics', title: 'Unverified lyrics', itemId: item.id, slideId, slideIds,
+      location: `${item.title} · ${slideIds.length} ${slideIds.length === 1 ? 'slide' : 'slides'} from the assistant`,
+    }]
+  })
+}
+
 /** Until Looks land there is one: every screen carries the layers its layout can take. */
 function routingFindings({ screens, service }: ShowState): Finding[] {
   if (!screens.length) return [{ id: 'no_screens', group: 'look', kind: 'no_screens', title: 'No screens to show this service', location: 'Screens' }]
@@ -93,5 +106,6 @@ export const findingsOf = (state: ShowState, { media, misspellings, tooLong }: L
   ...itemFindings(state, tooLong),
   ...screenFindings(state),
   ...spellingFindings(misspellings),
+  ...unverifiedFindings(state),
   ...routingFindings(state),
 ]

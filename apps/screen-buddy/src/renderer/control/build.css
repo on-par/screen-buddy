@@ -113,3 +113,10 @@ textarea.slide-card.editing {
   margin: 8px 0 14px; border-radius: 12px; padding: 20px; background: #0d0e12; white-space: pre-line;
   text-align: center; font: 600 17px/1.4 var(--font-ui); overflow-wrap: anywhere;
 }
+
+/* A lyric slide from the assistant, not reviewed yet: in Build only, never on a screen. */
+.slide-card { position: relative; }
+.slide-card .unverified {
+  position: absolute; top: 8px; right: 8px; padding: 4px 8px; border-radius: var(--radius-pill);
+  background: var(--color-warn); color: #16161d; font: 700 11px/1 var(--font-ui);
+}
