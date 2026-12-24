@@ -1,6 +1,6 @@
 .media-still {
   position: relative; display: block; width: 100%; height: 100%; overflow: hidden;
-  background: #090a0f; pointer-events: none;
+  background: var(--color-inset); pointer-events: none;
 }
 .media-still canvas { display: block; width: 100%; height: 100%; }
 .media-still b {
@@ -11,7 +11,7 @@
 .service-tab .media-still b { inset: auto 1px 1px auto; padding: 2px 3px; font-size: 9px; }
 .media-still b.unavailable { color: var(--color-warn); }
 .media-still.audio-tile {
-  display: grid; place-items: center; color: #99f6e4;
-  background: linear-gradient(135deg, #123038, #181935);
+  display: grid; place-items: center; color: var(--layer-background);
+  background: var(--audio-tile);
 }
 .audio-tile svg { position: absolute; width: 35%; height: 45%; }

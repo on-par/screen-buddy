@@ -189,7 +189,7 @@ export function StylePanel(props: {
   const summary = `${shadowSummary} · ${outlineSummary}${effective.caps ? ' · all caps' : ''}`
 
   return (
-    <aside className="style-panel glass" aria-label="Lyric style">
+    <aside className="style-panel panel" aria-label="Lyric style">
       <header className="sp-head">
         <div className="sp-tabs" role="tablist" aria-label="Style panel tabs">
           <button type="button" role="tab" aria-selected="true" className="sp-tab">
