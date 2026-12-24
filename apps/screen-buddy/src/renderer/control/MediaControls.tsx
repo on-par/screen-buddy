@@ -196,7 +196,7 @@ export function NowPlaying({ view, audio, request }: { view: ControlView; audio:
   const cue = view.mediaCue
   if (!cue && !view.video) return null
   return (
-    <aside className="now-playing glass" aria-label="Now playing">
+    <aside className="now-playing panel" aria-label="Now playing">
       {view.video && <Transport key={JSON.stringify([view.video.itemId, view.video.slideId])} video={view.video} audio={audio}
         onAir={view.onAir} cleared={view.layers.some(layer => layer.kind === 'slide' && layer.cleared)} />}
       {cue && !view.video?.audioOnly && <div className="media-row" role="group" aria-label="Picture size">

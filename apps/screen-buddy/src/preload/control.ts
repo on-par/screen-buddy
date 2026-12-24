@@ -60,6 +60,9 @@ contextBridge.exposeInMainWorld('notes', {
 // The service file: the page asks, main shows the native pickers and writes (13.11). Answers to the control window's questions go back by id.
 contextBridge.exposeInMainWorld('files', {
   command: (command: 'save' | 'saveAs' | 'open' | 'create'): Promise<void> => ipcRenderer.invoke('file:command', command).then(() => undefined),
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  saveTemplate: (name: string): Promise<ActionResult> => ipcRenderer.invoke('template:save', name) as Promise<ActionResult>,
+  createFromTemplate: (name: string): Promise<void> => ipcRenderer.invoke('template:create', name).then(() => undefined),
   answer: (askId: number, answer: string): Promise<void> => ipcRenderer.invoke('file:answer', askId, answer).then(() => undefined),
 })
 

@@ -1,5 +1,6 @@
 import type { BackgroundSpec, BinMedia, VideoEnd, VideoClock } from './media'
 import type { Item, CueRef, LayerKind, LowerThird, Overlay, ScreenStatus, Snapshot } from './model'
+import type { StageFields } from './stage'
 import type { LyricStyle } from './style'
 import type { NotesDoc } from './notes'
 
@@ -38,6 +39,8 @@ export interface ScreenView {
   name: string
   kind: 'display' | 'window'
   layout: 'full' | 'stage'
+  /** What it shows, or would show, as a Stage screen. */
+  stage: StageFields
   /** The layers this screen carries, bottom to top: a Stage screen takes only Slide and Overlay (AC 17). */
   carries: LayerKind[]
   status: ScreenStatus
@@ -103,6 +106,8 @@ export interface ControlView {
   canUndo: boolean
   canRedo: boolean
   library: { id: string; title: string; firstLine: string }[]
+  /** Names of the saved service templates, in alphabetical order. */
+  templates: string[]
   items: ItemView[]
   selectedItemId: string | null
   live: CueRef | null
@@ -116,6 +121,8 @@ export interface ControlView {
   displays: DisplayView[]
   /** A free name for the next screen ("Screen 2"). */
   suggestedName: string
+  /** The private message on Stage screens now, and where it shows. */
+  stageMessage: { text: string; to: string; until: number | null } | null
   lostChip: string | null
   banner: { screenId: string; title: string; detail: string } | null
   notice: { id: number; text: string; undo?: boolean } | null

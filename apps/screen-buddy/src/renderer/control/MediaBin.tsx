@@ -55,7 +55,7 @@ export function MediaBin({ view, request, onError, putMedia, onClose }: Props) {
   }
 
   return (
-    <section className="media-bin glass" aria-label="Media bin">
+    <section className="media-bin panel" aria-label="Media bin">
       <header>
         <h2>Media</h2>
         <button type="button" className="btn" disabled={adding} onClick={() => {

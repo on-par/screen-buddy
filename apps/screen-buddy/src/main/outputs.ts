@@ -6,7 +6,8 @@ import { stepCue } from './cues'
 import { endOfCue } from './media/media-show'
 import type { DisplayProvider } from './displays'
 import { apply, initialState, statusOf, syncWorld, withNotice, type OpenFile, type ShowState, type World } from './show'
-import { forScreen, snapshotOf } from './snapshot'
+import { snapshotOf } from './snapshot'
+import { screenSnapshot } from './stage'
 import { buildView } from './view'
 
 /** Where a screen's output window goes. `covers` means a borderless window over the whole display. */
@@ -47,10 +48,10 @@ export interface Show {
    */
   controlMoved(): void
   /**
-   * File bookkeeping only, never show content: which file the service belongs to, the recent list, the question the control
+   * File bookkeeping only, never show content: which file the service belongs to, the recent list, the templates, the question the control
    * window asks and a toast about saving (service-session.ts). Content changes go through `act`.
    */
-  setFile(patch: Partial<Pick<ShowState, 'file' | 'recent' | 'ask' | 'notice'>>): void
+  setFile(patch: Partial<Pick<ShowState, 'file' | 'recent' | 'templates' | 'ask' | 'notice'>>): void
   /** Calls `listener` after every change. Returns an unsubscribe. */
   onChange(listener: () => void): () => void
   stop(): void
@@ -179,8 +180,21 @@ export function runShow(
     }, Math.min(Math.ceil(remaining), 2_147_483_647))
   }
 
+  // A Stage message with a time limit takes itself down. A newer message, or dismissing it, cancels that.
+  let messageEnd: ReturnType<typeof setTimeout> | undefined
+  const scheduleMessageEnd = () => {
+    clearTimeout(messageEnd)
+    const until = state.stageMessage?.until
+    if (typeof until !== 'number') return
+    messageEnd = setTimeout(() => {
+      if (now() < until) scheduleMessageEnd()
+      else act({ type: 'clear_stage_message' })
+    }, Math.min(Math.max(0, Math.ceil(until - now())), 2_147_483_647))
+  }
+
   const render = (): void => {
     scheduleEnd()
+    scheduleMessageEnd()
     const wanted = new Map(placements(state).map((p) => [p.screenId, p]))
     for (const [screenId, output] of open) {
       const placement = wanted.get(screenId)
@@ -191,7 +205,8 @@ export function runShow(
     const next = stepCue(state.service, state.selectedItemId, 1)
     for (const [screenId, placement] of wanted) {
       const screen = state.screens.find(s => s.id === screenId)
-      const snapshot = forScreen(full, next, screen?.layout ?? 'full')
+      if (!screen) continue
+      const snapshot = screenSnapshot(state, full, next, screen)
       const sent = JSON.stringify(snapshot)
       try {
         send(placement, snapshot, sent)
@@ -249,6 +264,7 @@ export function runShow(
     },
     stop() {
       clearTimeout(deadline)
+      clearTimeout(messageEnd)
       unsubscribe()
       for (const screenId of open.keys()) close(screenId)
     },

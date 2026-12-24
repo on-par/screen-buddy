@@ -103,7 +103,7 @@ export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onPas
   const stateOf = (cueIndex: number): TileState =>
     cueIndex === liveHere ? (view.onAir ? 'live' : 'selected') : cueIndex === nextHere ? 'next' : ''
   return (
-    <section className="slides glass" aria-label="Cues">
+    <section className="slides panel" aria-label="Cues">
       <header className="slides-head">
         <h2>{item?.title ?? 'Service'}</h2>
         <span className="mute count">

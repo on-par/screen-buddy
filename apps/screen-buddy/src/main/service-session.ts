@@ -1,9 +1,10 @@
 // Save, reopen, recover (spec 13.11, 14.6, slice 2). ⌘S writes the `.screenbuddy` file. Unsaved work goes to a
 // recovery file 2 seconds after it changes; a clean quit, or a save with no later changes, removes it. A relaunch
 // after a crash asks "Restore last session?" once. Quitting while live or with unsaved work asks first (13.4).
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
+// Templates are ordinary `.screenbuddy` files in the data folder's `templates`; the file name is the template's name.
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import type { Action, Service } from '../shared/model'
+import type { Action, ActionResult, Service } from '../shared/model'
 import type { AskView } from '../shared/view'
 import { warn } from '../shared/warn'
 import type { Show } from './outputs'
@@ -14,8 +15,12 @@ import { ImportPresentation, isDirty } from './show'
 /** How long after a change unsaved work reaches the recovery file (AC 49: work at most 2 seconds old). */
 export const RECOVERY_DELAY_MS = 2000
 const SAVE_FAILED = "Couldn't save. Your work is still open."
+const TEMPLATE_FAILED = "Couldn't save the template."
 /** The recovery file's own field: the service file the work belongs to (null: never saved). */
 const BELONGS_TO = 'recoveryFor'
+
+/** The Mac's disk ignores case and how accents are stored: names with the same key are one file. */
+const fileKey = (name: string) => name.normalize('NFC').toLowerCase()
 
 /** Reads and checks a service file; the door `open_service` reads through. */
 export function readServiceFile(path: string): Opened | OpenError {
@@ -41,6 +46,10 @@ export interface Session {
   importPortable(service: Service): void
   /** ⌘N: a new empty service, asking first if this one has unsaved changes. */
   create(): void
+  /** Saves this service as a named template, asking first if that name is taken. The open service and its file stay as they are. */
+  saveTemplate(name: string): ActionResult
+  /** A new unsaved service from a template, asking first if this one has unsaved changes. */
+  createFromTemplate(name: string): void
   /** The operator's answer to the open question. */
   answer(askId: number, answer: string): void
   /** True when the app may quit now; otherwise it asks (live, or unsaved work) and quits on Quit. */
@@ -51,12 +60,12 @@ export interface Session {
   name(): string
   /** Unsaved changes. */
   dirty(): boolean
-  /** The window title: the service name, with a dot for unsaved changes (13.11). */
+  /** The service part of the window title: its name, with a dot for unsaved changes (13.11). */
   title(): string
   stop(): void
 }
 
-type Pending = { kind: 'restore'; belongsTo: string | null; extra: Opened['extra'] } | { kind: 'quit' } | { kind: 'discard'; action: Action | ImportPresentation } | { kind: 'info' }
+type Pending = { kind: 'restore'; belongsTo: string | null; extra: Opened['extra'] } | { kind: 'quit' } | { kind: 'discard'; action: Action | ImportPresentation } | { kind: 'replace-template'; name: string } | { kind: 'info' }
 
 /**
  * `folder` is the app's data folder: the recovery file is `recovery/session.json` there (Q-G). `legacy` is a service an
@@ -64,6 +73,8 @@ type Pending = { kind: 'restore'; belongsTo: string | null; extra: Opened['extra
  */
 export function serviceSession(show: Show, folder: string, legacy: Service | null, quit: () => void): Session {
   const recovery = join(folder, 'recovery', 'session.json')
+  const templates = join(folder, 'templates')
+  const templatePath = (template: string) => join(templates, `${template}.${EXTENSION}`)
   let timer: ReturnType<typeof setTimeout> | undefined
   let pending: Pending | null = null
   let quitting = false
@@ -121,6 +132,31 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
     })
   }
 
+  const listTemplates = () => {
+    if (!existsSync(templates)) return
+    try {
+      const names = readdirSync(templates).filter(file => file.endsWith('.' + EXTENSION)).map(file => basename(file, '.' + EXTENSION))
+      show.setFile({ templates: names.toSorted((a, b) => a.localeCompare(b)) })
+    } catch (error) {
+      warn('templates-list', error)
+    }
+  }
+
+  const writeTemplate = (template: string): ActionResult => {
+    const { service, file } = show.state()
+    const path = templatePath(template)
+    try {
+      mkdirSync(templates, { recursive: true })
+      writeAtomic(path, fileText({ ...service, name: template }, path, file.extra))
+    } catch (error) {
+      warn('template-save', error)
+      return { ok: false, error: TEMPLATE_FAILED }
+    }
+    listTemplates()
+    notice(`Saved template ${template}.`)
+    return { ok: true }
+  }
+
   const openLast = () => {
     const last = show.state().recent[0]
     if (last && existsSync(last)) run({ type: 'open_service', path: last })
@@ -148,6 +184,8 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
     }
     timer ??= setTimeout(writeRecovery, RECOVERY_DELAY_MS)
   }
+  // Listed before watching for changes: a change before `start` would remove a crash's recovery file.
+  listTemplates()
   const unsubscribe = show.onChange(changed)
 
   return {
@@ -195,6 +233,29 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
     importPortable: service => request(new ImportPresentation(service)),
     open: (path) => request({ type: 'open_service', path }),
     create: () => request({ type: 'create_service', name: 'Untitled service' }),
+    saveTemplate(input) {
+      const template = input.trim()
+      if (!template) return { ok: false, error: 'Name the template.' }
+      // The name is the file name, so it must be one every disk takes.
+      if (/[\\/:*?"<>|\p{Cc}]/u.test(template) || template.startsWith('.')) {
+        return { ok: false, error: 'Use a name without \\ / : * ? " < > | or a leading dot.' }
+      }
+      if (template.length > 80) return { ok: false, error: 'Use a shorter name.' }
+      listTemplates() // a template copied in since launch counts as taken
+      const taken = show.state().templates.find(t => fileKey(t) === fileKey(template))
+      if (taken === undefined) return writeTemplate(template)
+      ask({ kind: 'replace-template', name: taken }, {
+        title: `Replace the template ${taken}?`,
+        detail: 'The saved template changes to match this service. Services already made from it stay as they are.',
+        answers: [{ id: 'stay', label: 'Cancel', tone: 'plain' }, { id: 'replace', label: 'Replace', tone: 'destructive' }],
+      })
+      return { ok: true }
+    },
+    createFromTemplate(template) {
+      // Only a listed name becomes a path.
+      if (show.state().templates.includes(template)) request({ type: 'open_service', path: templatePath(template), template: true })
+      else notice('That template is gone.')
+    },
     answer(askId, answer) {
       const asked = pending
       if (!asked || show.state().ask?.id !== askId) return
@@ -214,6 +275,10 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
         if (show.state().onAir) show.act({ type: 'end_show' })
         quit()
       } else if (asked.kind === 'discard' && answer === 'discard') run(asked.action)
+      else if (asked.kind === 'replace-template' && answer === 'replace') {
+        const result = writeTemplate(asked.name)
+        if (!result.ok) notice(result.error)
+      }
     },
     mayQuit() {
       if (quitting) return true

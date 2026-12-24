@@ -27,6 +27,20 @@ test('Screens changes the layout, and confirms moving a live output to a window 
   await expect(main).toContainText('Window')
 })
 
+test('an output window closed while it is still loading says so, and nothing else breaks', async () => {
+  launched = await launch()
+  const { control } = launched
+  await addScreen(control, 'Main', 'Projector')
+  await launched.app.evaluate(({ app, BrowserWindow }) => {
+    app.once('web-contents-created', (_event, contents) => {
+      contents.prependOnceListener('did-finish-load', () => BrowserWindow.fromWebContents(contents)?.destroy())
+    })
+  })
+  await control.getByRole('button', { name: 'Go Live' }).click()
+  await control.getByRole('button', { name: 'Screens', exact: true }).click()
+  await expect(control.getByRole('article', { name: 'Main screen' })).toContainText("Couldn't open output")
+})
+
 test('Review opens Screens for multiple lost displays, and missing displays can be replaced after restart', async () => {
   launched = await launch()
   await addScreen(launched.control, 'Main', 'Projector')

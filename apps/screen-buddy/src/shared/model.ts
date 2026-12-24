@@ -1,4 +1,5 @@
 import type { LyricStyle, ResolvedStyle } from './style'
+import type { StageFields } from './stage'
 import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
 
 // Show data shared by the main process, the control window and the outputs (spec 16, the parts that exist so far).
@@ -125,6 +126,8 @@ export interface Screen {
   id: string
   name: string
   layout: 'full' | 'stage'
+  /** What it shows as a Stage screen; Worship when not set. Kept on this Mac with the screen, never in a service. */
+  stage?: StageFields
   target: ScreenTarget
 }
 
@@ -154,6 +157,10 @@ export type Action =
   | { type: 'remove_screen'; screenId: string }
   | { type: 'rename_screen'; screenId: string; name: string }
   | { type: 'set_screen_layout'; screenId: string; layout: Screen['layout'] }
+  | { type: 'set_stage_fields'; screenId: string; fields: StageFields }
+  /** A private message for one Stage screen, or all of them (null). It goes away after `seconds`, or stays until dismissed. */
+  | { type: 'set_stage_message'; text: string; screenId: string | null; seconds?: number }
+  | { type: 'clear_stage_message' }
   | { type: 'reconnect'; screenId: string }
   | { type: 'set_transition'; kind: 'cut' | 'fade'; seconds?: number }
   | { type: 'go_live' }
@@ -186,7 +193,8 @@ export type Action =
   | { type: 'apply_style_to_all_songs'; from: StyleScope; itemId?: string }
   /** Spec 10.6: refused while on air, and with unsaved changes unless `discard` is true. */
   | { type: 'create_service'; name: string; discard?: boolean }
-  | { type: 'open_service'; path: string; discard?: boolean }
+  /** `template` starts a new, unsaved service from the file and leaves the file alone. */
+  | { type: 'open_service'; path: string; discard?: boolean; template?: boolean }
   | MediaAction
 
 /** Where a style edit is written (A1 5, Q-V): a song, the service, or all songs on this Mac. */
@@ -202,9 +210,21 @@ export type SnapshotLayer =
   | { kind: 'overlay'; overlay: OverlayPicture; opacity: number }
   | MediaSnapshotLayer
 
+/** What a Stage screen draws around its layers. `next` is null when that screen does not show the upcoming slide. */
+export interface StagePicture {
+  opacity?: number
+  currentOpacity?: number
+  current: string[]
+  next: string[] | null
+  clock: boolean
+  notes?: string[]
+  nextItem?: string
+  message?: string
+}
+
 export interface Snapshot {
   clockOffset?: number
-  stage?: { opacity?: number; currentOpacity?: number; current: string[]; next: string[] }
+  stage?: StagePicture
   layers: SnapshotLayer[]
   transition: { kind: 'cut' } | { kind: 'fade'; seconds: number }
   /** When this content takes effect (ms since epoch). */
@@ -224,4 +244,6 @@ export interface FrameReport {
     color?: string
     opacity: number
   }[]
+  /** A Stage screen's own parts, as drawn. */
+  stage?: Pick<StagePicture, 'next' | 'notes' | 'nextItem' | 'message'>
 }

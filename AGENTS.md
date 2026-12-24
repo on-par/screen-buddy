@@ -6,7 +6,8 @@ How to work in this repo, for coding agents and people.
 
 - `apps/screen-buddy`: the Electron app. `src/main` (main process: show state, action layer, outputs), `src/shared` (types and pure functions used by main and the pages), `src/preload` (one preload per window), `src/renderer/control` (React), `src/renderer/output` (plain TS + WebGL2, no framework), `src/renderer/compositor.ts` (shared by outputs and previews).
 - Lyrics and styling are pure modules: `src/shared/lyrics.ts` (spec 8 split), `src/shared/style.ts` (lyric style shape, validation, resolution, layout), `src/main/songs.ts` (songs from lyrics, the empty service) and `src/main/styling.ts` (style actions). `src/main/amazing-grace.fixture.ts` is the Amazing Grace test fixture.
-- Saving: the service is a `.screenbuddy` file (`src/main/service-file.ts`: format, relative media paths, checks). `src/main/service-session.ts` does ⌘S, the recovery file (`recovery/session.json`, 2 s after a change, gone after a clean quit), "Restore last session?" and the quit questions. The data folder keeps `songs.json` (library) and `workspace.json` (screens, all-songs style, recent services) (`src/main/saved.ts`). At start the app reopens the last service file. e2e runs pass `--user-data-dir` so they never touch the real one, and stub the native Save and Open dialogs (`pickNext` in `e2e/app.ts`).
+- Saving: the service is a `.screenbuddy` file (`src/main/service-file.ts`: format, relative media paths, checks). `src/main/service-session.ts` does ⌘S, the recovery file (`recovery/session.json`, 2 s after a change, gone after a clean quit), "Restore last session?" and the quit questions. The data folder keeps `songs.json` (library) and `workspace.json` (screens, all-songs style, recent services) (`src/main/saved.ts`). Service templates are the same files in the data folder's `templates/`, named by file name; `open_service` with `template: true` starts an unsaved copy. At start the app reopens the last service file. e2e runs pass `--user-data-dir` so they never touch the real one, and stub the native Save and Open dialogs (`pickNext` in `e2e/app.ts`).
+- Stage screens: `src/main/stage.ts` (what each screen shows, the private message) and `src/shared/stage.ts` (views and where the parts go).
 - `examples/`: example `.screenbuddy` files, checked by the `schema` stage.
 - `src/main/media/`: media cues, the default background, the `sb-media` door, the audio window and the sound output port (ADR-005). `src/renderer/audio/` is the hidden audio window; `src/renderer/media-pool.ts` holds each page's muted media elements.
 - Show's main area is `SlideGrid.tsx` (one `SlideTile` per cue), with `MediaBin.tsx` under it; pictures of the screens are on the Screens tab only. A slide's own `background` wins over its song's; `service.mediaBin` keeps files nothing uses yet.
@@ -33,6 +34,7 @@ CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck,
 - Tests describe behaviour a user could observe (which window opens on which display). No tests of private functions, internal state or call counts.
 - No silent error swallowing: every catch or fallback logs one warn line with the identifier and the error code, never a body or a token.
 - Renderers keep `contextIsolation`, `sandbox` and no Node integration. Permissions go through one rule (`mayUse` in `src/main/index.ts`): `local-fonts` for the control window only (Beckett Q-U); `media` and `speaker-selection` for the audio window only. Media loads only through the `sb-media` scheme; outputs are always muted.
+- The look is shared with Sound Buddy and Booth Buddy. `src/renderer/control/buddy-tokens.css` is generated in `on-par/sound-buddy` (`packages/design-tokens`): change it there and copy the file here, never edit it. Stylesheets take colors from `tokens.css` only (`src/main/design.spec.ts` checks both).
 - Pinned versions only, `package-lock.json` committed. Use the repo's binaries (`npm run`, `npx --no-install`); install nothing globally.
 - Never commit with `--no-verify` or otherwise skip hooks. Never force-push or push to `main`.
 - Docs are only this file, `docs/adr/` and `README.md`.
@@ -40,14 +42,14 @@ CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck,
 
 ## Deferred
 
-- `packages/tokens`: waits for Pixel's palette.
 - A separate `build` stage in verify (today the e2e stage builds).
 - Matching a display by label plus pixel size when its id changes (spec 14.2). Today only the same display id brings a lost screen back.
-- Screens view (its tab is inert), Looks and the routing UI (dragging layers, wires), Stage layout.
+- Screens view (its tab is inert), Looks and the routing UI (dragging layers, wires). Stage screens: freeform layout, typing speaker notes, changing view at a section change.
 - Build: Edit lyrics (8.7), changing lines per slide of a song already in the service (8.6, AC 11), dragging sections and undo for non-item edits. `list_fonts` as a catalog action (the control window lists fonts itself until the API door exists). The Lyric style panel's Background tab (A2), the bright-background hint and the font-missing warning.
 - Lower third and Overlay content (their pucks are empty), the Timers card, the Fade transition (Cut only).
 - Media: Find file ("Media not found"), audio cues; video end modes other than hold the last frame, scrubbing, the test tone, Check service rows, per-song background overrides in the UI, dim and opacity controls.
 - Service file: "Open last autosave" in the can't-open dialog, Try again and Save as… buttons on the save-failed toast, the "Not saved" chip, opening a file from Finder, Looks and `ignoredWords` in the file (kept as unknown fields today), `createdAt`/`modifiedAt`.
+- Service templates: rename and delete, moving them between Macs, File menu entries, empty slots for recurring items.
 - Screen states `missing` ("Display not found"), `opening` and `error` ("Couldn't open output"); the banner's Review button (needs the Screens view).
 - Dragging, resizing, panning and zooming screen cards; removing and renaming screens.
 - The "Text too long" cue badge (text is already fitted down to 60% and clipped below that).

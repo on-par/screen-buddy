@@ -93,11 +93,11 @@ export function MediaDrop({ onSlide }: { onSlide: (slide: Slide, question: strin
   }, [])
   if (dragging) return (
     <div className="media-drop" role="status">
-      <div className="glass">
+      <div className="panel">
         <strong>{PROMPTS[dragging][0]}</strong>
         <span>{PROMPTS[dragging][1]}</span>
       </div>
     </div>
   )
-  return notice ? <div className="media-drop-notice glass" role="status">{notice}</div> : null
+  return notice ? <div className="media-drop-notice panel" role="status">{notice}</div> : null
 }
