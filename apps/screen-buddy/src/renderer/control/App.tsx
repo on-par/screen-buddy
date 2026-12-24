@@ -6,7 +6,7 @@ import { Build, Lines, type Draft, type Reveal } from './Build'
 import { StylePanel } from './StylePanel'
 import type { ControlView } from '../../shared/view'
 import { CueRail } from './CueRail'
-import { GearIcon, MonitorIcon } from './icons'
+import { BrandMark, GearIcon, MonitorIcon } from './icons'
 import { McpSettings } from './McpSettings'
 import { CheckButton, CheckPanel, GoLiveReminder, useGoLive, type Jump } from './CheckPanel'
 import { runCheck } from './check'
@@ -29,10 +29,10 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle, checking,
   const noScreens = !view.screens.length
   const goLive = useGoLive(view)
   return (
-    <header className="toolbar glass">
+    <header className="toolbar panel">
       <div className="brand">
-        <span className="orb" />
-        Screen Buddy
+        <BrandMark />
+        <span className="word">Screen <b>Buddy</b></span>
       </div>
       <nav className="tabs" aria-label="Views">
         <button type="button" className="tab" aria-current={tab === 'build' ? 'page' : undefined} onClick={() => setTab('build')}>Build</button>
@@ -127,7 +127,7 @@ function Banner({ view, banner, review }: { review: () => void; view: ControlVie
     }
   }
   return (
-    <div className="banner glass" role="alert">
+    <div className="banner panel" role="alert">
       <MonitorIcon size={18} />
       <div className="text">
         <strong>{missing?.key === key ? missing.text : banner.title}</strong> <span className="mute">{banner.detail}</span>
@@ -156,7 +156,7 @@ function observeRail(el: HTMLElement | null): (() => void) | undefined {
 
 function Toast({ text, undo }: { text: string; undo: boolean }) {
   return (
-    <div className="toast glass" role="status">
+    <div className="toast panel" role="status">
       {text}
       {undo && <button type="button" className="btn" onClick={() => void act({ type: 'undo' })}>Undo</button>}
     </div>
@@ -332,7 +332,7 @@ export function App() {
       <Toolbar audio={audio} view={view} tab={tab} setTab={setTab} lines={buildMode === 'new' ? lines : null} setLines={setLines} onStyle={toggleStyle}
         checking={checking} setChecking={(open) => (open ? openCheck() : setPanel(null))} onSettings={() => setSettings(true)} />
       {audio?.status === 'missing' && (
-        <div className="banner glass" role="status" style={view.banner ? { marginTop: 'calc(var(--banner-height) + 8px)' } : undefined}>
+        <div className="banner panel" role="status" style={view.banner ? { marginTop: 'calc(var(--banner-height) + 8px)' } : undefined}>
           <strong>Sound output not found</strong>
           <span className="text">Sound is off. The screens keep playing. {audio.label} is not connected.</span>
           <button type="button" className="btn" onClick={() => {

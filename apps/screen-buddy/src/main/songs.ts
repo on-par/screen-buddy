@@ -18,6 +18,15 @@ export function emptyService(): Service {
   }
 }
 
+/** A new service from a template: everything the operator built, with nothing on the layers and no live cue. */
+export function serviceFromTemplate(template: Service, name: string): Service {
+  const { layers, live } = emptyService()
+  return {
+    ...template, name, live,
+    layers: layers.map(layer => ({ ...layer, opacity: template.layers.find(l => l.kind === layer.kind)?.opacity ?? layer.opacity })),
+  }
+}
+
 /**
  * A song item from pasted lyrics (spec 8), or the reason there is none. A blank title becomes the first lyric line.
  * Section ids are `{id}-s{n}`, slide ids `{section id}-{n}`. A pasted song has no background of its own: it plays

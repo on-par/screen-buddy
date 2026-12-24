@@ -100,7 +100,7 @@ export function ImportBox({ reader, onClose }: { reader: NotesReader; onClose: (
   }
   return (
     <div className="notes-scrim">
-      <div role="dialog" aria-label="Import notes" className="import-box glass">
+      <div role="dialog" aria-label="Import notes" className="import-box panel">
         <header>
           <h2>Import notes</h2>
           <div className="sp-tabs" role="tablist">
@@ -248,7 +248,7 @@ export function ReviewSheet({ view, doc, onSong, onAdded }: { view: ControlView;
   const many = draft.items.length > 1
   return (
     <div className="notes-scrim">
-      <div role="dialog" aria-label="Review notes" className="notes-sheet glass">
+      <div role="dialog" aria-label="Review notes" className="notes-sheet panel">
         <header className="notes-head">
           <h2>Review notes</h2>
           <span className="mute">{doc.name}</span>
@@ -319,7 +319,7 @@ export function ReviewSheet({ view, doc, onSong, onAdded }: { view: ControlView;
                   {view.items.map((i) => <option key={i.id} value={i.id}>{i.title}</option>)}
                 </select>
               </label>
-              <div className="summary glass">{summary.text}</div>
+              <div className="summary panel">{summary.text}</div>
               {error && <p role="alert" className="warn-text">{error}</p>}
               <div className="buttons">
                 <button type="button" className="btn" onClick={close}>Cancel</button>
@@ -334,7 +334,7 @@ export function ReviewSheet({ view, doc, onSong, onAdded }: { view: ControlView;
           <div className="buttons"><button type="button" className="btn" onClick={close}>Cancel</button></div>
         )}
         {asking && (
-          <div role="alertdialog" aria-label="Re-parse" className="reparse glass">
+          <div role="alertdialog" aria-label="Re-parse" className="reparse panel">
             Re-parse and lose your edits?
             <div className="buttons">
               <button type="button" className="btn" onClick={() => setAsking(null)}>Cancel</button>

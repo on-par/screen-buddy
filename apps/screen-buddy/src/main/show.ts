@@ -1,3 +1,4 @@
+import { basename } from 'node:path'
 import { RelinkMedia } from './media/check-service'
 import { keepArrangement } from '../shared/lyrics'
 import { graphicFor, isGraphicAction, pauseCountdown } from './graphics'
@@ -11,8 +12,8 @@ import type { VideoPlayback } from '../shared/media'
 import { applyMedia, backgroundFor, isAudioCue, MEDIA_SHAPES, videoForCue } from './media/media-show'
 import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
-import { fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
-import { emptyService } from './songs'
+import { EXTENSION, fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
+import { emptyService, serviceFromTemplate } from './songs'
 import { fixSpelling, isFixAction } from './spelling-texts'
 import { wordKey } from '../shared/spelling'
 import { markUnverified, reviewed, reviewedCopy, type Author } from './unverified'
@@ -55,6 +56,8 @@ export interface ShowState {
   file: { path: string | null; saved: string; extra: Extra }
   /** Service files opened or saved, newest first. */
   recent: string[]
+  /** Names of the service templates in the data folder. */
+  templates: string[]
   /** The question the control window is asking, if any (restore, quit, can't open). */
   ask: AskView | null
 }
@@ -89,6 +92,7 @@ export function initialState(service: Service, world: World, now: number, appSty
     service: linked,
     file: { path: null, saved: fileText(linked, null), extra: {} },
     recent: [],
+    templates: [],
     ask: null,
     library,
     screens,
@@ -293,7 +297,8 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   reset_lyric_style: isStyleAction,
   apply_style_to_all_songs: isStyleAction,
   create_service: (a) => isText(a['name']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean'),
-  open_service: (a) => isText(a['path']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean'),
+  open_service: (a) => isText(a['path']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean') &&
+    (a['template'] === undefined || typeof a['template'] === 'boolean'),
   ...MEDIA_SHAPES,
 }
 const SHAPE_OF = new Map<unknown, (action: Record<string, unknown>) => boolean>(Object.entries(SHAPES))
@@ -629,12 +634,17 @@ function replaceService(state: ShowState, action: Extract<Action, { type: 'creat
   if (state.onAir) return fail('End the show before opening another service.')
   if (!action.discard && isDirty(state)) return fail('This service has unsaved changes.')
   let opened: Opened = { service: { ...emptyService(), name: action.type === 'create_service' && action.name.trim() || 'Untitled service' }, extra: {} }
-  const path = action.type === 'open_service' ? action.path : null
+  // The file the new service belongs to: a service started from a template has none yet, so saving asks where.
+  let path = action.type === 'open_service' ? action.path : null
   if (action instanceof ImportPresentation) opened = { service: action.service, extra: {} }
   if (path !== null) {
     const read = open(path)
     if ('error' in read) return { ok: false, error: read.error, detail: read.detail }
     opened = read
+    if (action.type === 'open_service' && action.template) {
+      opened = { ...read, service: serviceFromTemplate(read.service, basename(path, '.' + EXTENSION)) }
+      path = null
+    }
   }
   const base = initialState(opened.service, state.world, now, state.appStyle, state.screens, state.library)
   return {
@@ -646,6 +656,7 @@ function replaceService(state: ShowState, action: Extract<Action, { type: 'creat
       nextScreen: state.nextScreen,
       notice: state.notice,
       ask: state.ask,
+      templates: state.templates,
       recent: path === null ? state.recent : [path, ...state.recent.filter((p) => p !== path)].slice(0, 10),
       file: { path, saved: action instanceof ImportPresentation ? '' : fileText(base.service, path, opened.extra), extra: opened.extra },
     },

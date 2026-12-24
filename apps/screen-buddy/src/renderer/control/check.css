@@ -3,18 +3,18 @@
 .check-button { position: relative; }
 .check-badge {
   min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-pill); display: inline-grid; place-items: center;
-  background: var(--color-spell); color: #16161d; font: 700 11px/1 var(--font-ui);
+  background: var(--color-spell); color: var(--color-ink); font: 700 11px/1 var(--font-ui);
 }
 .check-button .check-badge { position: absolute; top: -5px; right: -5px; }
 
 .side-panel {
-  position: fixed; top: 92px; right: 24px; bottom: 20px; z-index: 12; width: 400px; border-radius: 24px;
-  display: flex; flex-direction: column; background: rgba(30, 31, 40, 0.94);
+  position: fixed; top: 92px; right: 24px; bottom: 20px; z-index: 12; width: 400px; border-radius: var(--radius-panel);
+  display: flex; flex-direction: column; background: var(--color-panel);
 }
 .side-panel > header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 6px; }
 .side-panel .tab { display: inline-flex; align-items: center; gap: var(--space-6); }
 .side-panel .tab[aria-selected='true'] { background: var(--color-selected); color: var(--color-text); }
-.side-panel .close { border: 0; background: none; color: var(--color-mute); width: 32px; height: 32px; border-radius: 50%; font-size: 18px; }
+.side-panel .close { border: 0; background: none; color: var(--color-mute); width: 32px; height: 32px; border-radius: var(--radius-control); font-size: 18px; }
 .check-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-10); padding: 6px 16px 14px; }
 .check-panel h2, .check-panel h3, .check-panel p { margin: 0; }
 .check-panel .btn { height: 30px; padding: 0 12px; }
@@ -27,7 +27,7 @@
 .check-groups h3 { font: var(--type-subheading); margin-bottom: var(--space-8); }
 .check-groups ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .check-row {
-  display: flex; align-items: center; gap: var(--space-8); padding: 0 8px 0 12px; border-radius: 12px;
+  display: flex; align-items: center; gap: var(--space-8); padding: 0 8px 0 12px; border-radius: var(--radius-control);
   background: rgba(255, 255, 255, 0.04); content-visibility: auto; contain-intrinsic-height: auto 52px;
 }
 .check-row::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--color-mute); }

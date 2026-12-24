@@ -1,10 +1,12 @@
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import { dictionaryAlias } from './dictionary-alias'
 
 export default defineConfig({
   resolve: { alias: dictionaryAlias },
   test: {
     include: ['src/**/*.spec.ts'],
+    // Stryker runs several copies at once, and the MCP tests all need port 7412: a clash would count as a caught mutant.
+    exclude: [...configDefaults.exclude, ...(process.env['STRYKER_MUTATOR_WORKER'] === undefined ? [] : ['src/main/mcp*.spec.ts'])],
     environment: 'node',
     coverage: {
       provider: 'v8',

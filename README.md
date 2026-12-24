@@ -22,6 +22,12 @@ Use **File → Save** (⌘S) or **Save As** (⇧⌘S) to create a portable `.scr
 
 Use **File → Open** (⌘O) or **New Service** (⌘N) while off air. Opening keeps this Mac’s screen assignments, matches songs against its library and stores embedded media locally. Live cues, temporary graphics and playback positions reset. Screen Buddy automatically recovers the last working service on launch. Use Save to update the portable file explicitly.
 
+### Reuse a service as a template
+
+In Show, choose **Templates** in the Service panel. Name the current service, such as Sunday worship or Youth, and choose **Save template**. Choose a template from the same list while off air to start a new service with its order, styles, backgrounds, timers and transitions.
+
+The new service is a separate copy. **Save** asks where to put it, and editing it never changes the template. To update a template, save a service under the template's name and confirm **Replace**. Templates stay on this Mac and refer to media where it is now, so keep those files in place.
+
 ## Check spelling and the service
 
 - Words on slides, titles, lower thirds, messages and pasted notes are checked as you type. Right-click an underlined word for suggestions, **Ignore**, **Ignore in this service** or **Add to dictionary**. ⌘; goes to the next one. Spelling is checked on this Mac only, and nothing changes by itself.

@@ -57,7 +57,7 @@ export function CheckPanel(props: PanelProps) {
   const check = useCheck()
   const count = check?.findings.length ?? 0
   return (
-    <aside className="side-panel glass" aria-label="Side panel">
+    <aside className="side-panel panel" aria-label="Side panel">
       <header>
         <div className="tabs" role="tablist" aria-label="Side panel">
           <button type="button" role="tab" id="side-tab-check" className="tab" aria-selected="true" aria-controls="side-panel-check">
