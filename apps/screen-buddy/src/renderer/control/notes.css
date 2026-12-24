@@ -1,22 +1,22 @@
 /* Notes import box and review sheet (spec 9.5, 9.6). */
-.notes-scrim { position: fixed; inset: 0; z-index: 20; background: rgba(8, 9, 12, 0.6); display: grid; place-items: center; }
+.notes-scrim { position: fixed; inset: 0; z-index: 20; background: var(--color-scrim); display: grid; place-items: center; }
 .import-box {
-  width: 560px; padding: 20px; border-radius: var(--radius-panel); background: rgba(30, 31, 40, 0.94);
+  width: 560px; padding: 20px; border-radius: var(--radius-panel); background: var(--color-panel);
   display: flex; flex-direction: column; gap: 14px;
 }
 .import-box header, .notes-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .import-box h2, .notes-head h2 { margin: 0; font: var(--type-heading); }
-.import-box .sp-tabs { display: flex; gap: 2px; padding: 3px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.04); }
-.import-box [role='tab'] { height: 28px; padding: 0 12px; border: 0; border-radius: var(--radius-pill); background: none; color: var(--color-mute); font-weight: 600; }
+.import-box .sp-tabs { display: flex; gap: 2px; padding: 3px; border-radius: var(--radius-control); background: rgba(255, 255, 255, 0.04); }
+.import-box [role='tab'] { height: 28px; padding: 0 12px; border: 0; border-radius: var(--radius-control); background: none; color: var(--color-mute); font-weight: 600; }
 .import-box [role='tab'][aria-selected='true'] { background: var(--color-selected); color: var(--color-text); }
 .drop-zone {
-  min-height: 200px; border: 1.5px dashed var(--color-glass-edge); border-radius: var(--radius-card);
+  min-height: 200px; border: 1.5px dashed var(--color-edge); border-radius: var(--radius-card);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center;
 }
 .skeletons { display: flex; gap: 8px; }
 .skeleton { width: 96px; height: 54px; border-radius: var(--radius-thumb); background: rgba(255, 255, 255, 0.06); }
 .import-box textarea, .notes-card textarea {
-  min-height: 200px; background: #16161d; color: var(--color-text); border-radius: 8px; border: 1px solid var(--color-glass-edge);
+  min-height: 200px; background: var(--color-inset); color: var(--color-text); border-radius: var(--radius-input); border: 1px solid var(--color-edge);
   padding: 10px; font: var(--type-body); resize: vertical;
 }
 .notes-sheet .buttons, .import-box .buttons, .reparse .buttons { display: flex; gap: 8px; justify-content: flex-end; }
@@ -24,11 +24,11 @@
 
 .notes-sheet {
   position: relative; width: calc(100vw - 48px); height: calc(100vh - 48px); padding: 18px 20px; border-radius: var(--radius-panel);
-  background: rgba(30, 31, 40, 0.96); display: flex; flex-direction: column; gap: 12px;
+  background: var(--color-raised); display: flex; flex-direction: column; gap: 12px;
 }
 .notice-strip { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .notice-strip li { padding: 4px 10px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.05); font: var(--type-small); }
-.song-banner { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: var(--radius-card); background: rgba(255, 159, 90, 0.1); }
+.song-banner { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: var(--radius-card); background: var(--color-warn-tint); }
 .notes-columns { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px 1fr 280px; gap: 16px; }
 .notes-outline, .notes-slides, .notes-options { overflow-y: auto; min-height: 0; }
 .notes-outline ul { list-style: none; margin: 4px 0 12px; padding: 0; }
@@ -41,9 +41,9 @@
 .notes-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .notes-card {
   position: relative; min-height: 110px; padding: 10px; border-radius: var(--radius-card);
-  background: rgba(255, 255, 255, 0.04); border: 1px solid var(--color-glass-edge); display: flex; flex-direction: column; gap: 6px;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid var(--color-edge); display: flex; flex-direction: column; gap: 6px;
 }
-.notes-card.no-verse { border-color: rgba(255, 159, 90, 0.5); }
+.notes-card.no-verse { border-color: var(--color-warn-edge); }
 .notes-card .card-text { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: 0; background: none; padding: 0 22px 0 0; }
 .notes-card textarea { min-height: 90px; }
 .notes-card .anchor { position: absolute; top: 6px; right: 6px; }
@@ -51,14 +51,14 @@
 .notes-card .popover { right: 0; top: 28px; min-width: 180px; display: flex; flex-direction: column; gap: 4px; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .chip { padding: 2px 8px; border-radius: var(--radius-pill); font: 600 10.5px/1.4 var(--font-mono); background: rgba(255, 255, 255, 0.06); color: var(--color-mute); }
-.chip.warn { color: var(--color-warn); background: rgba(255, 159, 90, 0.12); }
+.chip.warn { color: var(--color-warn); background: var(--color-warn-tint); }
 .chip.mention { color: var(--color-accent); }
 .notes-options { display: flex; flex-direction: column; gap: 12px; }
 .notes-options .lines { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.notes-options .lines button { width: 30px; height: 28px; border-radius: 8px; border: 1px solid var(--color-glass-edge); background: none; }
+.notes-options .lines button { width: 30px; height: 28px; border-radius: var(--radius-input); border: 1px solid var(--color-edge); background: none; }
 .notes-options .lines button[aria-pressed='true'] { background: var(--color-selected); }
 .add-after { display: flex; flex-direction: column; gap: 4px; }
-.add-after select { height: 34px; border-radius: 8px; background: #16161d; color: var(--color-text); border: 1px solid var(--color-glass-edge); padding: 0 8px; }
+.add-after select { height: 34px; border-radius: var(--radius-input); background: var(--color-inset); color: var(--color-text); border: 1px solid var(--color-edge); padding: 0 8px; }
 .summary { padding: 12px; border-radius: var(--radius-card); font-weight: 600; }
 .check { display: flex; align-items: center; gap: 8px; }
 .notes-empty { flex: 1; overflow: auto; }

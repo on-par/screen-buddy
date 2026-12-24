@@ -79,7 +79,7 @@ function SongReview({ files, close }: { files: SongFiles; close: () => void }) {
     else setError(result?.error ?? 'Could not import the songs.')
   }
   return (
-    <dialog ref={dialog} className="song-import" aria-label="Import songs" onCancel={close}>
+    <dialog ref={dialog} className="song-import panel" aria-label="Import songs" onCancel={close}>
       <header>
         <h2>Import songs</h2>
         <label>Lines per slide{' '}
