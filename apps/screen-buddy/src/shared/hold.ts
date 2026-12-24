@@ -1,8 +1,11 @@
 // Black and Logo: what the audience sees instead of the show while the operator holds it. The show itself does not
 // change, so letting go brings back the current cue as it is by then.
+import type { FileRef } from './media'
 import type { Action, Snapshot, SnapshotLayer } from './model'
 
 export type Hold = 'black' | 'logo'
+/** The image file the Logo hold shows. */
+export type Logo = FileRef
 
 /** Holds the audience on Black or Logo, or lets go when it is already there. */
 export const toggleHold = (hold: Hold, current: Hold | null): Action => ({ type: 'set_hold', hold: current === hold ? null : hold })

@@ -2,19 +2,20 @@ import { RelinkMedia } from './media/check-service'
 import { keepArrangement } from '../shared/lyrics'
 import { graphicFor, isGraphicAction, pauseCountdown } from './graphics'
 import { isOpacity, screenNameError } from '../shared/model'
-import type { Hold } from '../shared/hold'
+import type { Hold, Logo } from '../shared/hold'
 import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, songFromLyrics, withSlideLines } from './songs'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
-import type { FileRef, VideoPlayback } from '../shared/media'
-import { applyMedia, backgroundFor, isAudioCue, isImage, MEDIA_SHAPES, videoForCue } from './media/media-show'
+import type { VideoPlayback } from '../shared/media'
+import { applyMedia, backgroundFor, isAudioCue, MEDIA_SHAPES, videoForCue } from './media/media-show'
 import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
 import { fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
 import { emptyService } from './songs'
 import { sampleService } from './sample-service'
+import { isLogo } from './hold'
 
 /** The connected displays and which one is the operator's: the display the control window is on. */
 export interface World {
@@ -53,7 +54,7 @@ export interface ShowState {
   /** What covers the audience screens, if anything; never saved. */
   hold: Hold | null
   /** The logo image for this Mac (Settings). */
-  logo: FileRef | null
+  logo: Logo | null
   /** The `.screenbuddy` file this service belongs to (null: not saved yet), its text as last read or written, and the fields this app does not know. */
   file: { path: string | null; saved: string; extra: Extra }
   /** Service files opened or saved, newest first. */
@@ -270,7 +271,7 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   restore_layer: (a) => LAYER_KINDS.includes(a['layer']),
   clear_all: () => true,
   set_hold: a => a['hold'] === null || a['hold'] === 'black' || a['hold'] === 'logo',
-  set_logo: a => a['file'] === null || isImage(a['file']),
+  set_logo: a => a['file'] === null || isLogo(a['file']),
 
   add_countdown: (a) => isText(a['title']) && (a['after'] === undefined || isText(a['after'])),
   add_text_item: (a) => isText(a['title']) && isText(a['text']) && (a['after'] === undefined || isText(a['after'])),

@@ -7,9 +7,10 @@ import { join } from 'node:path'
 import { isOpacity, type Item, type MediaRef, type Screen, type Service, type SongItem } from '../shared/model'
 import { isVideoEnd, type FileRef, type MediaItem } from '../shared/media'
 import { parseStyle, type LyricStyle } from '../shared/style'
-import { isFile, isImage, isSpec } from './media/media-show'
+import { isFile, isSpec } from './media/media-show'
 import type { ShowState } from './show'
 import { countdownTime, emptyService } from './songs'
+import { isLogo } from './hold'
 import { warn } from '../shared/warn'
 
 const VERSION = 1
@@ -161,13 +162,13 @@ function readWorkspace(path: string): { screens: Screen[]; appStyle: LyricStyle 
     const data: unknown = JSON.parse(readFileSync(path, 'utf8'))
     if (!isRecord(data)) return empty
     const { appStyle, recentServices, logo } = data
-    if (logo !== undefined && logo !== null && !isImage(logo)) console.warn('[screen-buddy] workspace-read failed code=BAD_LOGO')
+    if (logo !== undefined && logo !== null && !isLogo(logo)) console.warn('[screen-buddy] workspace-read failed code=BAD_LOGO')
     if (!isStyle(appStyle)) console.warn('[screen-buddy] workspace-read failed code=BAD_STYLE')
     return {
       screens: readScreens(data),
       appStyle: appStyle !== undefined && isStyle(appStyle) ? appStyle : null,
       recent: isTextList(recentServices) ? recentServices : [],
-      logo: isImage(logo) ? logo : null,
+      logo: isLogo(logo) ? logo : null,
     }
   } catch (error) {
     warn('workspace-read', error)

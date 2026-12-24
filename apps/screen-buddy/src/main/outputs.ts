@@ -6,7 +6,8 @@ import { stepCue } from './cues'
 import { endOfCue } from './media/media-show'
 import type { DisplayProvider } from './displays'
 import { apply, initialState, statusOf, syncWorld, withNotice, type OpenFile, type ShowState, type World } from './show'
-import { forScreen, snapshotOf, withHold } from './snapshot'
+import { forScreen, snapshotOf } from './snapshot'
+import { withHold } from './hold'
 import { buildView } from './view'
 
 /** Where a screen's output window goes. `covers` means a borderless window over the whole display. */
