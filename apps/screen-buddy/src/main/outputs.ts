@@ -185,12 +185,12 @@ export function runShow(
   let fadeEnd: ReturnType<typeof setTimeout> | undefined
   const scheduleFadeEnd = () => {
     clearTimeout(fadeEnd)
-    const { music } = state
-    if (music?.fadeAt === undefined) return
+    const fadeAt = state.music?.fadeAt
+    if (fadeAt === undefined) return
     fadeEnd = setTimeout(() => {
-      if (now() < Number(music.fadeAt) + FADE_OUT_MS) scheduleFadeEnd()
+      if (now() < fadeAt + FADE_OUT_MS) scheduleFadeEnd()
       else act({ type: 'stop_music' })
-    }, music.fadeAt + FADE_OUT_MS - now())
+    }, fadeAt + FADE_OUT_MS - now())
   }
 
   // A Stage message with a time limit takes itself down. A newer message, or dismissing it, cancels that.

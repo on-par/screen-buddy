@@ -111,6 +111,21 @@ describe('a music bed across slides (issue 16)', () => {
     expect(playing()?.clock).toMatchObject({ startAt: 10_150 })
   })
 
+  it('comes back when the last video holds its final frame, even if that video would go to the next cue', () => {
+    const { show, ok } = setUp()
+    const level = () => {
+      const music = musicCue(show.state())
+      return music && musicLevel(music, audioCue(show.state()), Date.now())
+    }
+    ok({ type: 'delete_item', itemId: 'media-4' },
+      { type: 'set_cue_video', itemId: 'media-3', slideId: 'media-3-1', end: 'advance' },
+      markBed, takeBed, { type: 'go_to_cue', itemId: 'media-3', cueIndex: 0 })
+    expect(level()).toBe(0)
+    vi.advanceTimersByTime((show.state().video?.duration ?? 0) * 1000 + 1000)
+    expect(show.state().video).toMatchObject({ playing: false })
+    expect(level()).toBeGreaterThan(0)
+  })
+
   it('takes its volume and mute from the cue, and follows the master volume', () => {
     const { show, ok } = setUp()
     ok(markBed, takeBed, next, { type: 'set_cue_video', ...bed, volume: 0.5 })
@@ -248,6 +263,7 @@ describe('how loud the bed is', () => {
     expect(musicLevel(music, cue, 10_999)).toBe(0)
     expect(musicLevel(music, cue, 11_000)).toBe(0.8)
     expect(musicLevel(music, { ...cue, clock: { playing: false, position: 3 } }, 90_000)).toBe(0)
+    expect(musicLevel(music, { ...cue, clock: { playing: false, position: 10 } }, 90_000)).toBe(0.8)
     expect(musicLevel(music, { ...cue, clock: { playing: true, startAt: 1000, loop: true } }, 90_000)).toBe(0)
   })
 

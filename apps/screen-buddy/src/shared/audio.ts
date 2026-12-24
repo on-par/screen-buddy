@@ -1,5 +1,5 @@
 // Sound output (A4, Beckett G10 and Q-Y): which device the one audio window plays to, and when it must be silent.
-import type { VideoClock } from './media'
+import { positionAt, type VideoClock } from './media'
 
 export interface AudioDevice {
   deviceId: string
@@ -78,7 +78,8 @@ export const fadeLevel = (fadeAt: number | undefined, now: number): number =>
  * comes up behind a speaker; it returns when that sound ends or another cue is taken.
  */
 export function musicLevel(music: MusicCue, cue: AudioCue | null, now: number): number {
-  const ended = cue?.clock.playing && !cue.clock.loop && now >= cue.clock.startAt + cue.duration * 1000
+  // A finished cue may also be parked on its last frame, paused at its end.
+  const ended = cue && !(cue.clock.playing && cue.clock.loop) && positionAt(cue.clock, cue.duration, now) >= cue.duration
   return cue && !ended ? 0 : music.volume * fadeLevel(music.fadeAt, now)
 }
 
