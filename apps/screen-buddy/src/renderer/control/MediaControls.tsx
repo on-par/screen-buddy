@@ -264,7 +264,7 @@ export function MediaControls({ view, audio, ...picker }: Picker & { view: Contr
     return () => clearTimeout(timer)
   }, [error])
   return (
-    <aside className="media-controls glass" aria-label="Media and sound">
+    <aside className="media-controls panel" aria-label="Media and sound">
       <h2>Media</h2>
       {pending?.context === context && <Popover label="Change live screen" onClose={() => setPending(null)}>
         <h3>{pending.description}</h3>
