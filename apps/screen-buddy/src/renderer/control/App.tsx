@@ -51,11 +51,11 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
       <CheckService view={view} audio={audio} />
       <Timers view={view} />
       <McpSettings />
-      {audio?.status === 'missing' && <span className="chip-warn">Sound output not found</span>}
+      {audio?.status === 'missing' && <span className="chip-warn" title="Sound output not found"><span>Sound output not found</span></span>}
       {view.lostChip && (
-        <span className="chip-warn" role="status">
+        <span className="chip-warn" role="status" title={view.lostChip}>
           <MonitorIcon size={14} />
-          {view.lostChip}
+          <span>{view.lostChip}</span>
         </span>
       )}
       <div className="anchor">
