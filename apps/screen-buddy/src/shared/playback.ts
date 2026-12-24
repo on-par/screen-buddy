@@ -1,6 +1,8 @@
 // Playback decisions shared by the outputs, the control previews and the audio window (Beckett G8, G11, Q-X).
 // Every window plays the same clock from main, so all of them make the same decisions here.
 
+import type { Snapshot } from './model'
+
 /** Drift limits (G11): nudge the rate past 40 ms, seek past 250 ms. */
 export const NUDGE_SECONDS = 0.04
 export const SEEK_SECONDS = 0.25
@@ -49,3 +51,10 @@ export function loadStep(takenAt: number, now: number, ready: boolean, failed: b
   if (failed || now - takenAt >= LOAD_WAIT_MS) return 'error'
   return 'hold'
 }
+
+/**
+ * A screen that was Stage and is now Full never waits for a video: the frame it would hold has the private message
+ * and notes on it (issue 17).
+ */
+export const leavesStage = (shown: Pick<Snapshot, 'stage'>, next: Pick<Snapshot, 'stage'>): boolean =>
+  shown.stage !== undefined && next.stage === undefined

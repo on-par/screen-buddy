@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LOAD_WAIT_MS, isLastFrame, loadStep, syncStep } from './playback'
+import { LOAD_WAIT_MS, isLastFrame, leavesStage, loadStep, syncStep } from './playback'
 
 describe('syncStep', () => {
   it('plays on with no change while within 40 ms of the clock', () => {
@@ -65,5 +65,15 @@ describe('loadStep', () => {
 
   it('is an error at once when loading failed', () => {
     expect(loadStep(1000, 1000, false, true)).toBe('error')
+  })
+})
+
+describe('leavesStage (issue 17)', () => {
+  const stage = { stage: { current: [], next: null, clock: false, message: 'Wrap up' } }
+  it('is true only when a Stage picture gives way to a Full one', () => {
+    expect(leavesStage(stage, {})).toBe(true)
+    expect(leavesStage(stage, stage)).toBe(false)
+    expect(leavesStage({}, stage)).toBe(false)
+    expect(leavesStage({}, {})).toBe(false)
   })
 })

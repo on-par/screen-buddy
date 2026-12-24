@@ -80,6 +80,18 @@ describe('stage views (issue 17)', () => {
     expect(show.act({ type: 'set_stage_fields', screenId: 'screen-2', fields: { next: true } })).toEqual({ ok: false, error: 'Unknown action.' })
   })
 
+  it('undoes and redoes a change of parts while live, but not a change of layout', () => {
+    const { ok, on, show } = running
+    const before = on('Band')?.stage
+    ok({ type: 'clear_layer', layer: 'slide' }, { type: 'set_stage_fields', screenId: 'screen-2', fields: STAGE_PRESETS.sermon })
+    ok({ type: 'undo' }, { type: 'undo' })
+    expect(on('Band')?.stage).toEqual(before)
+    ok({ type: 'redo' }, { type: 'redo' })
+    expect(show.view().screens[1]?.stage).toEqual(STAGE_PRESETS.sermon)
+    ok({ type: 'set_screen_layout', screenId: 'screen-2', layout: 'full' })
+    expect(show.act({ type: 'undo' })).toEqual({ ok: false, error: 'End the show before undoing screen changes.' })
+  })
+
   it('comes back with the same view and cue after its display is unplugged', () => {
     const { on, displays } = running
     const before = on('Pulpit')
@@ -118,9 +130,19 @@ describe('stage message (issue 17)', () => {
 
   it('goes away with the screen it was for', () => {
     const { ok, show } = running
-    ok(send('Wrap up', 'screen-3'), { type: 'end_show' }, { type: 'remove_screen', screenId: 'screen-2' })
+    ok(send('For everyone'), { type: 'end_show' }, { type: 'remove_screen', screenId: 'screen-2' })
+    expect(show.view().stageMessage?.text).toBe('For everyone')
+    ok(send('Wrap up', 'screen-3'))
     expect(show.view().stageMessage?.text).toBe('Wrap up')
     ok({ type: 'remove_screen', screenId: 'screen-3' })
+    expect(show.view().stageMessage).toBeNull()
+  })
+
+  it('goes away when adding the screen it was for is undone', () => {
+    const { ok, show } = running
+    ok({ type: 'end_show' }, { type: 'add_screen', name: 'Choir', layout: 'stage', target: { type: 'window' } })
+    ok(send('Stand up', 'screen-4'), { type: 'undo' })
+    expect(show.view().screens.map((s) => s.name)).not.toContain('Choir')
     expect(show.view().stageMessage).toBeNull()
   })
 

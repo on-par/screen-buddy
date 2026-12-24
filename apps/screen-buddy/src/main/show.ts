@@ -1,4 +1,4 @@
-import { stageMessageFor, type StageMessage } from './stage'
+import { messageOn, stageMessageFor, type StageMessage } from './stage'
 import { isStageFields } from '../shared/stage'
 import { RelinkMedia } from './media/check-service'
 import { keepArrangement } from '../shared/lyrics'
@@ -362,15 +362,18 @@ function samePicture(current: Item, restored: Item | undefined): boolean {
   return current.sections === restored.sections && current.style === restored.style && current.background === restored.background
 }
 
+const withoutStage = (screens: Screen[]): string => JSON.stringify(screens.map(s => ({ ...s, stage: undefined })))
+
 function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Applied {
   const target = state[direction].at(-1)
   if (!target) return fail('Nothing to ' + direction + '.')
   const other = direction === 'undo' ? 'redo' : 'undo'
   const { service } = state
   if ('screens' in target) {
-    if (state.onAir) return fail('End the show before undoing screen changes.')
+    // What a Stage screen shows changes live, so it also comes back live.
+    if (state.onAir && withoutStage(state.screens) !== withoutStage(target.screens)) return fail('End the show before undoing screen changes.')
     return { ok: true, state: syncWorld({
-      ...state, screens: target.screens,
+      ...state, screens: target.screens, stageMessage: messageOn(target.screens, state.stageMessage),
       [direction]: state[direction].slice(0, -1),
       [other]: [...state[other], { screens: state.screens }],
     }, state.world, now) }
@@ -423,8 +426,7 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       if (state.onAir) return fail('End the show before removing a screen.')
       const screens = state.screens.filter(s => s.id !== action.screenId)
       if (screens.length === state.screens.length) return fail('No such screen.')
-      const stageMessage = state.stageMessage?.screenId === action.screenId ? null : state.stageMessage
-      return { ok: true, state: syncWorld({ ...state, screens, stageMessage }, state.world, now) }
+      return { ok: true, state: syncWorld({ ...state, screens, stageMessage: messageOn(screens, state.stageMessage) }, state.world, now) }
     }
     case 'rename_screen':
     case 'add_screen': {

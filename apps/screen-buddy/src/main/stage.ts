@@ -55,3 +55,7 @@ export function stageMessageFor(
   if (action.screenId !== null && !stages.some((s) => s.id === action.screenId)) return 'Choose a Stage screen.'
   return { text, screenId: action.screenId, until: action.seconds ? now + action.seconds * 1000 : null }
 }
+
+/** The message, unless the one screen it was for is not in `screens` any more. */
+export const messageOn = (screens: Screen[], message: StageMessage | null): StageMessage | null =>
+  message && (message.screenId === null || screens.some((s) => s.id === message.screenId)) ? message : null
