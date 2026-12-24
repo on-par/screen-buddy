@@ -398,6 +398,20 @@ describe('service templates', () => {
     expect(titles()).toEqual(['Grace'])
   })
 
+  it('a taken name asks before replacing, even when its accents are stored differently', () => {
+    const data = folder()
+    const { session, show, answer } = launch(data)
+    const copied = 'Noël'.normalize('NFD')
+    mkdirSync(join(data, 'templates'))
+    writeFileSync(templateFile(data, copied), 'copied in')
+    expect(session.saveTemplate('Noël'.normalize('NFC'))).toEqual({ ok: true })
+    expect(show.view().ask?.title).toBe(`Replace the template ${copied}?`)
+    expect(readFileSync(templateFile(data, copied), 'utf8')).toBe('copied in')
+    answer('replace')
+    expect(show.view().templates).toEqual([copied])
+    expect(readFileSync(templateFile(data, copied), 'utf8')).not.toBe('copied in')
+  })
+
   it('refuses a name that cannot be a file name, and saves nothing', () => {
     const { session, show } = launch(folder())
     const characters = 'Use a name without \\ / : * ? " < > | or a leading dot.'

@@ -19,6 +19,9 @@ const TEMPLATE_FAILED = "Couldn't save the template."
 /** The recovery file's own field: the service file the work belongs to (null: never saved). */
 const BELONGS_TO = 'recoveryFor'
 
+/** The Mac's disk ignores case and how accents are stored: names with the same key are one file. */
+const fileKey = (name: string) => name.normalize('NFC').toLowerCase()
+
 /** Reads and checks a service file; the door `open_service` reads through. */
 export function readServiceFile(path: string): Opened | OpenError {
   let text: string
@@ -239,7 +242,7 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
       }
       if (template.length > 80) return { ok: false, error: 'Use a shorter name.' }
       listTemplates() // a template copied in since launch counts as taken
-      const taken = show.state().templates.find(t => t.toLowerCase() === template.toLowerCase())
+      const taken = show.state().templates.find(t => fileKey(t) === fileKey(template))
       if (taken === undefined) return writeTemplate(template)
       ask({ kind: 'replace-template', name: taken }, {
         title: `Replace the template ${taken}?`,
