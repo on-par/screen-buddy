@@ -52,7 +52,7 @@ function start(): void {
     minHeight: 800,
     title: 'Screen Buddy',
     show: false,
-    backgroundColor: '#0d0e12',
+    backgroundColor: '#0B0C0F',
     webPreferences: { ...securePreferences('control'), backgroundThrottling: !seam.headless },
   })
   controlContents = control.webContents

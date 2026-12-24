@@ -53,7 +53,7 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
     }
   }
   return (
-    <aside className="order glass" aria-label="Service order">
+    <aside className="order panel" aria-label="Service order">
       <header>
         <h2>Service</h2>
         <button type="button" className="btn primary" onClick={() => open('add')}>Add item</button>
