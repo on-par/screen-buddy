@@ -11,7 +11,6 @@ import { McpSettings } from './McpSettings'
 import { CheckService } from './CheckService'
 import { Timers } from './Timers'
 import { ShortcutsHelp } from './ShortcutsHelp'
-import { hint } from '../../shared/shortcuts'
 import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
 import { MediaDrop } from './MediaDrop'
@@ -38,7 +37,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
         <button type="button" className="tab" aria-current={tab === 'screens' ? 'page' : undefined} onClick={() => setTab('screens')}>Screens</button>
       </nav>
       {tab === 'build' && lines && <Lines lines={lines} setLines={setLines} />}
-      <button type="button" className="btn style-button" title={hint('style')} onClick={onStyle}>
+      <button type="button" className="btn style-button" title="Lyric style (T)" onClick={onStyle}>
         Style
       </button>
       {tab === 'show' && <select className="btn transition" aria-label="Transition" title="How one slide changes to the next"
