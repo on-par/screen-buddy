@@ -3,8 +3,8 @@ import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
-  // The packaged app ships only out/, so the notes readers (fflate, unpdf) are bundled into main.
-  main: { build: { externalizeDeps: { exclude: ['fflate', 'unpdf'] } } },
+  // The packaged app ships only out/, so the notes readers (fflate, unpdf) and the AI SDK are bundled into main.
+  main: { build: { externalizeDeps: { exclude: ['fflate', 'unpdf', 'ai', '@ai-sdk/anthropic', '@ai-sdk/openai', '@ai-sdk/xai', 'zod'] } } },
   // Sandboxed preloads must be single CommonJS files.
   preload: {
     build: {

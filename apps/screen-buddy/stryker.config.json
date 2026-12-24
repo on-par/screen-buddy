@@ -34,7 +34,15 @@
     "src/shared/audio.ts",
     "src/shared/notes.ts",
     "src/shared/scripture.ts",
-    "src/main/notes-read.ts"
+    "src/main/notes-read.ts",
+    "src/main/assistant/gate.ts",
+    "src/main/assistant/impact.ts",
+    "src/main/assistant/recorder.ts",
+    "src/main/assistant/activity.ts",
+    "src/main/assistant/scripture-guard.ts",
+    "src/main/assistant/session.ts",
+    "src/main/assistant/vault.ts",
+    "src/main/assistant/command.ts"
   ],
   "reporters": [
     "clear-text",

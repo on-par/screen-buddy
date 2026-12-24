@@ -1,0 +1,58 @@
+// What the room sees, worked out from the state alone: used to tell the operator which screens an action changes, and
+// to catch an edit that would reach a live screen.
+import { stepCue } from '../cues'
+import { endOfCue } from '../media/media-show'
+import { joinNames, statusOf, type ShowState } from '../show'
+import { forScreen, snapshotOf } from '../snapshot'
+
+/** What each open output shows, by screen id. Empty off air. */
+function pictures(state: ShowState): Map<string, string> {
+  const shown = new Map<string, string>()
+  if (!state.onAir) return shown
+  const full = snapshotOf(state.service, 0, state.appStyle, state.video)
+  const next = stepCue(state.service, state.selectedItemId, 1)
+  for (const screen of state.screens) {
+    const status = statusOf(screen, state)
+    if (status !== 'live' && status !== 'opening') continue
+    const { layers, stage } = forScreen(full, next, screen.layout)
+    shown.set(screen.id, JSON.stringify([layers, stage, screen.target]))
+  }
+  return shown
+}
+
+/** Names of the screens that look different after than before. */
+function screensChanged(before: ShowState, after: ShowState): string[] {
+  const was = pictures(before)
+  const is = pictures(after)
+  return [...new Set([...before.screens, ...after.screens].filter((s) => was.get(s.id) !== is.get(s.id)).map((s) => s.name))]
+}
+
+/** The cue that goes on screen by itself when the playing video ends, as far as the room can tell. */
+function upNext(state: ShowState): string | null {
+  if (!state.onAir || !state.video || endOfCue(state.service, state.video) !== 'advance') return null
+  return JSON.stringify(stepCue(state.service, state.selectedItemId, 1)?.slide ?? null)
+}
+
+/** What the room would see or hear differently, as plain sentences. Empty when nothing changes. */
+export function effects(before: ShowState, after: ShowState): string[] {
+  const names = screensChanged(before, after)
+  return [
+    ...(names.length ? [`${joinNames(names)} ${names.length === 1 ? 'changes' : 'change'}.`] : []),
+    // A sound cue draws nothing, so its playback is compared by itself.
+    ...(before.onAir && JSON.stringify(before.video) !== JSON.stringify(after.video) ? ['What is playing changes.'] : []),
+    ...(before.video === after.video && upNext(before) !== upNext(after) ? ['The cue that follows this video by itself changes.'] : []),
+  ]
+}
+
+/** What a waiting card rests on: if any of this changes, the card no longer describes what would happen (spec 11.5). */
+export function stamp(state: ShowState): string {
+  const { service, screens, onAir, documentId } = state
+  return JSON.stringify([
+    documentId, onAir, service.live, service.layers, service.transition,
+    screens.map((s) => {
+      const status = statusOf(s, state)
+      // An output that finishes opening is the same screen.
+      return [s.id, s.name, s.layout, s.target, status === 'opening' ? 'live' : status]
+    }),
+  ])
+}

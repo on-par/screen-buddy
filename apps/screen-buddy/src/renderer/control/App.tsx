@@ -8,6 +8,7 @@ import type { ControlView } from '../../shared/view'
 import { CueRail } from './CueRail'
 import { MonitorIcon } from './icons'
 import { McpSettings } from './McpSettings'
+import { AssistantDock, AssistantToggle } from './assistant/AssistantDock'
 import { CheckService } from './CheckService'
 import { Timers } from './Timers'
 import { ServiceOrder } from './ServiceOrder'
@@ -50,6 +51,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
       <CheckService view={view} audio={audio} />
       <Timers view={view} />
       <McpSettings />
+      <AssistantToggle />
       {audio?.status === 'missing' && <span className="chip-warn">Sound output not found</span>}
       {view.lostChip && (
         <span className="chip-warn" role="status">
@@ -342,6 +344,7 @@ export function App() {
           }}
         />
       )}
+      <AssistantDock />
       {toast && <Toast key={toast.id} text={toast.text} undo={toast.undo === true} />}
       {view.ask && <Ask key={view.ask.id} ask={view.ask} />}
     </>

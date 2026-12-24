@@ -34,6 +34,16 @@ Use **File → Open** (⌘O) or **New Service** (⌘N) while off air. Opening ke
 - Select a video and set **At end** to **Hold last frame** (the default), **Loop**, **Clear slide** or **Next cue**. The setting applies in rehearsal and live. **Next cue** holds the last frame if the video ends the service.
 - Open **Timers** to start a preset or save a duration or local deadline in the service. One timer at a time occupies the overlay on Full and Stage screens. **Hide** keeps it counting. Duration timers can pause and resume. A deadline counts down to the next occurrence of the chosen local time.
 
+## Assistant
+
+The assistant can build the service and run it with you. It uses your own account with Claude, ChatGPT or Grok, and your provider bills you.
+
+1. Choose the sparkle button on the toolbar, then **Open settings**. Choose **Add API key** beside a provider and paste a key from its site. A chat subscription is not the same as API access. The key is encrypted on this Mac and only its last four characters are shown.
+2. Ask in plain words, such as "Add a five minute countdown before the first song". The provider receives your messages and the parts of the service it reads.
+3. While you are live, anything that would change a screen waits for you. Read the card, then choose **Allow** or **Deny**. It expires after one minute.
+
+**Activity** lists what the assistant, MCP clients and you did. Use **Undo** there while a change is still the latest. The assistant can't write or change Bible text, and it can be wrong about that in both directions: check anything it adds, and paste a song yourself if it refuses one.
+
 ## MCP control
 
 MCP starts off. Choose **MCP** on the toolbar. For local use, keep **This Mac only** and choose **Enable MCP**. Copy the URL and token into a Streamable HTTP client with the header `Authorization: Bearer <token>`.

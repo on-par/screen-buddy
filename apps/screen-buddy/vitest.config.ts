@@ -16,6 +16,7 @@ export default defineConfig({
         'src/main/output-window.ts',
         'src/main/pages.ts',
         'src/main/media/media-main.ts',
+        'src/main/assistant/assistant-main.ts',
         'src/main/media/fake-audio.ts',
         'src/preload/**',
         'src/renderer/**',

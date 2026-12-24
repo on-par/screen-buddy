@@ -1,3 +1,4 @@
+import type { AssistantBridge } from '../shared/assistant'
 import type { MediaCheck } from '../shared/check-service'
 import type { McpCopyField, McpStatus } from '../shared/mcp'
 import type { AudioDevice, AudioPlan, AudioView } from '../shared/audio'
@@ -8,6 +9,8 @@ import type { NotesDoc } from '../shared/notes'
 // What the preload scripts expose to the pages.
 declare global {
   interface Window {
+    /** The in-app assistant (control window). */
+    assistant: AssistantBridge
     mcp: {
       copy(field: McpCopyField): Promise<boolean>
       status(): Promise<McpStatus>

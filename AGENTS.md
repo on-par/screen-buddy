@@ -9,6 +9,7 @@ How to work in this repo, for coding agents and people.
 - Saving: the service is a `.screenbuddy` file (`src/main/service-file.ts`: format, relative media paths, checks). `src/main/service-session.ts` does ⌘S, the recovery file (`recovery/session.json`, 2 s after a change, gone after a clean quit), "Restore last session?" and the quit questions. The data folder keeps `songs.json` (library) and `workspace.json` (screens, all-songs style, recent services) (`src/main/saved.ts`). At start the app reopens the last service file. e2e runs pass `--user-data-dir` so they never touch the real one, and stub the native Save and Open dialogs (`pickNext` in `e2e/app.ts`).
 - `examples/`: example `.screenbuddy` files, checked by the `schema` stage.
 - `src/main/media/`: media cues, the default background, the `sb-media` door, the audio window and the sound output port (ADR-005). `src/renderer/audio/` is the hidden audio window; `src/renderer/media-pool.ts` holds each page's muted media elements.
+- `src/main/assistant/`: the in-app assistant (ADR-007). `catalog.ts` is all it can do, `gate.ts` decides and asks, `scripture-guard.ts` refuses Bible text, `session.ts` is the chat, `vault.ts` the keys, `activity.ts` the log. A catalog entry that puts words on a slide needs `writes`. The panel is `src/renderer/control/assistant/`. e2e scripts the provider with `SCREEN_BUDDY_ASSISTANT_SCRIPT`; no test calls a real one.
 - `packages/`: shared packages (`@buddy/*`), pure data and functions only. Empty in M0.
 - `docs/adr/`: decisions.
 
@@ -28,7 +29,7 @@ CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck,
 
 - Display logic goes through the `DisplayProvider` port (`src/main/displays.ts`), never Electron's `screen` directly. Sound outputs go through the `AudioOutputPort` (`src/main/media/audio-output.ts`); unit tests use `FakeAudioOutputs`. Unit tests use `FakeDisplays`; e2e tests use the JSON-file provider (`SCREEN_BUDDY_E2E=1` plus `SCREEN_BUDDY_FAKE_DISPLAYS`, ignored when packaged).
 - Every change to the show goes through the action layer (`apply` in `src/main/show.ts`, spec 10.6 names). IPC is one door to it; new doors call the same actions.
-- The files excluded from coverage (`index.ts`, `electron-displays.ts`, `output-window.ts`, `pages.ts`, `media/media-main.ts`, `src/preload/**`, `src/renderer/**`) stay thin adapters with no business logic: they render state and send actions.
+- The files excluded from coverage (`index.ts`, `electron-displays.ts`, `output-window.ts`, `pages.ts`, `media/media-main.ts`, `assistant/assistant-main.ts`, `src/preload/**`, `src/renderer/**`) stay thin adapters with no business logic: they render state and send actions.
 - Tests describe behaviour a user could observe (which window opens on which display). No tests of private functions, internal state or call counts.
 - No silent error swallowing: every catch or fallback logs one warn line with the identifier and the error code, never a body or a token.
 - Renderers keep `contextIsolation`, `sandbox` and no Node integration. Permissions go through one rule (`mayUse` in `src/main/index.ts`): `local-fonts` for the control window only (Beckett Q-U); `media` and `speaker-selection` for the audio window only. Media loads only through the `sb-media` scheme; outputs are always muted.
@@ -50,4 +51,5 @@ CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck,
 - Screen states `missing` ("Display not found"), `opening` and `error` ("Couldn't open output"); the banner's Review button (needs the Screens view).
 - Dragging, resizing, panning and zooming screen cards; removing and renaming screens.
 - The "Text too long" cue badge (text is already fitted down to 60% and clipped below that).
-- The Assistant, MCP and the network API, themes other than the default.
+- Assistant: the Check tab, Looks, routing, themes, adding and deleting single slides, and comparing with a real Bible in the scripture guard.
+- The network API, themes other than the default.
