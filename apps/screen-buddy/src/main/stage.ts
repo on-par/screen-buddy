@@ -55,3 +55,11 @@ export function stageMessageFor(
   if (action.screenId !== null && !stages.some((s) => s.id === action.screenId)) return 'Choose a Stage screen.'
   return { text, screenId: action.screenId, until: action.seconds ? now + action.seconds * 1000 : null }
 }
+
+/** Takes the message down when no Stage screen is left to show it, so it can't come back by itself later. */
+export function keepStageMessage(state: ShowState): ShowState {
+  const { stageMessage, screens } = state
+  if (!stageMessage) return state
+  const shown = screens.some((s) => s.layout === 'stage' && (stageMessage.screenId === null || stageMessage.screenId === s.id))
+  return shown ? state : { ...state, stageMessage: null }
+}

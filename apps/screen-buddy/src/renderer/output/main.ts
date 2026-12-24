@@ -17,21 +17,26 @@ const PICTURE = 960
 const small = document.createElement('canvas')
 
 /** A small JPEG of what was just drawn. Scaling happens on the GPU, so the show never waits for it. Call right after a draw. */
-function capture(isPrivate: boolean): void {
+function capture(request: number, isPrivate: boolean): void {
+  const failed = (error: unknown): void => {
+    warn('output-picture', error)
+    window.output.captured(request, null, isPrivate)
+  }
   const scale = Math.min(1, PICTURE / Math.max(canvas.width, canvas.height))
   small.width = Math.max(1, Math.round(canvas.width * scale))
   small.height = Math.max(1, Math.round(canvas.height * scale))
-  small.getContext('2d')?.drawImage(canvas, 0, 0, small.width, small.height)
+  const ctx = small.getContext('2d')
+  if (!ctx) {
+    failed(Object.assign(new Error('No 2D context'), { code: 'NO_CONTEXT' }))
+    return
+  }
+  ctx.drawImage(canvas, 0, 0, small.width, small.height)
   small.toBlob((blob) => {
     if (!blob) {
-      console.warn('[screen-buddy] output-picture failed code=NO_BLOB')
-      window.output.captured(null, isPrivate)
+      failed(Object.assign(new Error('No picture'), { code: 'NO_BLOB' }))
       return
     }
-    blob.arrayBuffer().then(
-      (jpeg) => window.output.captured(jpeg, isPrivate),
-      (error: unknown) => warn('output-picture', error),
-    )
+    blob.arrayBuffer().then((jpeg) => window.output.captured(request, jpeg, isPrivate), failed)
   }, 'image/jpeg', 0.7)
 }
 
@@ -46,9 +51,9 @@ if (compositor) {
   window.output.onSnapshot((next) => {
     snapshot = next
   })
-  let wanted = false
-  window.output.onCapture(() => {
-    wanted = true
+  let wanted: number | null = null
+  window.output.onCapture((request) => {
+    wanted = request
   })
   const frame = (ms: number): void => {
     const now = Date.now()
@@ -59,9 +64,9 @@ if (compositor) {
     const width = Math.round(canvas.clientWidth * devicePixelRatio)
     const height = Math.round(canvas.clientHeight * devicePixelRatio)
     const drawn = compositor.draw(shown, width, height, ms / 1000)
-    if (wanted) {
-      wanted = false
-      capture(Boolean(shown.stage))
+    if (wanted !== null) {
+      capture(wanted, Boolean(shown.stage))
+      wanted = null
     }
     const layers = drawn.layers.map((l, i) => {
       const layer = shown.layers[i]

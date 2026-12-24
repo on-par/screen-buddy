@@ -26,6 +26,7 @@ export function watchPictures(capture: Capture, now: () => number = Date.now) {
   const take = (screenId: string): void => {
     const at = now()
     if (at - (taking.get(screenId) ?? -Infinity) < TOO_LONG || at - (asked.get(screenId) ?? -Infinity) < EVERY) return
+    if (taking.has(screenId)) warn(`watch-picture ${screenId}`, Object.assign(new Error('No answer'), { code: 'TIMEOUT' }))
     taking.set(screenId, at)
     asked.set(screenId, at)
     capture(screenId).then((picture) => {

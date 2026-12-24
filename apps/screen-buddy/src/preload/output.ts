@@ -6,9 +6,10 @@ contextBridge.exposeInMainWorld('output', {
   onSnapshot(listener: (snapshot: Snapshot) => void): void {
     ipcRenderer.on('output:snapshot', (_event, snapshot: Snapshot) => listener(snapshot))
   },
-  onCapture(listener: () => void): void {
-    ipcRenderer.on('output:capture', () => listener())
+  onCapture(listener: (request: number) => void): void {
+    ipcRenderer.on('output:capture', (_event, request: number) => listener(request))
   },
-  captured: (jpeg: ArrayBuffer | null, isPrivate: boolean): void => ipcRenderer.send('output:captured', jpeg, isPrivate),
+  captured: (request: number, jpeg: ArrayBuffer | null, isPrivate: boolean): void =>
+    ipcRenderer.send('output:captured', request, jpeg, isPrivate),
   report: (frame: FrameReport): void => ipcRenderer.send('output:frame', frame),
 })

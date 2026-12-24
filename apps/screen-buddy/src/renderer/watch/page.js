@@ -24,6 +24,8 @@ const STALE = 4000
 const tiles = new Map()
 const page = { watching: false, loaded: false }
 
+/** One line per failure: where, and the error's name, never what was sent. @param {string} where @param {unknown} error */
+const warn = (where, error) => console.warn(`[screen-buddy] ${where} failed code=${error instanceof Error ? error.name : typeof error}`)
 /** @param {number} ms */
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms) })
 /** @param {string} path @param {RequestInit} [options] */
@@ -58,7 +60,7 @@ async function join(what) {
   try {
     res = await ask('/join', { method: 'POST', body: JSON.stringify(what) })
   } catch (error) {
-    console.warn('[screen-buddy] join failed', error)
+    warn('join', error)
     return askForCode('Can’t reach Screen Buddy. Check that this device is on the same Wi-Fi.')
   }
   if (res.status === 429) return askForCode('Too many wrong codes. Wait a minute, or scan the QR code.')
@@ -87,7 +89,8 @@ function makeTile(screen) {
   caption.append(name, live)
   button.append(picture, caption)
   button.addEventListener('click', () => {
-    if (!chosen()) location.hash = `screen=${encodeURIComponent(screen.id)}`
+    // Not by the address: it can still name a screen that has since been removed.
+    if (!document.body.classList.contains('one')) location.hash = `screen=${encodeURIComponent(screen.id)}`
   })
   return { button, img, detail, name, live, version: '', fresh: 0, screen }
 }
@@ -120,7 +123,7 @@ function render() {
     detail.hidden = !text
     live.hidden = !(fresh && tile.version)
   }
-  if (page.loaded && !tiles.size) say('No screens yet. Add one in Screen Buddy.')
+  if (page.loaded && !tiles.size && notice.hidden) say('No screens yet. Add one in Screen Buddy.')
 }
 
 /** Keeps the list of screens current. */
@@ -130,7 +133,7 @@ async function screens() {
       try {
         const res = await ask('/screens')
         if (res.status === 401) return askForCode('Watching was turned off or restarted. Enter the code shown now.')
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        if (!res.ok) throw Object.assign(new Error('Refused'), { name: `HTTP_${res.status}` })
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
         const found = /** @type {WatchedScreen[]} */ (await res.json())
         for (const [id, tile] of tiles) {
@@ -156,7 +159,7 @@ async function screens() {
         page.loaded = true
         say('')
       } catch (error) {
-        console.warn('[screen-buddy] screens failed', error)
+        warn('screens', error)
         say(NO_ANSWER)
       }
     }
@@ -176,20 +179,25 @@ async function pictures(id, tile) {
           const blob = await res.blob()
           const before = tile.img.src
           tile.img.src = URL.createObjectURL(blob)
-          await tile.img.decode()
-          URL.revokeObjectURL(before)
+          await tile.img.decode().finally(() => URL.revokeObjectURL(before))
           tile.img.hidden = false
           tile.version = res.headers.get('X-Picture') ?? ''
         }
         if (res.status === 200 || res.status === 204) tile.fresh = Date.now()
         render()
       } catch (error) {
-        console.warn('[screen-buddy] picture failed', error)
+        warn(`picture ${id}`, error)
       }
     }
     await wait(250)
   }
 }
+
+// A picture goes stale while a request hangs or the phone sleeps, so check on a clock of its own and on waking.
+const recheck = () => { if (page.watching) render() }
+setInterval(recheck, 500)
+document.addEventListener('visibilitychange', recheck)
+window.addEventListener('pageshow', recheck)
 
 function start() {
   form.hidden = true
@@ -216,7 +224,7 @@ if (key) {
   void join({ key })
 } else {
   const res = await ask('/screens').catch((/** @type {unknown} */ error) => {
-    console.warn('[screen-buddy] screens failed', error)
+    warn('screens', error)
     return null
   })
   if (res?.status === 401) askForCode()

@@ -1,4 +1,4 @@
-import { stageMessageFor, type StageMessage } from './stage'
+import { keepStageMessage, stageMessageFor, type StageMessage } from './stage'
 import { isStageFields } from '../shared/stage'
 import { basename } from 'node:path'
 import { RelinkMedia } from './media/check-service'
@@ -324,8 +324,10 @@ export function apply(state: ShowState, input: unknown, now: number, open: OpenF
   if (action?.type === 'create_service' || action?.type === 'open_service') return replaceService(state, action, now, open)
   const result = perform(state, action, now)
   if (!result.ok) return result
+  // What a Stage screen shows is changed mid-show, so it is not an undo step: one could not be undone live, and would block the rest.
+  if (action?.type === 'set_stage_fields') return result
   if (result.state.screens !== state.screens) {
-    return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), { screens: state.screens }], redo: [] } }
+    return { ok: true, state: { ...keepStageMessage(result.state), undo: [...state.undo.slice(-99), { screens: state.screens }], redo: [] } }
   }
   if (action?.type === 'clear_layer' || action?.type === 'restore_layer' || action?.type === 'clear_all') {
     const flags = state.service.layers.filter(l => result.state.service.layers.some(r => r.kind === l.kind && r.cleared !== l.cleared))
@@ -374,8 +376,13 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
   const { service } = state
   if ('screens' in target) {
     if (state.onAir) return fail('End the show before undoing screen changes.')
+    // Choices of what a Stage screen shows are not undo steps, so they stay as they are now.
+    const screens = target.screens.map((screen) => {
+      const stage = state.screens.find(s => s.id === screen.id)?.stage
+      return stage ? { ...screen, stage } : screen
+    })
     return { ok: true, state: syncWorld({
-      ...state, screens: target.screens,
+      ...keepStageMessage({ ...state, screens }),
       [direction]: state[direction].slice(0, -1),
       [other]: [...state[other], { screens: state.screens }],
     }, state.world, now) }
@@ -428,8 +435,7 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       if (state.onAir) return fail('End the show before removing a screen.')
       const screens = state.screens.filter(s => s.id !== action.screenId)
       if (screens.length === state.screens.length) return fail('No such screen.')
-      const stageMessage = state.stageMessage?.screenId === action.screenId ? null : state.stageMessage
-      return { ok: true, state: syncWorld({ ...state, screens, stageMessage }, state.world, now) }
+      return { ok: true, state: syncWorld({ ...state, screens }, state.world, now) }
     }
     case 'rename_screen':
     case 'add_screen': {

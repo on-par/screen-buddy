@@ -43,7 +43,7 @@ CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck,
 
 - A separate `build` stage in verify (today the e2e stage builds).
 - Matching a display by label plus pixel size when its id changes (spec 14.2). Today only the same display id brings a lost screen back.
-- Screens view (its tab is inert), Looks and the routing UI (dragging layers, wires), Stage layout.
+- Screens view (its tab is inert), Looks and the routing UI (dragging layers, wires).
 - Build: Edit lyrics (8.7), changing lines per slide of a song already in the service (8.6, AC 11), dragging sections and undo for non-item edits. `list_fonts` as a catalog action (the control window lists fonts itself until the API door exists). The Lyric style panel's Background tab (A2), the bright-background hint and the font-missing warning.
 - Lower third and Overlay content (their pucks are empty), the Timers card, the Fade transition (Cut only).
 - Media: drag and drop, thumbnails and the Media dock, Find file ("Media not found"), audio cues; video end modes other than hold the last frame, scrubbing, the test tone, Check service rows, per-song background overrides in the UI, dim and opacity controls.

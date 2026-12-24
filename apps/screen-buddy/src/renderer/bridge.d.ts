@@ -66,9 +66,9 @@ declare global {
     output: {
       onSnapshot(listener: (snapshot: Snapshot) => void): void
       report(frame: FrameReport): void
-      /** A watching device wants a picture of what is on screen now. */
-      onCapture(listener: () => void): void
-      captured(jpeg: ArrayBuffer | null, isPrivate: boolean): void
+      /** A watching device wants a picture of what is on screen now. The answer carries the same request number. */
+      onCapture(listener: (request: number) => void): void
+      captured(request: number, jpeg: ArrayBuffer | null, isPrivate: boolean): void
     }
   }
 }

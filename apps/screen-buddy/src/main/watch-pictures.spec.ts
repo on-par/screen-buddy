@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { watchPictures, type Picture } from './watch-pictures'
 
 const picture = (text: string, isPrivate = false): Picture => ({ jpeg: Buffer.from(text), isPrivate })
@@ -15,6 +15,8 @@ function setUp() {
   }
   return { clock, asked, pictures, answer }
 }
+
+afterEach(() => { vi.restoreAllMocks() })
 
 describe('pictures for watching devices', () => {
   it('takes one picture at a time per screen, however many devices ask, and at most four a second', async () => {
@@ -47,6 +49,7 @@ describe('pictures for watching devices', () => {
   })
 
   it('stops trusting a picture after three seconds, and tries again when a stuck window never answers', async () => {
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const { clock, asked, pictures, answer } = setUp()
     pictures.current('a')
     await answer(picture('one'))
@@ -61,6 +64,7 @@ describe('pictures for watching devices', () => {
     clock.now += 1
     pictures.current('a')
     expect(asked).toHaveLength(3)
+    expect(log.mock.calls).toEqual([['[screen-buddy] watch-picture a failed code=TIMEOUT']])
     // The stuck window's old answer comes at last: too late to count.
     await answer(picture('old'), 1)
     expect(pictures.current('a')).toBeNull()

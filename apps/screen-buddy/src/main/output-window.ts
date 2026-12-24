@@ -2,6 +2,7 @@ import { BrowserWindow, ipcMain, webContents } from 'electron'
 import type { FrameReport, Snapshot } from '../shared/model'
 import type { OutputWindows, Placement } from './outputs'
 import type { Picture } from './watch-pictures'
+import { warn } from '../shared/warn'
 import { loadPage, securePreferences } from './pages'
 
 export interface OutputReport {
@@ -19,7 +20,7 @@ export interface OutputReport {
  */
 export function outputWindows(small: boolean, headless = false): OutputWindows & {
   reports(): OutputReport[]
-  /** What a screen shows now, for watching devices. Never answers if its window is stuck or closes first. */
+  /** What a screen shows now, for watching devices. Null when there is none; never answers if its window is stuck. */
   capture(screenId: string): Promise<Picture | null>
 } {
   const reports = new Map<number, OutputReport>()
@@ -28,10 +29,14 @@ export function outputWindows(small: boolean, headless = false): OutputWindows &
     if (report) report.frame = frame
   })
 
-  const capturing = new Map<number, (picture: Picture | null) => void>()
-  ipcMain.on('output:captured', (event, jpeg: ArrayBuffer | null, isPrivate: boolean) => {
-    capturing.get(event.sender.id)?.(jpeg && { jpeg: Buffer.from(jpeg), isPrivate })
+  // The picture each window was last asked for. The request number keeps a late answer from passing as the newer one.
+  const capturing = new Map<number, { request: number; done(picture: Picture | null): void }>()
+  let request = 0
+  ipcMain.on('output:captured', (event, answered: number, jpeg: ArrayBuffer | null, isPrivate: boolean) => {
+    const waiting = capturing.get(event.sender.id)
+    if (waiting?.request !== answered) return
     capturing.delete(event.sender.id)
+    waiting.done(jpeg && { jpeg: Buffer.from(jpeg), isPrivate })
   })
 
   return {
@@ -39,10 +44,13 @@ export function outputWindows(small: boolean, headless = false): OutputWindows &
     capture(screenId) {
       const id = [...reports].find(([, report]) => report.screenId === screenId)?.[0]
       const contents = id === undefined ? undefined : webContents.fromId(id)
-      if (!contents) return Promise.resolve(null)
-      return new Promise((resolve) => {
-        capturing.set(contents.id, resolve)
-        contents.send('output:capture')
+      if (!contents) {
+        warn(`output-picture ${screenId}`, Object.assign(new Error('No window'), { code: 'NO_WINDOW' }))
+        return Promise.resolve(null)
+      }
+      return new Promise((done) => {
+        capturing.set(contents.id, { request: ++request, done })
+        contents.send('output:capture', request)
       })
     },
     open(placement: Placement, notify) {
@@ -87,6 +95,7 @@ export function outputWindows(small: boolean, headless = false): OutputWindows &
       win.webContents.once('render-process-gone', () => notify('failed'))
       win.once('closed', () => {
         reports.delete(id)
+        capturing.get(id)?.done(null)
         capturing.delete(id)
         notify('closed')
       })
