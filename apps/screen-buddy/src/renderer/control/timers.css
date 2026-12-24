@@ -2,7 +2,7 @@
 .btn.timer-toggle[data-muted=true] span { color: var(--color-mute); }
 .btn.timer-toggle[data-finished=true] span { color: var(--color-warn); }
 .popover.timers {
-  width: 356px; max-height: calc(100vh - 108px); overflow: auto;
+  width: 356px; max-height: calc(100vh - 88px); overflow: auto;
   padding: 16px; gap: 12px; color-scheme: dark;
 }
 .timers > * { flex-shrink: 0; }

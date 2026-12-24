@@ -1,6 +1,6 @@
-import { keepStageMessage, stageMessageFor, type StageMessage } from './stage'
-import { isStageFields } from '../shared/stage'
 import { basename } from 'node:path'
+import { messageOn, stageMessageFor, type StageMessage } from './stage'
+import { isStageFields } from '../shared/stage'
 import { RelinkMedia } from './media/check-service'
 import { keepArrangement } from '../shared/lyrics'
 import { graphicFor, isGraphicAction, pauseCountdown } from './graphics'
@@ -324,10 +324,8 @@ export function apply(state: ShowState, input: unknown, now: number, open: OpenF
   if (action?.type === 'create_service' || action?.type === 'open_service') return replaceService(state, action, now, open)
   const result = perform(state, action, now)
   if (!result.ok) return result
-  // What a Stage screen shows is changed mid-show, so it is not an undo step: one could not be undone live, and would block the rest.
-  if (action?.type === 'set_stage_fields') return result
   if (result.state.screens !== state.screens) {
-    return { ok: true, state: { ...keepStageMessage(result.state), undo: [...state.undo.slice(-99), { screens: state.screens }], redo: [] } }
+    return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), { screens: state.screens }], redo: [] } }
   }
   if (action?.type === 'clear_layer' || action?.type === 'restore_layer' || action?.type === 'clear_all') {
     const flags = state.service.layers.filter(l => result.state.service.layers.some(r => r.kind === l.kind && r.cleared !== l.cleared))
@@ -369,20 +367,18 @@ function samePicture(current: Item, restored: Item | undefined): boolean {
   return current.sections === restored.sections && current.style === restored.style && current.background === restored.background
 }
 
+const withoutStage = (screens: Screen[]): string => JSON.stringify(screens.map(s => ({ ...s, stage: undefined })))
+
 function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Applied {
   const target = state[direction].at(-1)
   if (!target) return fail('Nothing to ' + direction + '.')
   const other = direction === 'undo' ? 'redo' : 'undo'
   const { service } = state
   if ('screens' in target) {
-    if (state.onAir) return fail('End the show before undoing screen changes.')
-    // Choices of what a Stage screen shows are not undo steps, so they stay as they are now.
-    const screens = target.screens.map((screen) => {
-      const stage = state.screens.find(s => s.id === screen.id)?.stage
-      return stage ? { ...screen, stage } : screen
-    })
+    // What a Stage screen shows changes live, so it also comes back live.
+    if (state.onAir && withoutStage(state.screens) !== withoutStage(target.screens)) return fail('End the show before undoing screen changes.')
     return { ok: true, state: syncWorld({
-      ...keepStageMessage({ ...state, screens }),
+      ...state, screens: target.screens, stageMessage: messageOn(target.screens, state.stageMessage),
       [direction]: state[direction].slice(0, -1),
       [other]: [...state[other], { screens: state.screens }],
     }, state.world, now) }
@@ -435,7 +431,7 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       if (state.onAir) return fail('End the show before removing a screen.')
       const screens = state.screens.filter(s => s.id !== action.screenId)
       if (screens.length === state.screens.length) return fail('No such screen.')
-      return { ok: true, state: syncWorld({ ...state, screens }, state.world, now) }
+      return { ok: true, state: syncWorld({ ...state, screens, stageMessage: messageOn(screens, state.stageMessage) }, state.world, now) }
     }
     case 'rename_screen':
     case 'add_screen': {
@@ -455,7 +451,7 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     case 'set_screen_layout': {
       if (!state.screens.some(s => s.id === action.screenId)) return fail('No such screen.')
       const screens = state.screens.map(s => s.id === action.screenId ? { ...s, layout: action.layout } : s)
-      return { ok: true, state: { ...state, screens, changedAt: now } }
+      return { ok: true, state: { ...state, screens, stageMessage: messageOn(screens, state.stageMessage), changedAt: now } }
     }
     case 'set_stage_fields': {
       if (!state.screens.some(s => s.id === action.screenId)) return fail('No such screen.')

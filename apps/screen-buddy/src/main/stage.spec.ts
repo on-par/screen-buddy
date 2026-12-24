@@ -10,7 +10,7 @@ const display = (id: string, label: string, x: number): DisplayInfo => ({ id, la
 const [laptop, projector, band, pulpit] = [display('1', 'Mac', 0), display('2', 'Projector', 1920), display('3', 'Band', 3840), display('4', 'Pulpit', 5760)]
 
 /** Live on Main (Full), Band (Stage) and Pulpit (Stage, Sermon view), with what each last drew. */
-function setUp() {
+function setUp({ started = true } = {}) {
   const outputs = new Map<string, Snapshot>()
   const windows = {
     open: ({ displayId }: Placement) => ({
@@ -34,7 +34,7 @@ function setUp() {
     { type: 'set_stage_fields', screenId: 'screen-3', fields: STAGE_PRESETS.sermon },
     { type: 'select_item', itemId: 'text-1' },
     { type: 'go_live' },
-    { type: 'next' },
+    ...(started ? [{ type: 'next' } as const] : []),
   )
   const on = (screen: 'Main' | 'Band' | 'Pulpit') => outputs.get({ Main: '2', Band: '3', Pulpit: '4' }[screen])
   return { show, ok, on, displays }
@@ -67,6 +67,13 @@ describe('stage views (issue 17)', () => {
     expect(on('Band')?.stage).toEqual({ current: ['Sing it out'], next: ['End of service'], clock: true })
   })
 
+  it('before the first cue, names the item that starts next, like the next slide', () => {
+    running.show.stop()
+    running = setUp({ started: false })
+    const { on } = running
+    expect(on('Band')?.stage).toEqual({ current: [], next: ['Drift is quiet'], clock: true, nextItem: 'Drift' })
+  })
+
   it('turns single parts off on one screen only', () => {
     const { ok, on, show } = running
     const start: Action = { type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', itemId: 'countdown-2' } }
@@ -80,15 +87,16 @@ describe('stage views (issue 17)', () => {
     expect(show.act({ type: 'set_stage_fields', screenId: 'screen-2', fields: { next: true } })).toEqual({ ok: false, error: 'Unknown action.' })
   })
 
-  it('changing the parts never gets in the way of Undo, live or not, and Undo keeps them', () => {
+  it('undoes and redoes a change of parts while live, but not a change of layout', () => {
     const { ok, on, show } = running
-    ok({ type: 'add_song_from_lyrics', title: 'Extra', lyrics: 'One more', linesPerSlide: 1 })
-    ok({ type: 'set_stage_fields', screenId: 'screen-2', fields: STAGE_PRESETS.sermon }, { type: 'undo' })
-    expect(show.view().items.map((i) => i.title)).not.toContain('Extra')
-    expect(on('Band')?.stage?.notes).toEqual(['Tell the boat story'])
-    ok({ type: 'end_show' }, { type: 'rename_screen', screenId: 'screen-2', name: 'Choir' })
-    ok({ type: 'set_stage_fields', screenId: 'screen-2', fields: STAGE_PRESETS.worship }, { type: 'undo' })
-    expect(show.view().screens[1]).toMatchObject({ name: 'Band', stage: STAGE_PRESETS.worship })
+    const before = on('Band')?.stage
+    ok({ type: 'clear_layer', layer: 'slide' }, { type: 'set_stage_fields', screenId: 'screen-2', fields: STAGE_PRESETS.sermon })
+    ok({ type: 'undo' }, { type: 'undo' })
+    expect(on('Band')?.stage).toEqual(before)
+    ok({ type: 'redo' }, { type: 'redo' })
+    expect(show.view().screens[1]?.stage).toEqual(STAGE_PRESETS.sermon)
+    ok({ type: 'set_screen_layout', screenId: 'screen-2', layout: 'full' })
+    expect(show.act({ type: 'undo' })).toEqual({ ok: false, error: 'End the show before undoing screen changes.' })
   })
 
   it('comes back with the same view and cue after its display is unplugged', () => {
@@ -127,24 +135,33 @@ describe('stage message (issue 17)', () => {
     expect(JSON.stringify(on('Pulpit'))).not.toMatch(/Wrap up|boat story/)
     expect(show.view().stageMessage).toBeNull()
     ok({ type: 'set_screen_layout', screenId: 'screen-3', layout: 'stage' })
+    expect(on('Pulpit')?.stage).toBeDefined()
     expect(on('Pulpit')?.stage?.message).toBeUndefined()
+  })
+
+  it('for all Stage screens, lasts until the last of them becomes a Full screen', () => {
+    const { ok, on, show } = running
+    ok(send('Wrap up'), { type: 'set_screen_layout', screenId: 'screen-3', layout: 'full' })
+    expect(on('Band')?.stage?.message).toBe('Wrap up')
+    ok({ type: 'set_screen_layout', screenId: 'screen-2', layout: 'full' })
+    expect(show.view().stageMessage).toBeNull()
   })
 
   it('goes away with the screen it was for', () => {
     const { ok, show } = running
-    ok(send('Wrap up', 'screen-3'), { type: 'end_show' }, { type: 'remove_screen', screenId: 'screen-2' })
+    ok(send('For everyone'), { type: 'end_show' }, { type: 'remove_screen', screenId: 'screen-2' })
+    expect(show.view().stageMessage?.text).toBe('For everyone')
+    ok(send('Wrap up', 'screen-3'))
     expect(show.view().stageMessage?.text).toBe('Wrap up')
     ok({ type: 'remove_screen', screenId: 'screen-3' })
     expect(show.view().stageMessage).toBeNull()
-    ok({ type: 'add_screen', name: 'Choir', layout: 'stage', target: { type: 'window' } }, send('Stand', 'screen-4'), { type: 'undo' })
-    expect(show.view().stageMessage).toBeNull()
   })
 
-  it('to all Stage screens goes away with the last of them', () => {
+  it('goes away when adding the screen it was for is undone', () => {
     const { ok, show } = running
-    ok(send('Wrap up'), { type: 'set_screen_layout', screenId: 'screen-2', layout: 'full' })
-    expect(show.view().stageMessage?.text).toBe('Wrap up')
-    ok({ type: 'set_screen_layout', screenId: 'screen-3', layout: 'full' })
+    ok({ type: 'end_show' }, { type: 'add_screen', name: 'Choir', layout: 'stage', target: { type: 'window' } })
+    ok(send('Stand up', 'screen-4'), { type: 'undo' })
+    expect(show.view().screens.map((s) => s.name)).not.toContain('Choir')
     expect(show.view().stageMessage).toBeNull()
   })
 

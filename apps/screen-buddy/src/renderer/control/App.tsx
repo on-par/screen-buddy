@@ -27,7 +27,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
   const [confirming, setConfirming] = useState(false)
   const noScreens = !view.screens.length
   return (
-    <header className="toolbar panel">
+    <header className="toolbar">
       <div className="brand">
         <BrandMark />
         <span className="word">Screen <b>Buddy</b></span>
@@ -38,6 +38,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
         <button type="button" className="tab" aria-current={tab === 'screens' ? 'page' : undefined} onClick={() => setTab('screens')}>Screens</button>
       </nav>
       {tab === 'build' && lines && <Lines lines={lines} setLines={setLines} />}
+      <span className="spacer" />
       <button type="button" className="btn style-button" title="Lyric style (T)" onClick={onStyle}>
         Style
       </button>
@@ -54,11 +55,11 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
       <StageMessage view={view} />
       <WatchSettings />
       <McpSettings />
-      {audio?.status === 'missing' && <span className="chip-warn">Sound output not found</span>}
+      {audio?.status === 'missing' && <span className="chip-warn" title="Sound output not found"><span>Sound output not found</span></span>}
       {view.lostChip && (
-        <span className="chip-warn" role="status">
+        <span className="chip-warn" role="status" title={view.lostChip}>
           <MonitorIcon size={14} />
-          {view.lostChip}
+          <span>{view.lostChip}</span>
         </span>
       )}
       <div className="anchor">

@@ -18,15 +18,15 @@ test('AC 48, 49: ⌘S writes one file that reopens exactly; after a crash, Resto
   const { control, userData } = launched
   const file = join(mkdtempSync(join(tmpdir(), 'screen-buddy-services-')), 'Sunday.screenbuddy')
   await addSong(control, 'Grace', 'Amazing grace\nHow sweet the sound\n\nThat saved a wretch')
-  await expect.poll(() => launched.title()).toBe('Untitled service •')
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Untitled service •')
   await pickNext(launched, 'save', file)
   await control.keyboard.press('Meta+S')
-  await expect.poll(() => launched.title()).toBe('Sunday')
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Sunday')
   expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ schemaVersion: 1, items: [{ title: 'Grace' }] })
 
   // Unsaved work after the save, then a crash.
   await addSong(control, 'Doxology', 'Praise God')
-  await expect.poll(() => launched.title()).toBe('Sunday •')
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Sunday •')
   await expect.poll(() => existsSync(recovery(userData)), { timeout: 4000 }).toBe(true)
   process.kill(launched.app.process().pid ?? 0, 'SIGKILL')
   await launched.app.waitForEvent('close')
@@ -35,9 +35,9 @@ test('AC 48, 49: ⌘S writes one file that reopens exactly; after a crash, Resto
   const ask = launched.control.getByRole('dialog', { name: 'Restore last session?' })
   await ask.getByRole('button', { name: 'Restore', exact: true }).click()
   await expect(tabs(launched)).toHaveText(['Grace', 'Doxology'])
-  await expect.poll(() => launched.title()).toBe('Sunday •')
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Sunday •')
   await launched.control.keyboard.press('Meta+S')
-  await expect.poll(() => launched.title()).toBe('Sunday')
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Sunday')
   await Promise.all([launched.app.waitForEvent('close'), launched.quit()])
   expect(existsSync(recovery(userData))).toBe(false)
 
@@ -64,7 +64,7 @@ test("AC 50, 51: a broken file or one from a newer version can't be opened and i
     await expect(dialog).toHaveCount(0)
     expect(readFileSync(path, 'utf8')).toBe(text)
   }
-  await expect.poll(() => launched.title()).toBe('Untitled service')
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Untitled service')
 })
 
 test("AC 54: a failed save says so and the work stays open", async () => {
@@ -76,7 +76,7 @@ test("AC 54: a failed save says so and the work stays open", async () => {
   await launched.control.keyboard.press('Meta+S')
   await expect(launched.control.getByRole('status').filter({ hasText: "Couldn't save. Your work is still open." })).toBeVisible()
   await expect(tabs(launched)).toHaveText(['Grace'])
-  await expect.poll(() => launched.title()).toBe('Untitled service •')
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Untitled service •')
   chmodSync(dir, 0o700)
 })
 

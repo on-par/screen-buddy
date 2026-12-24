@@ -2,6 +2,7 @@
 import '@fontsource-variable/inter'
 import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/geist-mono'
+import { leavesStage } from '../../shared/playback'
 import { transitionFrame } from '../../shared/transition'
 import type { Snapshot } from '../../shared/model'
 import { warn } from '../../shared/warn'
@@ -60,7 +61,7 @@ if (compositor) {
     const visible = picture(snapshot, now)
     media.update(visible, now)
     const step = media.loadStep(snapshot, now)
-    if (step !== 'hold') shown = visible
+    if (step !== 'hold' || leavesStage(shown, snapshot)) shown = visible
     const width = Math.round(canvas.clientWidth * devicePixelRatio)
     const height = Math.round(canvas.clientHeight * devicePixelRatio)
     const drawn = compositor.draw(shown, width, height, ms / 1000)
