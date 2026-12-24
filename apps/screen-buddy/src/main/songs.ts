@@ -63,6 +63,15 @@ export function withSlideLines<T extends SongItem | TextItem>(item: T, slideId: 
   }
 }
 
+/** The item without one slide. A section left with no slides goes too, wherever the arrangement plays it. */
+export function withoutSlide<T extends SongItem | TextItem>(item: T, slideId: string): T | null {
+  const sections = item.sections
+    .map((s) => (s.slides.some((slide) => slide.id === slideId) ? { ...s, slides: s.slides.filter((slide) => slide.id !== slideId) } : s))
+  if (sections.every((s, n) => s === item.sections[n])) return null
+  const kept = sections.filter((s, n) => s === item.sections[n] || s.slides.length > 0)
+  return { ...item, sections: kept, arrangement: item.arrangement.filter((id) => kept.some((s) => s.id === id)) }
+}
+
 export function countdownTime(seconds: unknown, until: unknown) {
   if (until === undefined && typeof seconds === 'number' && Number.isSafeInteger(seconds) && seconds > 0) {
     return { mode: 'duration' as const, seconds }

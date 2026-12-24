@@ -21,9 +21,9 @@ export interface Saved {
 
 /** The file's text. Only what the operator built is kept: nothing is live after a relaunch. */
 export function savedText(state: Pick<ShowState, 'service' | 'appStyle'>): string {
-  const { name, items, style, defaultBackground, transition } = state.service
+  const { name, items, style, defaultBackground, ignoredWords, transition } = state.service
   const layerOpacity = Object.fromEntries(state.service.layers.map(layer => [layer.kind, layer.opacity]))
-  return JSON.stringify({ version: VERSION, service: { name, items, style, defaultBackground, transition, layerOpacity }, appStyle: state.appStyle })
+  return JSON.stringify({ version: VERSION, service: { name, items, style, defaultBackground, ignoredWords, transition, layerOpacity }, appStyle: state.appStyle })
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -103,12 +103,13 @@ export function savedFrom(data: unknown): Saved | string {
   if (!isRecord(data) || data['version'] !== VERSION) return 'BAD_VERSION'
   const { service, appStyle } = data
   if (!isRecord(service) || !isText(service['name']) || !listOf(service['items'], isItem)) return 'BAD_SERVICE'
-  const { name, items, style, defaultBackground } = service
+  const { name, items, style, defaultBackground, ignoredWords } = service
   const transition = service['transition']
   const fade = isRecord(transition) && transition['kind'] === 'fade' && typeof transition['seconds'] === 'number' &&
     transition['seconds'] >= 0 && transition['seconds'] <= 2 ? { kind: 'fade' as const, seconds: transition['seconds'] } : null
   if (new Set(items.map((i) => i.id)).size !== items.length) return 'BAD_SERVICE'
   if (!isStyle(style) || (defaultBackground !== undefined && !isSpec(defaultBackground)) || !isStyle(appStyle)) return 'BAD_STYLE'
+  if (ignoredWords !== undefined && !isTextList(ignoredWords)) return 'BAD_SERVICE'
   const base = emptyService()
   if (service.layerOpacity !== undefined) {
     if (!isRecord(service.layerOpacity)) return 'BAD_STYLE'
@@ -119,7 +120,7 @@ export function savedFrom(data: unknown): Saved | string {
     }
   }
   return {
-    service: { ...base, name, items, ...(fade && { transition: fade }), ...(style ? { style } : {}), ...(defaultBackground ? { defaultBackground } : {}) },
+    service: { ...base, name, items, ...(fade && { transition: fade }), ...(style ? { style } : {}), ...(defaultBackground ? { defaultBackground } : {}), ...(ignoredWords ? { ignoredWords } : {}) },
     appStyle: appStyle ?? {},
   }
 }

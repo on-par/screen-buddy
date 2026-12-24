@@ -22,13 +22,20 @@ Use **File → Save** (⌘S) or **Save As** (⇧⌘S) to create a portable `.scr
 
 Use **File → Open** (⌘O) or **New Service** (⌘N) while off air. Opening keeps this Mac’s screen assignments, matches songs against its library and stores embedded media locally. Live cues, temporary graphics and playback positions reset. Screen Buddy automatically recovers the last working service on launch. Use Save to update the portable file explicitly.
 
+## Check spelling and the service
+
+- Words on slides, titles, lower thirds, messages and pasted notes are checked as you type. Right-click an underlined word for suggestions, **Ignore**, **Ignore in this service** or **Add to dictionary**. ⌘; goes to the next one. Spelling is checked on this Mac only, and nothing changes by itself.
+- Open **Settings** (⌘,) to turn underlines off, pick English (US) or English (UK), leave out church words, or edit your personal dictionary.
+- Open **Check service** (⇧⌘K) before you go live. It lists misspelled words, missing media, text that is too long, empty slides and screens with no display, each with a way to fix it. The number on the button follows the service.
+- **Go Live** reminds you once per show when something needs a fix or is misspelled.
+
 ## Run media and timers
 
 - In Show, search the **Media** dock by title, filename or type. Choose a tile to take that cue. The dock asks before taking it live.
 - Select a song and choose **Background → This song** to pick an image or muted looping video from the dock or disk. **Use default** removes that song’s override. **All songs** changes the default for songs without an override.
 - Preview **Dim** from 0% to 80% for **This song** or **All songs**, then choose **Apply dim**. To remove dimming, choose **No dim** and apply it.
 - Open **Layers → Opacity** to adjust Background, Slide, Lower third and Overlay independently. Changes appear immediately on live screens. Click a percentage to restore that layer to 100%.
-- While off air, choose a sound output and start with the master volume low. In **Check Service** or **Sound output**, choose **Play test tone** to hear a 440 Hz tone for 1.5 seconds. Going live stops the tone.
+- While off air, choose a sound output and start with the master volume low. In **Check service** or **Sound output**, choose **Play test tone** to hear a 440 Hz tone for 1.5 seconds. Going live stops the tone.
 - Choose a sound output before playing audio. Taking an audio cue replaces the slide and keeps the background and overlays. Audio waits off air at the queued position until **Go Live**. Use **Unqueue** to prevent that start. Taking another cue stops the previous track. Clearing the Slide layer pauses it.
 - Drag the video or audio timeline to preview the destination time. Release to seek or press Escape to cancel. With the timeline focused, use the left and right arrows for one second or hold Shift for five seconds. K toggles playback or queuing, R restarts and M toggles sound.
 - Select a video and set **At end** to **Hold last frame** (the default), **Loop**, **Clear slide** or **Next cue**. The setting applies in rehearsal and live. **Next cue** holds the last frame if the video ends the service.
@@ -61,6 +68,7 @@ The adapter trusts the supplied certificate and forwards commands in order. Turn
 
 ### Presentation controls
 
+- Look for problems with `check_service`: misspelled words, missing media, text that is too long, empty slides and screens with no display. It changes nothing.
 - Inspect the service with `get_show`, then pass an `itemId` to `list_cues` for slide text and zero-based cue indices.
 - Use `search_library`, `add_library_song` or `add_song_from_lyrics` to prepare the service. Added songs are saved without going live.
 - Use `go_to_cue` with `itemId` and `cueIndex`, or step with `next` and `prev`.

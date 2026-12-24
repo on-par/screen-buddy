@@ -1,0 +1,135 @@
+// The service's words as spell check reads and corrects them (spec 12.5): slide lines, item titles, the lower third
+// and the overlay message. Speaker notes and media file names are left out: nobody but the operator sees them.
+import type { SpellingFix, SpellingPlace } from '../shared/check-service'
+import type { Item, Service } from '../shared/model'
+
+export interface ServiceText {
+  place: SpellingPlace
+  text: string
+  /** "Amazing Grace · Verse 1 · slide 1" */
+  location: string
+}
+
+/** A media item keeps its file's name as its title until someone renames it. */
+const isFileTitle = (item: Item): boolean =>
+  item.kind === 'media' && item.slides.some((s) => s.content.media.name.replace(/\.[^.]+$/, '') === item.title)
+
+export function serviceTexts(service: Service): ServiceText[] {
+  const texts: ServiceText[] = []
+  for (const item of service.items) {
+    if (!isFileTitle(item)) texts.push({ place: { at: 'title', itemId: item.id }, text: item.title, location: `${item.title} · title` })
+    if (item.kind !== 'song' && item.kind !== 'text') continue
+    for (const section of item.sections) {
+      for (const [n, slide] of section.slides.entries()) {
+        for (const [line, text] of slide.content.lines.entries()) {
+          texts.push({ place: { at: 'slide', itemId: item.id, slideId: slide.id, line }, text, location: `${item.title} · ${section.name} · slide ${n + 1}` })
+        }
+      }
+    }
+  }
+  for (const layer of service.layers) {
+    if (layer.kind === 'lowerThird' && layer.content) {
+      texts.push(
+        { place: { at: 'lowerThird', field: 'title' }, text: layer.content.title, location: 'Lower third · title' },
+        { place: { at: 'lowerThird', field: 'subtitle' }, text: layer.content.subtitle, location: 'Lower third · subtitle' },
+      )
+    }
+    if (layer.kind === 'overlay' && layer.content?.type === 'message') {
+      texts.push({ place: { at: 'message' }, text: layer.content.text, location: 'Overlay · message' })
+    }
+  }
+  return texts
+}
+
+/** `text` with the word replaced, or null when it no longer stands there. */
+const corrected = (text: string, { start, word, replacement }: SpellingFix): string | null =>
+  text.slice(start, start + word.length) === word ? text.slice(0, start) + replacement + text.slice(start + word.length) : null
+
+/** The service with one word put right, or null when that word is no longer there. */
+function fixOne(service: Service, fix: SpellingFix): Service | null {
+  const { place } = fix
+  const done: string[] = []
+  const change = (text: string): string => {
+    const next = corrected(text, fix)
+    if (next === null) return text
+    done.push(next)
+    return next
+  }
+  const next: Service = place.at === 'title' || place.at === 'slide'
+    ? {
+        ...service,
+        items: service.items.map((item): Item => {
+          if (item.id !== place.itemId) return item
+          if (place.at === 'title') return { ...item, title: change(item.title) }
+          if (item.kind !== 'song' && item.kind !== 'text') return item
+          return {
+            ...item,
+            sections: item.sections.map((section) => ({
+              ...section,
+              slides: section.slides.map((slide) => slide.id !== place.slideId ? slide : {
+                ...slide, edited: true,
+                content: { type: 'text' as const, lines: slide.content.lines.map((line, n) => (n === place.line ? change(line) : line)) },
+              }),
+            })),
+          }
+        }),
+      }
+    : {
+        ...service,
+        layers: service.layers.map((layer) => {
+          if (place.at === 'lowerThird' && layer.kind === 'lowerThird' && layer.content) {
+            return { ...layer, content: { ...layer.content, [place.field]: change(layer.content[place.field]) } }
+          }
+          if (place.at === 'message' && layer.kind === 'overlay' && layer.content?.type === 'message') {
+            return { ...layer, content: { ...layer.content, text: change(layer.content.text) } }
+          }
+          return layer
+        }),
+      }
+  return done.length ? next : null
+}
+
+/** Words on a live screen stay as they are: the operator takes another cue (or clears the layer) first. */
+function onScreen(service: Service, place: SpellingPlace): boolean {
+  if (place.at === 'title') return false
+  if (place.at === 'slide') return service.layers.some((l) => l.kind === 'slide' && l.content?.itemId === place.itemId)
+  return service.layers.some((l) => l.kind === (place.at === 'message' ? 'overlay' : 'lowerThird') && !l.cleared)
+}
+
+/** Applies every fix that still fits. Later words go first, so a fix never moves the next one in its line. */
+export function fixSpelling(service: Service, fixes: SpellingFix[], onAir: boolean): { service: Service; fixed: number; live: number } {
+  let next = service
+  let fixed = 0
+  let live = 0
+  for (const fix of fixes.toSorted((a, b) => b.start - a.start)) {
+    if (onAir && onScreen(service, fix.place)) {
+      live++
+      continue
+    }
+    const done = fixOne(next, fix)
+    if (!done) continue
+    next = done
+    fixed++
+  }
+  return { service: next, fixed, live }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+const isText = (value: unknown): value is string => typeof value === 'string'
+
+function isPlace(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  switch (value['at']) {
+    case 'title': return isText(value['itemId'])
+    case 'slide': return isText(value['itemId']) && isText(value['slideId']) && Number.isInteger(value['line'])
+    case 'lowerThird': return value['field'] === 'title' || value['field'] === 'subtitle'
+    case 'message': return true
+    default: return false
+  }
+}
+
+/** The fields `fix_spelling` needs. */
+export const isFixAction = (action: Record<string, unknown>): boolean =>
+  Array.isArray(action['fixes']) && action['fixes'].every((fix: unknown) =>
+    isRecord(fix) && isPlace(fix['place']) && Number.isInteger(fix['start']) && Number(fix['start']) >= 0 &&
+    isText(fix['word']) && fix['word'] !== '' && isText(fix['replacement']) && fix['replacement'].trim() !== '' && !/[\r\n]/.test(fix['replacement']))

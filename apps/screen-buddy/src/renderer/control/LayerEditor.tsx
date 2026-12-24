@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { Action, LowerThird, Overlay } from '../../shared/model'
 import type { ControlView } from '../../shared/view'
 import { act, Popover } from './parts'
+import { SpellInput } from './spelling/SpellField'
 
 const text = (data: FormData, name: string): string => {
   const value = data.get(name)
@@ -38,8 +39,8 @@ function LowerThirdForm({ content, onShow }: { content: LowerThird | undefined; 
       void onShow({ type: 'set_layer_content', layer: 'lowerThird', content: { title: text(data, 'title'), subtitle: text(data, 'subtitle') } })
     }}>
       <h3>Lower third</h3>
-      <label>Title<input name="title" autoFocus defaultValue={content?.title ?? ''} placeholder="Pastor Ana Lee" /></label>
-      <label>Subtitle<input name="subtitle" defaultValue={content?.subtitle ?? ''} placeholder="Lead pastor" /></label>
+      <label>Title<SpellInput name="title" autoFocus defaultValue={content?.title ?? ''} placeholder="Pastor Ana Lee" /></label>
+      <label>Subtitle<SpellInput name="subtitle" defaultValue={content?.subtitle ?? ''} placeholder="Lead pastor" /></label>
       <button type="submit" className="btn primary">Show</button>
     </form>
   )
@@ -81,7 +82,7 @@ function OverlayForm({ view, content, onShow }: { view: ControlView; content: Ov
         </select>
       </label>}
       {kind === 'message' && <>
-        <label>Message<input name="text" autoFocus defaultValue={content?.type === 'message' ? content.text : ''} placeholder="Welcome! Service starts soon." /></label>
+        <label>Message<SpellInput name="text" autoFocus defaultValue={content?.type === 'message' ? content.text : ''} placeholder="Welcome! Service starts soon." /></label>
         <label>Placement
           <select name="placement" defaultValue={content?.type === 'message' ? content.placement : 'chip'}>
             <option value="chip">Top right chip</option><option value="banner">Bottom banner</option>

@@ -4,7 +4,7 @@ import { graphicFor, isGraphicAction, pauseCountdown } from './graphics'
 import { isOpacity, screenNameError } from '../shared/model'
 import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
-import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, songFromLyrics, withSlideLines } from './songs'
+import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, songFromLyrics, withoutSlide, withSlideLines } from './songs'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
 import type { VideoPlayback } from '../shared/media'
@@ -13,6 +13,8 @@ import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
 import { fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
 import { emptyService } from './songs'
+import { fixSpelling, isFixAction } from './spelling-texts'
+import { wordKey } from '../shared/spelling'
 
 /** The connected displays and which one is the operator's: the display the control window is on. */
 export interface World {
@@ -276,6 +278,9 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   edit_lyrics: (a) => (a['scope'] === 'service' || a['scope'] === 'library') && isText(a['itemId']) &&
     isText(a['lyrics']) && LINES.includes(a['linesPerSlide']),
   update_slide: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isText(a['slideId']) && isTextList(a['lines']),
+  delete_slide: (a) => isText(a['itemId']) && isText(a['slideId']),
+  fix_spelling: isFixAction,
+  ignore_word: (a) => isText(a['word']) && a['word'].trim() !== '',
   set_arrangement: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isTextList(a['sectionIds']),
   undo: () => true,
   redo: () => true,
@@ -323,6 +328,9 @@ export function apply(state: ShowState, input: unknown, now: number, open: OpenF
     const graphic = state.service.layers.find(layer => layer.kind === kind)
     if (graphic) return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), { graphic }], redo: [] } }
   }
+  if (action?.type === 'fix_spelling') {
+    return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), { ...checkpoint(state), graphics: graphicLayers(state.service) }], redo: [] } }
+  }
   if (result.state.service.items === state.service.items) return result
   if (result.state.library !== state.library && result.state.library.length === state.library.length) {
     const identities = result.state.library.map(songIdentity)
@@ -341,7 +349,11 @@ interface ItemEditState {
   library: SongItem[]
   items: Item[]
   selectedItemId: string | null
+  /** Set when the edit also changed words on the Lower third or Overlay (spelling fixes). */
+  graphics?: Layer[]
 }
+
+const graphicLayers = (service: Service): Layer[] => service.layers.filter((l) => l.kind === 'lowerThird' || l.kind === 'overlay')
 
 function checkpoint(state: ShowState): ItemEditState {
   return { library: state.library, items: state.service.items, selectedItemId: state.selectedItemId }
@@ -391,8 +403,11 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
   const next = {
     ...state,
     [direction]: state[direction].slice(0, -1),
-    [other]: [...state[other], checkpoint(state)],
-    service: { ...service, items: target.items, live },
+    [other]: [...state[other], { ...checkpoint(state), ...(target.graphics && { graphics: graphicLayers(service) }) }],
+    service: {
+      ...service, items: target.items, live,
+      ...(target.graphics && { layers: service.layers.map((l) => target.graphics?.find((g) => g.kind === l.kind) ?? l) }),
+    },
     selectedItemId: target.selectedItemId,
     library: state.library.map((song, index) => target.library[index] ?? song),
     changedAt: now,
@@ -534,8 +549,20 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       return { ok: true, state: { ...state, review: null } }
     case 'add_notes':
       return addNotes(state, action)
+    case 'fix_spelling': {
+      const { service, fixed, live } = fixSpelling(state.service, action.fixes, state.onAir)
+      if (!fixed) return fail(live ? 'That is on screen. Take another cue or clear it first.' : 'Those words have changed. Check again.')
+      const text = `Fixed ${fixed} spelling ${fixed === 1 ? 'mistake' : 'mistakes'}${live ? `. Left ${live} on screen.` : ''}`
+      return { ok: true, state: { ...state, service, changedAt: now, notice: { id: (state.notice?.id ?? 0) + 1, text, undo: true } } }
+    }
+    case 'ignore_word': {
+      const { ignoredWords = [] } = state.service
+      if (ignoredWords.some((w) => wordKey(w) === wordKey(action.word))) return { ok: true, state }
+      return { ok: true, state: { ...state, service: { ...state.service, ignoredWords: [...ignoredWords, action.word.trim()] } } }
+    }
     case 'edit_lyrics':
     case 'update_slide':
+    case 'delete_slide':
     case 'set_arrangement':
     case 'move_item':
     case 'rename_item':
@@ -677,7 +704,7 @@ function updateLibrarySong(song: SongItem, serviceSong: SongItem,
   return song
 }
 
-type ItemEdit = Extract<Action, { type: 'edit_lyrics' | 'update_slide' | 'set_arrangement' | 'delete_item' | 'rename_item' | 'move_item' }>
+type ItemEdit = Extract<Action, { type: 'edit_lyrics' | 'update_slide' | 'delete_slide' | 'set_arrangement' | 'delete_item' | 'rename_item' | 'move_item' }>
 
 /** Edits of one item. A changed slide that is live reaches the screens at once. */
 function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
@@ -739,6 +766,17 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       if (!lines.length) return fail('A slide needs at least one line.')
       const next = withSlideLines(item, action.slideId, lines)
       return next ? { ok: true, state: withItem(next) } : fail('No such slide.')
+    }
+    case 'delete_slide': {
+      if (item.kind !== 'song' && item.kind !== 'text') return fail('Only songs and text have slides to delete.')
+      const next = withoutSlide(item, action.slideId)
+      if (!next) return fail('No such slide.')
+      const showing = state.service.layers.some((l) => l.kind === 'slide' && l.content?.itemId === item.id)
+      if (state.onAir && showing) return fail('That item is on screen. Take another cue first.')
+      const updated = withItem(next, liveAfterReorder(state.service.live, item, next))
+      const service = setLayer(updated.service, 'slide', (l) =>
+        l.kind === 'slide' && l.content?.slideId === action.slideId ? { ...l, content: null } : l)
+      return { ok: true, state: { ...updated, service } }
     }
     case 'set_arrangement': {
       if (item.kind !== 'song') return fail('Only songs have lyrics to edit.')

@@ -3,7 +3,7 @@
 import type { FrameReport, OverlayPicture, Snapshot, SnapshotLayer } from '../shared/model'
 import { overlayText } from '../shared/overlay'
 import { BUILT_IN_STYLE, cssFont, displayLines, fontLoadKey, outlinePx, placeBlock, shadowOf, type ResolvedStyle } from '../shared/style'
-import { fitText, slideTextBox } from '../shared/text-fit'
+import { fitText, slideTextBox, type FittedText } from '../shared/text-fit'
 import { backgroundName, fitScale } from '../shared/media'
 import type { MediaFrames } from './media-pool'
 
@@ -86,6 +86,25 @@ function program(gl: WebGL2RenderingContext, fragment: string): WebGLProgram {
   return prog
 }
 
+function fitSlide(ctx: CanvasRenderingContext2D, lines: string[], style: ResolvedStyle, width: number, height: number): FittedText {
+  const measure = (text: string, size: number): number => {
+    ctx.font = cssFont(style.font, size)
+    return ctx.measureText(text).width
+  }
+  return fitText(displayLines(lines, style.caps), slideTextBox(width, height), (width * style.size) / 100, measure, style.lineSpacing)
+}
+
+let ruler: CanvasRenderingContext2D | null = null
+/** Whether a slide's text is clipped on a Full HD screen even at its smallest size (Check service). Load its font first. */
+export function textTooLong(lines: string[], style: ResolvedStyle): boolean {
+  ruler ??= document.createElement('canvas').getContext('2d')
+  if (!ruler) {
+    console.warn('[screen-buddy] compositor-measure failed code=NO_2D_CONTEXT')
+    return false
+  }
+  return fitSlide(ruler, lines, style, 1920, 1080).clipped
+}
+
 /** Slide text drawn into a 2D canvas at the output's pixel size in its resolved style (A1), fitted to the safe area. */
 function textCanvas(lines: string[], style: ResolvedStyle, width: number, height: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
@@ -97,11 +116,7 @@ function textCanvas(lines: string[], style: ResolvedStyle, width: number, height
     return canvas
   }
   const box = slideTextBox(width, height)
-  const measure = (text: string, size: number): number => {
-    ctx.font = cssFont(style.font, size)
-    return ctx.measureText(text).width
-  }
-  const fitted = fitText(displayLines(lines, style.caps), box, (width * style.size) / 100, measure, style.lineSpacing)
+  const fitted = fitSlide(ctx, lines, style, width, height)
   const step = fitted.size * fitted.lineHeight
   const place = placeBlock(style, box, step * fitted.lines.length, height)
   ctx.font = cssFont(style.font, fitted.size)

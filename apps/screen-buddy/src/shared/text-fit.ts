@@ -5,7 +5,7 @@ export interface FittedText {
   size: number
   lineHeight: number
   lines: string[]
-  /** Still too big at the floor size: the text is clipped (the "Text too long" badge comes later). */
+  /** Still too big at the floor size: the text is clipped, and Check service says so. */
   clipped: boolean
 }
 

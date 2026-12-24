@@ -1,0 +1,118 @@
+import { expect, test } from '@playwright/test'
+import { addScreen, addSong, laptop, launch, projector, slides, type Launched } from './app'
+
+let launched: Launched
+test.afterEach(async () => {
+  await launched.close()
+})
+
+test('the count follows the service, the panel fixes and undoes, and rows go to their slide (78, 79, 80)', async () => {
+  launched = await launch()
+  const { control } = launched
+  const button = control.getByRole('button', { name: /^Check service/ })
+  const count = button.getByTestId('check-count')
+  await addScreen(control, 'Main', 'Projector')
+  await expect(count).toHaveCount(0)
+  await addSong(control, 'Grace', 'How swet the sound\nThat saved a wrech\n\nI once was lost\nbut now am found')
+  await expect(count).toHaveText('2')
+
+  await control.keyboard.press('Meta+Shift+K')
+  const panel = control.getByRole('complementary', { name: 'Side panel' })
+  await expect(panel.getByRole('tab', { selected: true })).toBeVisible()
+  const spelling = panel.getByRole('region', { name: 'Spelling' })
+  await expect(spelling.getByRole('listitem')).toHaveCount(2)
+  await expect(panel.getByRole('tab').getByTestId('check-count')).toHaveText('2')
+
+  // A row goes to its slide in Build.
+  await spelling.getByRole('button', { name: /^wrech/ }).click()
+  await expect(control.getByRole('button', { name: /^Slide How swet/ })).toBeFocused()
+
+  // One at a time, then all at once, and one Undo for the lot.
+  await spelling.getByRole('button', { name: /^Fix swet/ }).click()
+  await expect(spelling.getByRole('listitem')).toHaveCount(1)
+  await expect(control.getByRole('button', { name: /^Slide How sweet the sound/ })).toBeVisible()
+  await expect(count).toHaveText('1')
+  await control.getByRole('status').getByRole('button', { name: 'Undo' }).click()
+  await expect(spelling.getByRole('listitem')).toHaveCount(2)
+  await panel.getByRole('button', { name: /^Fix 2/ }).click()
+  await expect(count).toHaveCount(0)
+  await expect(spelling).toHaveCount(0)
+  await expect(control.getByRole('button', { name: /^Slide How sweet the sound/ })).toBeVisible()
+  await control.getByRole('status').getByRole('button', { name: 'Undo' }).click()
+  await expect(count).toHaveText('2')
+
+  // The word menu works from a row too.
+  await spelling.getByRole('button', { name: 'More for swet' }).click()
+  await control.getByRole('menuitem', { name: 'Ignore in this service' }).click()
+  await expect(count).toHaveText('1')
+
+  // Esc closes the panel before it clears a screen.
+  await control.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+})
+
+test('text too long and a lost display are found with a way to fix them (78)', async () => {
+  launched = await launch()
+  const { control } = launched
+  await addScreen(control, 'Main', 'Projector')
+  await addSong(control, 'Grace', 'Amazing grace')
+  await control.getByRole('button', { name: 'Build', exact: true }).click()
+  await control.getByRole('button', { name: /^Slide Amazing grace/ }).click()
+  await control.getByLabel('Slide text').fill(Array.from({ length: 30 }, () => 'Amazing grace').join('\n'))
+  await control.getByLabel('Slide text').blur()
+  await control.getByRole('button', { name: 'This service only' }).click()
+  await control.getByRole('button', { name: /^Check service/ }).click()
+  const panel = control.getByRole('complementary', { name: 'Side panel' })
+  const fixes = panel.getByRole('region', { name: 'Needs a fix' })
+  await expect(fixes.getByRole('button', { name: 'Open in Build' })).toBeVisible()
+
+  launched.displays([laptop])
+  await expect(fixes.getByRole('button', { name: 'Choose display' })).toBeVisible()
+  await fixes.getByRole('button', { name: 'Choose display' }).click()
+  await expect(control.getByRole('dialog', { name: 'Pick a display' })).toBeVisible()
+  await control.keyboard.press('Escape')
+  launched.displays([laptop, projector])
+  await expect(fixes.getByRole('button', { name: 'Choose display' })).toHaveCount(0)
+})
+
+test('Go Live asks once per show when something needs a look, and never when the service is clear (81)', async () => {
+  launched = await launch()
+  const { control } = launched
+  await addScreen(control, 'Main', 'Projector')
+  await addSong(control, 'Grace', 'How swet the sound')
+  await expect(control.getByRole('button', { name: /^Check service/ }).getByTestId('check-count')).toHaveText('1')
+  await control.keyboard.press('Space')
+  const goLive = control.getByRole('button', { name: 'Go Live', exact: true })
+  const live = control.getByRole('button', { name: 'LIVE', exact: true })
+  const reminder = control.getByRole('dialog', { name: 'Before you go live' })
+  const endShow = async () => {
+    await live.click()
+    await control.getByRole('dialog', { name: 'End show' }).getByRole('button', { name: 'End show' }).click()
+    await expect(goLive).toBeVisible()
+  }
+
+  await goLive.click()
+  await expect(reminder).toBeVisible()
+  await expect(live).toHaveCount(0)
+  await reminder.getByRole('button', { name: 'Check service' }).click()
+  const panel = control.getByRole('complementary', { name: 'Side panel' })
+  await expect(panel).toBeVisible()
+  await expect(reminder).toHaveCount(0)
+  // Asked once: now it goes live.
+  await goLive.click()
+  await expect(live).toBeVisible()
+  await expect.poll(() => slides(launched)).toEqual({ '2': 'How swet the sound' })
+  await endShow()
+
+  // The next show asks again.
+  await goLive.click()
+  await reminder.getByRole('button', { name: 'Go Live anyway' }).click()
+  await expect(live).toBeVisible()
+  await endShow()
+
+  await panel.getByRole('button', { name: /^Fix 1/ }).click()
+  await expect(panel.getByRole('region', { name: 'Spelling' })).toHaveCount(0)
+  await goLive.click()
+  await expect(live).toBeVisible()
+  await expect(reminder).toHaveCount(0)
+})

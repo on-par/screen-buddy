@@ -86,6 +86,8 @@ export interface AskView {
 }
 
 export interface ControlView {
+  /** Another number means another service is open. */
+  documentId: number
   ask: AskView | null
   songBackground: { name: string; spec: BackgroundSpec } | null
   defaultBackground: { name: string; spec: BackgroundSpec }

@@ -2,13 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { keyAction } from '../../shared/keys'
 import type { LinesPerSlide } from '../../shared/lyrics'
 import { resolveStyle } from '../../shared/style'
-import { Build, Lines, type Draft } from './Build'
+import { Build, Lines, type Draft, type Reveal } from './Build'
 import { StylePanel } from './StylePanel'
 import type { ControlView } from '../../shared/view'
 import { CueRail } from './CueRail'
-import { MonitorIcon } from './icons'
+import { GearIcon, MonitorIcon } from './icons'
 import { McpSettings } from './McpSettings'
-import { CheckService } from './CheckService'
+import { CheckButton, CheckPanel, GoLiveReminder, useGoLive, type Jump } from './CheckPanel'
+import { runCheck } from './check'
+import { Settings } from './Settings'
+import { SpellMenu } from './spelling/SpellMenu'
 import { Timers } from './Timers'
 import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
@@ -21,9 +24,10 @@ import { ImportBox, ReviewSheet, useNotesReader } from './NotesSheet'
 import { Ask } from './Ask'
 
 type Tab = 'build' | 'show' | 'screens'
-function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio: ReturnType<typeof useAudioView>; view: ControlView; tab: Tab; setTab: (tab: Tab) => void; lines: LinesPerSlide | null; setLines: (n: LinesPerSlide) => void; onStyle: () => void }) {
+function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle, checking, setChecking, onSettings }: { checking: boolean; setChecking: (open: boolean) => void; onSettings: () => void; audio: ReturnType<typeof useAudioView>; view: ControlView; tab: Tab; setTab: (tab: Tab) => void; lines: LinesPerSlide | null; setLines: (n: LinesPerSlide) => void; onStyle: () => void }) {
   const [confirming, setConfirming] = useState(false)
   const noScreens = !view.screens.length
+  const goLive = useGoLive(view)
   return (
     <header className="toolbar glass">
       <div className="brand">
@@ -47,9 +51,10 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
         <option value="0">Cut</option>
         {[0.4, 0.2, 0.6, 0.8, 1, 1.5, 2].map(s => <option key={s} value={s}>Fade {s}s</option>)}
       </select>}
-      <CheckService view={view} audio={audio} />
+      <CheckButton open={checking} onClick={() => setChecking(!checking)} />
       <Timers view={view} />
       <McpSettings />
+      <button type="button" className="btn icon" aria-label="Settings" title="Settings (⌘,)" onClick={onSettings}><GearIcon /></button>
       {audio?.status === 'missing' && <span className="chip-warn">Sound output not found</span>}
       {view.lostChip && (
         <span className="chip-warn" role="status">
@@ -69,10 +74,16 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
             className="go-live"
             disabled={noScreens}
             title={noScreens ? 'Add a screen first' : undefined}
-            onClick={() => void act({ type: 'go_live' })}
+            onClick={goLive.press}
           >
             Go Live
           </button>
+        )}
+        {goLive.asking && goLive.count > 0 && (
+          <GoLiveReminder count={goLive.count} onClose={goLive.dismiss} onGo={goLive.go} onCheck={() => {
+            goLive.dismiss()
+            setChecking(true)
+          }} />
         )}
         {confirming && view.onAir && (
           <Popover onClose={() => setConfirming(false)} label="End show" className="right">
@@ -171,7 +182,17 @@ export function App() {
   const [lines, setLines] = useState<LinesPerSlide>(2)
   const [draft, setDraft] = useState<Draft>({ title: '', lyrics: '' })
   const [buildMode, setBuildMode] = useState<'new' | 'item'>('new')
-  const [styling, setStyling] = useState(false)
+  // The Lyric style panel and the side panel share the right edge: one at a time.
+  const [panel, setPanel] = useState<'style' | 'check' | null>(null)
+  const styling = panel === 'style'
+  const checking = panel === 'check'
+  const openCheck = useCallback(() => {
+    setPanel('check')
+    runCheck()
+  }, [])
+  const toggleStyle = useCallback(() => setPanel((open) => (open === 'style' ? null : 'style')), [])
+  const [settings, setSettings] = useState(false)
+  const [reveal, setReveal] = useState<Reveal | null>(null)
   // Notes import (spec 9.1): the Import notes box, then the review sheet once main has the notes.
   const [importing, setImporting] = useState(false)
   const showToast = useCallback((text: string) => setToast({ id: Date.now(), text }), [])
@@ -237,6 +258,20 @@ export function App() {
     return () => window.removeEventListener('keydown', onFileKey)
   }, [])
 
+  // ⇧⌘K opens the Check panel and looks again, ⌘, opens Settings; typing included.
+  useEffect(() => {
+    const onPanelKey = (event: KeyboardEvent) => {
+      if (!event.metaKey || event.altKey || event.ctrlKey || event.repeat || document.querySelector('[role="dialog"], dialog[open]')) return
+      if (event.key === ',') setSettings(true)
+      else if (event.shiftKey && event.key.toLowerCase() === 'k') {
+        openCheck()
+      } else return
+      event.preventDefault()
+    }
+    window.addEventListener('keydown', onPanelKey)
+    return () => window.removeEventListener('keydown', onPanelKey)
+  }, [openCheck])
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!view || event.repeat) return
@@ -260,11 +295,11 @@ export function App() {
       }
       // A1 11: T opens or closes the Lyric style panel; Esc closes it before it clears any screen.
       if ((event.key === 't' || event.key === 'T') && !event.metaKey && !event.altKey && !event.ctrlKey) {
-        setStyling((open) => !open)
+        toggleStyle()
         return
       }
-      if (event.key === 'Escape' && styling) {
-        setStyling(false)
+      if (event.key === 'Escape' && panel) {
+        setPanel(null)
         return
       }
       const action = keyAction(event, view.layers, tab === 'show' ? view.video : null)
@@ -278,15 +313,23 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, shakeNext, styling, tab])
+  }, [view, shakeNext, panel, tab, toggleStyle])
 
   if (!view) return null
+  /** Goes to what a Check service row is about (spec 12.5). */
+  const jump = ({ tab: to, itemId, slideId }: Jump) => {
+    if (itemId) void act({ type: 'select_item', itemId })
+    if (to === 'build') setBuildMode('item')
+    setReveal(slideId ? { slideId, at: Date.now() } : null)
+    setTab(to)
+  }
   // The song being styled: the selected one, except while a new song is being pasted in Build.
   const styledItem = tab === 'build' && buildMode === 'new' ? null : view.selectedItemId
   return (
     <>
       <MediaDrop />
-      <Toolbar audio={audio} view={view} tab={tab} setTab={setTab} lines={buildMode === 'new' ? lines : null} setLines={setLines} onStyle={() => setStyling((open) => !open)} />
+      <Toolbar audio={audio} view={view} tab={tab} setTab={setTab} lines={buildMode === 'new' ? lines : null} setLines={setLines} onStyle={toggleStyle}
+        checking={checking} setChecking={(open) => (open ? openCheck() : setPanel(null))} onSettings={() => setSettings(true)} />
       {audio?.status === 'missing' && (
         <div className="banner glass" role="status" style={view.banner ? { marginTop: 'calc(var(--banner-height) + 8px)' } : undefined}>
           <strong>Sound output not found</strong>
@@ -300,7 +343,8 @@ export function App() {
       {view.banner && <Banner key={view.banner.screenId} view={view} banner={view.banner} review={() => setTab('screens')} />}
       {tab === 'screens' ? <Canvas view={view} managing /> : tab === 'build' ? (
         <Build
-          styling={styling}
+          styling={panel !== null}
+          reveal={reveal}
           view={view}
           lines={lines}
           draft={draft}
@@ -326,9 +370,12 @@ export function App() {
           view={view}
           itemId={styledItem}
           previewLines={view.items.find((i) => i.id === styledItem)?.cues[0]?.lines ?? ['Amazing grace! How sweet the sound', 'That saved a wretch like me!']}
-          onClose={() => setStyling(false)}
+          onClose={() => setPanel(null)}
         />
       )}
+      {checking && <CheckPanel view={view} audio={audio} jump={jump} toast={showToast} onClose={() => setPanel(null)} />}
+      {settings && <Settings onClose={() => setSettings(false)} />}
+      <SpellMenu />
       {importing && !view.review && <ImportBox reader={reader} onClose={() => setImporting(false)} />}
       {view.review && (
         <ReviewSheet

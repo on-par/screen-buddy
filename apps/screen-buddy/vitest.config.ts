@@ -1,6 +1,8 @@
 import { defineConfig } from 'vitest/config'
+import { dictionaryAlias } from './dictionary-alias'
 
 export default defineConfig({
+  resolve: { alias: dictionaryAlias },
   test: {
     include: ['src/**/*.spec.ts'],
     environment: 'node',
@@ -16,6 +18,7 @@ export default defineConfig({
         'src/main/output-window.ts',
         'src/main/pages.ts',
         'src/main/media/media-main.ts',
+        'src/main/spelling-main.ts',
         'src/main/media/fake-audio.ts',
         'src/preload/**',
         'src/renderer/**',

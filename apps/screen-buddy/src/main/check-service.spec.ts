@@ -1,0 +1,373 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { blocking, firstFixes, type Finding, type FitQuestion, type MediaCheck } from '../shared/check-service'
+import { fileRef } from '../shared/media'
+import type { Action, DisplayInfo, Item, Service, Slide } from '../shared/model'
+import { CHECK_DELAY_MS, serviceCheck, type CheckPorts } from './check-service'
+import { bundledDictionary } from './dictionaries'
+import { FakeDisplays } from './fake-displays'
+import { runShow } from './outputs'
+import { emptyService } from './songs'
+import { runSpelling } from './spelling'
+import { spellingFile } from './spelling-store'
+
+const laptop: DisplayInfo = { id: '1', label: 'Built-in', bounds: { x: 0, y: 0, width: 1512, height: 982 } }
+const projector: DisplayInfo = { id: '2', label: 'Projector', bounds: { x: 1512, y: 0, width: 1920, height: 1080 } }
+
+const slide = (id: string, ...lines: string[]): Slide => ({ id, content: { type: 'text', lines }, edited: false })
+function song(id: string, title: string, slides: Slide[], more: Partial<Extract<Item, { kind: 'song' }>> = {}): Item {
+  return { kind: 'song', id, title, linesPerSlide: 2, themeId: 'deep', sections: [{ id: `${id}-s1`, name: 'Verse 1', slides }], arrangement: [`${id}-s1`], ...more }
+}
+const clip = (path: string): Item => ({
+  kind: 'media', id: 'media-1', title: fileRef(path).name.replace(/\.[^.]+$/, ''), loop: false,
+  slides: [{ id: 'media-1-1', edited: false, content: { type: 'media', media: fileRef(path) }, video: { sound: true, volume: 1 }, duration: 9 }],
+})
+const MAIN: Action = { type: 'add_screen', name: 'Main', target: { type: 'display', displayId: '2' } }
+
+const stops: (() => void)[] = []
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+})
+afterEach(() => {
+  for (const stop of stops.splice(0)) stop()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+function setUp(items: Item[] = [], more: Partial<Service> = {}, load = bundledDictionary) {
+  const displays = new FakeDisplays([laptop, projector])
+  const windows = { open: () => ({ show: () => undefined, close: () => undefined }) }
+  const control = { getBounds: () => ({ x: 10, y: 10, width: 1440, height: 900 }), setBounds: () => undefined }
+  const show = runShow(displays, windows, control, { ...emptyService(), items, ...more }, () => 1000)
+  const spelling = runSpelling(load, spellingFile(mkdtempSync(join(tmpdir(), 'screen-buddy-check-'))), 'en-US',
+    () => ({ documentId: show.state().documentId, ignoredWords: show.state().service.ignoredWords ?? [] }))
+  // The disk and the page, as the pass sees them.
+  const disk: { status: MediaCheck['status'] | null; unplayable: boolean } = { status: null, unplayable: false }
+  const looks: boolean[] = []
+  const measure = { ask: (slides: FitQuestion['slides']) => Promise.resolve(slides.map((s) => s.lines.join('').length > 60)) }
+  const ports: CheckPorts = {
+    media: (decode) => {
+      looks.push(decode)
+      const files = show.state().service.items.flatMap((i) => (i.kind === 'media' ? i.slides.map((s) => ({ file: s.content.media, uses: [i.title] })) : []))
+      return Promise.resolve(files.map((f) => ({ ...f, status: disk.status ?? (decode ? (disk.unplayable ? 'unsupported' as const : 'ready' as const) : 'available' as const) })))
+    },
+    tooLong: (slides) => measure.ask(slides),
+  }
+  const check = serviceCheck(show, spelling, ports, () => 5000)
+  stops.push(() => {
+    check.stop()
+    show.stop()
+  })
+  const ok = (...actions: Action[]) => {
+    for (const action of actions) expect(show.act(action)).toEqual({ ok: true })
+  }
+  /** What a full pass finds, as "title @ location". */
+  const pass = async () => (await check.run()).findings.map((f) => `${f.title} @ ${f.location}`)
+  /** Lets the quick pass after a change finish. */
+  const settle = async () => {
+    const at = new Promise<void>((resolve) => { const off = check.onChange(() => { off(); resolve() }) })
+    await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS)
+    await at
+  }
+  return { show, spelling, check, ok, pass, settle, disk, looks, measure, displays }
+}
+
+const find = (findings: Finding[], kind: Finding['kind']) => findings.find((f) => f.kind === kind)
+
+describe('Check service rules (12.5, AC 78)', () => {
+  it('a clean service has nothing to check, and the pass says when it ran', async () => {
+    const { ok, check } = setUp([song('song-1', 'Amazing Grace', [slide('a', 'Amazing grace! How sweet the sound')])])
+    ok(MAIN)
+    expect(await check.run()).toEqual({ checking: false, at: 5000, findings: [], spellingUnavailable: null })
+    expect(check.view()).toEqual({ checking: false, at: 5000, findings: [], spellingUnavailable: null })
+  })
+
+  it('names each misspelled word with its place and first suggestion: slides, titles, lower third and message', async () => {
+    const { ok, check } = setUp([song('song-1', 'Amazng Grace', [slide('a', 'Amazing grace', 'How swet')])])
+    ok(MAIN,
+      { type: 'set_layer_content', layer: 'lowerThird', content: { title: 'Pastor', subtitle: 'Leed pastor' } },
+      { type: 'set_layer_content', layer: 'overlay', content: { type: 'message', text: 'Welcom!', placement: 'chip' } })
+    const { findings } = await check.run()
+    expect(findings.map((f) => [f.group, f.title, f.location, f.spelling?.suggestions[0]])).toEqual([
+      ['spelling', 'Amazng', 'Amazng Grace · title', 'Amazing'],
+      ['spelling', 'swet', 'Amazng Grace · Verse 1 · slide 1', 'sweet'],
+      ['spelling', 'Leed', 'Lower third · subtitle', expect.any(String)],
+      ['spelling', 'Welcom', 'Overlay · message', 'Welcome'],
+    ])
+    expect(findings[1]).toMatchObject({ itemId: 'song-1', slideId: 'a', spelling: { place: { at: 'slide', itemId: 'song-1', slideId: 'a', line: 1 }, start: 4, word: 'swet' } })
+  })
+
+  it('leaves out speaker notes, media file names and words the service ignores', async () => {
+    const notes: Item = { kind: 'text', id: 'text-1', title: 'Welcome', sections: [{ id: 't', name: 'Text', slides: [slide('t1', 'Kaytlin')] }], arrangement: ['t'], themeId: 'deep', notes: ['swet'] }
+    const { ok, pass } = setUp([notes, clip('/media/intro_vdeo.mp4')], { ignoredWords: ['kaytlin'] })
+    ok(MAIN)
+    expect(await pass()).toEqual([])
+    ok({ type: 'rename_item', itemId: 'media-1', title: 'Openning video' })
+    expect(await pass()).toEqual(['Openning @ Openning video · title'])
+  })
+
+  it('missing media offers its file to find; media that cannot be played explains itself', async () => {
+    const { ok, check, disk } = setUp([clip('/media/intro.mp4')])
+    ok(MAIN)
+    disk.status = 'missing'
+    expect((await check.run()).findings).toMatchObject([{ group: 'fix', kind: 'media_missing', title: 'Media not found', path: '/media/intro.mp4', itemId: 'media-1', location: 'intro.mp4 · intro' }])
+    disk.status = 'unreadable'
+    expect((await check.run()).findings).toMatchObject([{ kind: 'media_missing', title: "Media can't be read" }])
+    disk.status = null
+    disk.unplayable = true
+    const [unplayable] = (await check.run()).findings
+    expect(unplayable).toMatchObject({ group: 'fix', kind: 'media_unplayable' })
+    expect(unplayable).not.toHaveProperty('path')
+  })
+
+  it('points at slides that are too long or empty, songs with no slides, and countdowns with no time', async () => {
+    const { ok, check } = setUp([
+      song('song-1', 'Long', [slide('a', 'and '.repeat(20)), slide('b', ' ', ''), slide('c', 'Fine')]),
+      song('song-2', 'Bare', [slide('d', 'Grace')], { arrangement: [] }),
+      { kind: 'countdown', id: 'countdown-1', title: 'Doors', mode: 'duration', seconds: 0 },
+      { kind: 'countdown', id: 'countdown-2', title: 'Start', mode: 'until', until: '' },
+      { kind: 'countdown', id: 'countdown-3', title: 'Soon', mode: 'until', until: '09:30' },
+      { kind: 'countdown', id: 'countdown-4', title: 'Five', mode: 'duration', seconds: 300 },
+    ])
+    ok(MAIN)
+    expect((await check.run()).findings.map((f) => [f.kind, f.group, f.location, f.slideId ?? f.itemId])).toEqual([
+      ['text_too_long', 'fix', 'Long · Verse 1 · slide 1', 'a'],
+      ['empty_slide', 'fix', 'Long · Verse 1 · slide 2', 'b'],
+      ['no_slides', 'fix', 'Bare', 'song-2'],
+      ['countdown_no_time', 'fix', 'Doors', 'countdown-1'],
+      ['countdown_no_time', 'fix', 'Start', 'countdown-2'],
+    ])
+  })
+
+  it('names a screen that lost its display until it is back', async () => {
+    const { ok, check, pass, displays } = setUp()
+    ok(MAIN)
+    displays.unplug('2')
+    expect((await check.run()).findings).toMatchObject([{ group: 'fix', kind: 'screen_missing', screenId: 'screen-1', title: 'Main has no display' }])
+    displays.plug(projector)
+    expect(await pass()).toEqual([])
+  })
+
+  it('says when no screen shows a layer that has content, and when there are no screens at all', async () => {
+    const { ok, check } = setUp()
+    const lowerThird: Action = { type: 'set_layer_content', layer: 'lowerThird', content: { title: 'Welcome', subtitle: '' } }
+    ok(lowerThird)
+    expect((await check.run()).findings.map((f) => [f.group, f.kind])).toEqual([['look', 'no_screens']])
+    ok({ ...MAIN, layout: 'stage' })
+    expect((await check.run()).findings).toMatchObject([{ group: 'look', kind: 'layer_unseen', title: containing('Lower third') }])
+    ok({ type: 'set_screen_layout', screenId: 'screen-1', layout: 'full' })
+    expect((await check.run()).findings).toEqual([])
+  })
+
+  it('lists Needs a fix, then Spelling, then Worth a look; only the first two hold up Go Live', async () => {
+    const { ok, check } = setUp([song('song-1', 'Grace', [slide('a', 'swet'), slide('b')])])
+    ok({ ...MAIN, layout: 'stage' }, { type: 'set_layer_content', layer: 'lowerThird', content: { title: 'Welcome', subtitle: '' } })
+    const { findings } = await check.run()
+    expect(findings.map((f) => f.group)).toEqual(['fix', 'spelling', 'look'])
+    expect(blocking(findings).map((f) => f.kind)).toEqual(['empty_slide', 'misspelled'])
+    expect(new Set(findings.map((f) => f.id)).size).toBe(3)
+  })
+
+  it('checks a 20-song service in under 2 seconds (AC 79)', async () => {
+    const lines = Array.from({ length: 40 }, (_, n) => slide(`x${n}`, 'Amazing grace, how swet the sound', 'That saved a wrech like me'))
+    const { ok, check } = setUp(Array.from({ length: 20 }, (_, n) => song(`song-${n + 1}`, 'Grace', lines.map((s) => ({ ...s, id: `${n}-${s.id}` })))))
+    ok(MAIN)
+    await check.run()
+    const started = performance.now()
+    expect((await check.run()).findings).toHaveLength(1600)
+    expect(performance.now() - started).toBeLessThan(2000)
+  })
+})
+
+describe('keeping the counts right (AC 79)', () => {
+  it('a change to the service is counted soon after; taking a cue is not a change', async () => {
+    const { ok, check, settle, looks } = setUp([song('song-1', 'Grace', [slide('a', 'sweet')])])
+    ok(MAIN)
+    await settle()
+    expect(check.view().findings).toEqual([])
+    let news = 0
+    check.onChange(() => news++)
+    ok({ type: 'next' })
+    await settle() // the slide and background layers fill for the first time
+    ok({ type: 'go_to_cue', itemId: 'song-1', cueIndex: 0 }, { type: 'go_live' })
+    news = 0
+    await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS * 4)
+    expect(news).toBe(0)
+    ok({ type: 'update_slide', itemId: 'song-1', slideId: 'a', lines: ['swet'] })
+    await settle()
+    expect(check.view().findings.map((f) => f.title)).toEqual(['swet'])
+    ok({ type: 'ignore_word', word: 'Swet' })
+    await settle()
+    expect(check.view().findings).toEqual([])
+    expect(looks).not.toContain(true)
+  })
+
+  it('learning a word clears its rows', async () => {
+    const { ok, check, spelling, settle } = setUp([song('song-1', 'Grace', [slide('a', 'Kaytlin')])])
+    ok(MAIN)
+    expect((await check.run()).findings).toHaveLength(1)
+    spelling.add('Kaytlin')
+    await spelling.misspellings('') // the new dictionary is ready
+    await settle()
+    expect(check.view().findings).toEqual([])
+  })
+
+  it('looks at media again only when the files change or a full pass asks, and remembers what cannot be played', async () => {
+    const { ok, check, settle, looks, disk } = setUp([clip('/media/a.mp4')])
+    ok(MAIN)
+    disk.unplayable = true
+    await check.run()
+    expect(looks).toEqual([true])
+    ok({ type: 'add_text_item', title: 'Welcome', text: 'Hello' })
+    await settle()
+    expect(looks).toEqual([true])
+    ok({ type: 'add_media', file: fileRef('/media/b.mp4'), duration: 5 })
+    await settle()
+    expect(looks).toEqual([true, false])
+    expect(check.view().findings.filter((f) => f.kind === 'media_unplayable').map((f) => f.location)).toEqual(['a.mp4 · a'])
+  })
+
+  it('never decodes media while on air', async () => {
+    const { ok, check, looks } = setUp([clip('/media/a.mp4')])
+    ok(MAIN, { type: 'go_live' })
+    await check.run()
+    expect(looks).toEqual([false])
+  })
+
+  it('shows Checking while a full pass runs, and stops saying so when one fails', async () => {
+    const { ok, check } = setUp()
+    ok(MAIN)
+    const seen: boolean[] = []
+    check.onChange(() => seen.push(check.view().checking))
+    await check.run()
+    expect(seen[0]).toBe(true)
+    expect(check.view().checking).toBe(false)
+  })
+
+  it('goes on without the sizes when the page does not answer, and asks again next time', async () => {
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { ok, check, measure } = setUp([song('song-1', 'Grace', [slide('a', 'and '.repeat(20)), slide('b', 'swet')])])
+    ok(MAIN)
+    const { ask } = measure
+    measure.ask = () => Promise.reject(Object.assign(new Error('x'), { code: 'NO_ANSWER' }))
+    expect((await check.run()).findings.map((f) => f.kind)).toEqual(['misspelled'])
+    expect(log.mock.calls.flat().join(' ')).toMatch(/check-fit failed code=NO_ANSWER/)
+    measure.ask = ask
+    expect((await check.run()).findings.map((f) => f.kind)).toEqual(['text_too_long', 'misspelled'])
+  })
+
+  it('checks the rest when the dictionary cannot load (AC 76)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { ok, check } = setUp([song('song-1', 'Grace', [slide('a', 'swet'), slide('b')])], {}, () => Promise.reject(new Error('gone')))
+    ok(MAIN)
+    const { findings, spellingUnavailable } = await check.run()
+    expect(findings.map((f) => f.kind)).toEqual(['empty_slide'])
+    expect(spellingUnavailable).toBe('English (US)')
+  })
+})
+
+const containing = (text: string): unknown => expect.stringContaining(text)
+
+const misspelt = () => [
+  song('song-1', 'Amazng Grace', [slide('a', 'swet sound, how swet', 'wrech')]),
+  song('song-2', 'Other', [slide('b', 'swet'), slide('c')]),
+]
+const texts = (show: ReturnType<typeof setUp>['show']) =>
+  show.state().service.items.map((i) => (i.kind === 'song' ? [i.title, ...i.sections.flatMap((s) => s.slides.flatMap((x) => x.content.lines))] : []))
+
+describe('quick fixes (AC 80)', () => {
+  it('fixes every word that has a suggestion in one step, and one Undo reverts them all; Redo puts them back', async () => {
+    const { ok, show, check } = setUp(misspelt())
+    ok(MAIN,
+      { type: 'set_layer_content', layer: 'lowerThird', content: { title: 'Welcom', subtitle: '' } },
+      { type: 'set_layer_content', layer: 'overlay', content: { type: 'message', text: 'Welcom!', placement: 'chip' } })
+    const before = texts(show)
+    const words = () => show.state().service.layers.flatMap((l) => (l.kind === 'lowerThird' ? [l.content?.title] : l.kind === 'overlay' && l.content?.type === 'message' ? [l.content.text] : []))
+    const fixes = firstFixes((await check.run()).findings)
+    expect(fixes).toHaveLength(7)
+    ok({ type: 'fix_spelling', fixes })
+    expect(texts(show)).toEqual([['Amazing Grace', 'sweet sound, how sweet', expect.not.stringMatching('wrech')], ['Other', 'sweet']])
+    expect(words()).toEqual(['Welcome', 'Welcome!'])
+    expect(show.view().notice).toMatchObject({ undo: true, text: containing('7') })
+    ok({ type: 'undo' })
+    expect(texts(show)).toEqual(before)
+    expect(words()).toEqual(['Welcom', 'Welcom!'])
+    ok({ type: 'redo' })
+    expect(words()).toEqual(['Welcome', 'Welcome!'])
+    expect(texts(show)[0]?.[0]).toBe('Amazing Grace')
+  })
+
+  it('a fix for words that have changed since is refused and changes nothing', () => {
+    const { show } = setUp(misspelt())
+    const before = show.state().service
+    const at = { at: 'slide' as const, itemId: 'song-1', slideId: 'a', line: 0 }
+    for (const fix of [
+      { place: at, start: 1, word: 'swet', replacement: 'sweet' },
+      { place: { ...at, line: 9 }, start: 0, word: 'swet', replacement: 'sweet' },
+      { place: { ...at, itemId: 'nope' }, start: 0, word: 'swet', replacement: 'sweet' },
+      { place: { at: 'message' as const }, start: 0, word: 'swet', replacement: 'sweet' },
+      { place: { at: 'lowerThird' as const, field: 'title' as const }, start: 0, word: 'swet', replacement: 'sweet' },
+    ]) expect(show.act({ type: 'fix_spelling', fixes: [fix] })).toMatchObject({ ok: false })
+    expect(show.state().service).toBe(before)
+  })
+
+  it('leaves words on a live screen alone and says so; titles and other items are fixed', async () => {
+    const { ok, show, check } = setUp(misspelt())
+    ok(MAIN, { type: 'go_to_cue', itemId: 'song-1', cueIndex: 0 }, { type: 'set_layer_content', layer: 'lowerThird', content: { title: 'Welcom', subtitle: '' } }, { type: 'go_live' })
+    ok({ type: 'fix_spelling', fixes: firstFixes((await check.run()).findings) })
+    expect(texts(show)).toEqual([['Amazing Grace', 'swet sound, how swet', 'wrech'], ['Other', 'sweet']])
+    const left = firstFixes((await check.run()).findings)
+    expect(left).toHaveLength(4)
+    expect(show.act({ type: 'fix_spelling', fixes: left })).toMatchObject({ ok: false })
+    ok({ type: 'clear_layer', layer: 'lowerThird' }, { type: 'fix_spelling', fixes: left })
+    expect(firstFixes((await check.run()).findings)).toHaveLength(3)
+  })
+
+  it.each([
+    { type: 'fix_spelling' },
+    { type: 'fix_spelling', fixes: [{ place: { at: 'elsewhere' }, start: 0, word: 'a', replacement: 'b' }] },
+    { type: 'fix_spelling', fixes: [{ place: { at: 'message' }, start: -1, word: 'a', replacement: 'b' }] },
+    { type: 'fix_spelling', fixes: [{ place: { at: 'message' }, start: 0, word: '', replacement: 'b' }] },
+    { type: 'fix_spelling', fixes: [{ place: { at: 'message' }, start: 0, word: 'a', replacement: 'b\nc' }] },
+    { type: 'fix_spelling', fixes: [{ place: { at: 'message' }, start: 0, word: 'a', replacement: ' ' }] },
+    { type: 'fix_spelling', fixes: [{ place: { at: 'lowerThird', field: 'x' }, start: 0, word: 'a', replacement: 'b' }] },
+    { type: 'fix_spelling', fixes: [{ place: { at: 'slide', itemId: 'song-1', slideId: 'a' }, start: 0, word: 'a', replacement: 'b' }] },
+    { type: 'fix_spelling', fixes: [null] },
+    { type: 'ignore_word', word: ' ' },
+    { type: 'delete_slide', itemId: 'song-1' },
+  ])('refuses a malformed action %#', (action) => {
+    expect(setUp(misspelt()).show.act(action)).toEqual({ ok: false, error: 'Unknown action.' })
+  })
+
+  it('Delete slide removes an empty slide, and Undo brings it back', async () => {
+    const { ok, show, check } = setUp(misspelt())
+    ok(MAIN)
+    const empty = find((await check.run()).findings, 'empty_slide')
+    ok({ type: 'delete_slide', itemId: String(empty?.itemId), slideId: String(empty?.slideId) })
+    expect(find((await check.run()).findings, 'empty_slide')).toBeUndefined()
+    expect(texts(show)[1]).toEqual(['Other', 'swet'])
+    ok({ type: 'undo' })
+    expect(find((await check.run()).findings, 'empty_slide')).toBeDefined()
+  })
+
+  it('deleting a section\'s last slide takes the section out of the play order; off air a slide that was showing goes', () => {
+    const { ok, show } = setUp(misspelt())
+    ok(MAIN, { type: 'go_to_cue', itemId: 'song-2', cueIndex: 0 }, { type: 'delete_slide', itemId: 'song-2', slideId: 'b' })
+    expect(show.state().service.live).toEqual({ itemId: null, cueIndex: null })
+    expect(show.state().service.layers.find((l) => l.kind === 'slide')?.content).toBeNull()
+    ok({ type: 'delete_slide', itemId: 'song-2', slideId: 'c' })
+    expect(show.state().service.items[1]).toMatchObject({ sections: [], arrangement: [] })
+    expect(show.act({ type: 'delete_slide', itemId: 'song-2', slideId: 'c' })).toMatchObject({ ok: false })
+  })
+
+  it('keeps the live cue on its slide, and refuses while that item is on air', () => {
+    const { ok, show } = setUp([song('song-1', 'Grace', [slide('a'), slide('b', 'Grace')]), clip('/media/a.mp4')])
+    ok(MAIN, { type: 'go_to_cue', itemId: 'song-1', cueIndex: 1 }, { type: 'go_live' })
+    expect(show.act({ type: 'delete_slide', itemId: 'song-1', slideId: 'a' })).toMatchObject({ ok: false })
+    ok({ type: 'end_show' }, { type: 'delete_slide', itemId: 'song-1', slideId: 'a' })
+    expect(show.state().service.live).toEqual({ itemId: 'song-1', cueIndex: 0 })
+    expect(show.act({ type: 'delete_slide', itemId: 'media-1', slideId: 'media-1-1' })).toMatchObject({ ok: false })
+  })
+})

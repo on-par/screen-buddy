@@ -1,4 +1,5 @@
-import type { MediaCheck } from '../shared/check-service'
+import type { CheckView, FitQuestion } from '../shared/check-service'
+import type { SpellingSettings, SpellingView, Word } from '../shared/spelling'
 import type { McpCopyField, McpStatus } from '../shared/mcp'
 import type { AudioDevice, AudioPlan, AudioView } from '../shared/audio'
 import type { Action, ActionResult, FrameReport, Snapshot } from '../shared/model'
@@ -20,7 +21,6 @@ declare global {
     }
     /** Media and sound doors (control window). */
     media: {
-      check(decode: boolean): Promise<MediaCheck[]>
       relink(path: string): Promise<ActionResult>
       /** Opens the native picker, checks the file, and adds it as a cue. */
       add(): Promise<ActionResult>
@@ -32,6 +32,29 @@ declare global {
       onAudioView(listener: (view: AudioView) => void): void
       masterVolume(level: number): Promise<ActionResult>
       chooseAudio(deviceId: string): Promise<ActionResult>
+    }
+    /** Spelling (control window): the engine and its dictionaries are in main. */
+    spelling: {
+      view(): Promise<SpellingView>
+      check(text: string): Promise<Word[]>
+      suggest(word: string): Promise<string[]>
+      set(change: Partial<Omit<SpellingSettings, 'words'>>): Promise<void>
+      /** False when it is not one word. */
+      add(word: string): Promise<boolean>
+      remove(word: string): Promise<void>
+      /** Quiet until the service closes. */
+      ignore(word: string): Promise<void>
+      /** The settings, a dictionary or an ignored word changed: what was underlined may be wrong now. */
+      onChange(listener: (view: SpellingView) => void): void
+    }
+    /** Check service (control window). */
+    check: {
+      view(): Promise<CheckView>
+      run(): Promise<CheckView>
+      onView(listener: (view: CheckView) => void): void
+      /** Main asks which slides are still too big at the smallest size. */
+      onMeasure(listener: (question: FitQuestion) => void): void
+      measured(id: number, tooLong: boolean[]): void
     }
     /** Notes import (control window): main reads the file and hands the notes back for review. */
     notes: {

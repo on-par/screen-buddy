@@ -1,5 +1,6 @@
 import type { LyricStyle, ResolvedStyle } from './style'
 import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
+import type { SpellingFix } from './check-service'
 
 // Show data shared by the main process, the control window and the outputs (spec 16, the parts that exist so far).
 import type { BackgroundSpec, FileRef, MediaAction, MediaItem, MediaSnapshotLayer } from './media'
@@ -106,6 +107,8 @@ export interface Service {
   style?: LyricStyle
   /** Plays behind every song without its own background (A2). */
   defaultBackground?: BackgroundSpec
+  /** "Ignore in this service" (spec 12.2): words spell check leaves alone for anyone who opens this service. */
+  ignoredWords?: string[]
 }
 
 export interface DisplayKey {
@@ -171,6 +174,9 @@ export type Action =
   | { type: 'add_notes'; items: NotesItemInput[]; after?: string }
   | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4 }
   | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[] }
+  | { type: 'delete_slide'; itemId: string; slideId: string }
+  | { type: 'fix_spelling'; fixes: SpellingFix[] }
+  | { type: 'ignore_word'; word: string }
   | { type: 'set_arrangement'; scope?: 'service' | 'library'; itemId: string; sectionIds: string[] }
   | { type: 'rename_item'; scope?: 'service' | 'library'; itemId: string; title: string }
   | { type: 'move_item'; itemId: string; before: string | null }

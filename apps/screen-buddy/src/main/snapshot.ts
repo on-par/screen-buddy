@@ -1,5 +1,5 @@
 import type { VideoPlayback } from '../shared/media'
-import type { Service, Snapshot, SnapshotLayer } from '../shared/model'
+import type { LayerKind, Screen, Service, Snapshot, SnapshotLayer } from '../shared/model'
 import type { LyricStyle } from '../shared/style'
 import { type Cue, stepCue } from './cues'
 import { endOfCue, mediaLayer, withMedia } from './media/media-show'
@@ -35,6 +35,10 @@ export function snapshotOf(service: Service, changedAt: number, appStyle: LyricS
   const next = service.live.cueIndex === null ? null : stepCue(service, null, 1)
   return { ...(clockOffset && { clockOffset }), ...withMedia(visibleLayers(service, appStyle), video, next, video ? endOfCue(service, video) : undefined), transition: service.transition.kind === 'cut' ? { kind: 'cut' } : { kind: 'fade', seconds: service.transition.seconds }, at: changedAt }
 }
+
+/** The layers a screen of this layout carries, bottom to top (AC 17). */
+export const layersFor = (layout: Screen['layout']): LayerKind[] =>
+  layout === 'stage' ? ['slide', 'overlay'] : ['background', 'slide', 'lowerThird', 'overlay']
 
 /** Stage carries the words, the upcoming cue and the Overlay (AC 17), never backgrounds or the lower third. */
 export function forScreen(snapshot: Snapshot, next: Cue | null, layout: 'stage' | 'full'): Snapshot {

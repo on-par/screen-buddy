@@ -10,6 +10,7 @@ import { isOutputId, parseChoice, type AudioChoice, type AudioDevice } from '../
 import { fileRef, MEDIA_SCHEME, mediaUrl, type BackgroundSpec } from '../../shared/media'
 import type { ActionResult } from '../../shared/model'
 import { warn } from '../../shared/warn'
+import type { CheckPorts } from '../check-service'
 import type { Show } from '../outputs'
 import { loadPage, securePreferences } from '../pages'
 import { audioCue, audioMayUse, runAudio, type AudioOutputPort, type ChoiceStore } from './audio-output'
@@ -64,7 +65,7 @@ const readable = async (path: string) => {
   } finally { await handle.close() }
 }
 
-export function startMedia(control: BrowserWindow, show: Show): () => void {
+export function startMedia(control: BrowserWindow, show: Show): { check: CheckPorts['media']; stop: () => void } {
   const probing = new Set<string>()
   const allowed = (path: string) => probing.has(path) || referencedPaths(show.state().service).has(path)
 
@@ -233,13 +234,10 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
   const denied = { ok: false, error: 'Use the control window.' }
   const isControl = (event: Electron.IpcMainInvokeEvent) =>
     event.sender === control.webContents && event.senderFrame === event.sender.mainFrame
-  let scan = 0
-  ipcMain.handle('media:check', (event, decode: unknown) => {
-    if (!isControl(event)) return []
-    const id = ++scan
+  const check = (decode: boolean) => {
     const { service, documentId } = show.state()
-    return checkMedia(service, readable, decode === true ? probe : null, () => scan === id && show.state().documentId === documentId)
-  })
+    return checkMedia(service, readable, decode ? probe : null, () => show.state().documentId === documentId)
+  }
   ipcMain.handle('media:relink', async (event, oldPath: unknown) => {
     if (!isControl(event) || typeof oldPath !== 'string') return denied
     const { service, documentId, onAir } = show.state()
@@ -314,11 +312,14 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
   ipcMain.handle('audio:volume', (event, level: unknown) => isControl(event) ? audio.setMasterVolume(level) : denied)
   ipcMain.handle('audio:choose', (event, deviceId: unknown) => isControl(event) ? audio.choose(deviceId) : denied)
 
-  return () => {
-    clearTimeout(toneTimer)
-    offShow()
-    offAudio()
-    audio.stop()
-    if (!audioWindow.isDestroyed()) audioWindow.destroy()
+  return {
+    check,
+    stop() {
+      clearTimeout(toneTimer)
+      offShow()
+      offAudio()
+      audio.stop()
+      if (!audioWindow.isDestroyed()) audioWindow.destroy()
+    },
   }
 }

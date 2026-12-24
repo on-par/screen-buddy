@@ -1,6 +1,6 @@
 // Build view (spec 4.3, mockup 02): lyric paper, section clusters, arrangement strip, footer with Add to service.
 // The split itself is the shared pure function (spec 8); this file only renders it and sends actions.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { keepArrangement, splitLyrics, type LinesPerSlide } from '../../shared/lyrics'
 import type { Snapshot } from '../../shared/model'
 import type { ControlView, ItemView } from '../../shared/view'
@@ -8,6 +8,7 @@ import { SongScope, type SongEdit } from './SongScope'
 import { MusicIcon } from './icons'
 import { act, Popover } from './parts'
 import { Preview } from './Preview'
+import { SpellInput, SpellTextarea } from './spelling/SpellField'
 
 const LINE_CHOICES: LinesPerSlide[] = [1, 2, 3, 4]
 
@@ -34,12 +35,25 @@ interface Cluster {
   slides: { id: string; lines: string[]; thumb: Snapshot }[]
 }
 
+/** A slide to bring into view, from Check service; a new `at` brings it back again. */
+export interface Reveal {
+  slideId: string
+  at: number
+}
+
 /** One section: its chip and its slide cards. Item slides can be edited in place (AC 12). */
-function SectionCluster({ cluster, color, itemId, onScreen, edit }: { edit: (change: SongEdit) => void; onScreen: boolean; cluster: Cluster; color: string; itemId: string | null }) {
+function SectionCluster({ cluster, color, itemId, onScreen, edit, reveal }: { reveal: Reveal | null; edit: (change: SongEdit) => void; onScreen: boolean; cluster: Cluster; color: string; itemId: string | null }) {
   const [editing, setEditing] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState('')
+  // A new `at` makes a new callback, so React calls it again for the same slide.
+  const at = reveal?.at
+  const revealed = useCallback((card: HTMLButtonElement | null) => {
+    if (!card || at === undefined) return
+    card.scrollIntoView({ block: 'center' })
+    card.focus()
+  }, [at])
   const save = (slideId: string, confirmed = false) => {
     setEditing(null)
     if (!itemId) return
@@ -74,7 +88,7 @@ function SectionCluster({ cluster, color, itemId, onScreen, edit }: { edit: (cha
       <div className="slide-cards">
         {cluster.slides.map((slide) =>
           editing === slide.id ? (
-            <textarea
+            <SpellTextarea
               key={slide.id}
               className="slide-card editing"
               aria-label="Slide text"
@@ -90,6 +104,7 @@ function SectionCluster({ cluster, color, itemId, onScreen, edit }: { edit: (cha
           ) : (
             <button
               key={slide.id}
+              ref={slide.id === reveal?.slideId ? revealed : null}
               type="button"
               className="slide-card"
               aria-label={`Slide ${slide.lines.join(' / ')}`}
@@ -190,6 +205,7 @@ export function Build({
   setMode,
   draftSlide,
   onImport,
+  reveal,
 }: {
   styling: boolean
   view: ControlView
@@ -201,6 +217,7 @@ export function Build({
   draftSlide: (lines: string[]) => Snapshot['layers'][number]
   /** Opens Import notes (spec 9.1). */
   onImport: () => void
+  reveal: Reveal | null
 }) {
   const [error, setError] = useState<string | null>(null)
   const [editingSong, setEditingSong] = useState<ItemView | null>(null)
@@ -251,18 +268,17 @@ export function Build({
           <div className="paper-head">
             <span className="mute">Pasted lyrics</span>
             <button type="button" className="btn" onClick={onImport}>Import notes</button>
-            <input
+            <SpellInput
               aria-label="Song title"
               placeholder="Song title"
               value={draft.title}
               onChange={(e) => setDraft({ ...draft, title: e.target.value })}
             />
           </div>
-          <textarea
+          <SpellTextarea
             aria-label="Lyrics"
             placeholder={PLACEHOLDER}
             value={draft.lyrics}
-            spellCheck={false}
             onChange={(e) => {
               setError(null)
               setDraft({ ...draft, lyrics: e.target.value })
@@ -297,7 +313,7 @@ export function Build({
       {item && error && <div role="alert" className="warn-text">{error}</div>}
       <div className="clusters" aria-label="Sections">
         {clusters.length ? (
-          clusters.map((cluster) => <SectionCluster edit={edit} onScreen={view.onAir && view.onScreenItem === item?.id} key={`${item?.id ?? 'draft'}-${cluster.key}`} cluster={cluster} color={colorOf(cluster.key) ?? ''} itemId={item?.id ?? null} />)
+          clusters.map((cluster) => <SectionCluster reveal={reveal} edit={edit} onScreen={view.onAir && view.onScreenItem === item?.id} key={`${item?.id ?? 'draft'}-${cluster.key}`} cluster={cluster} color={colorOf(cluster.key) ?? ''} itemId={item?.id ?? null} />)
         ) : (
           <div className="ghost-cluster">Slides appear here</div>
         )}
@@ -372,7 +388,7 @@ function LyricEditor({ item, live, close }: { item: ItemView; live: boolean; clo
         <Lines lines={lines} setLines={setLines} />
       </header>
       <div className="lyric-columns">
-        <textarea aria-label="Lyrics" spellCheck={false} value={lyrics}
+        <SpellTextarea aria-label="Lyrics" value={lyrics}
           onChange={event => { setError(''); setLyrics(event.target.value) }} />
         <div className="lyric-split" aria-label="Slide preview">
           {split.ok ? split.sections.map((section, index) => (

@@ -92,6 +92,8 @@ for (const [name, ...others] of BOOKS) {
 }
 // Names with a number in front are written "1 Cor", "1Cor" or "I Cor"; the number is read separately.
 const WORDS = [...new Set([...NAMES.keys()].map((k) => k.replace(/^\d /, '')))].toSorted((a, b) => b.length - a.length)
+/** Every word people write in a book name, lower case: spell check never flags them (spec 12.2). */
+export const BOOK_WORDS: ReadonlySet<string> = new Set(WORDS.flatMap((name) => name.split(' ')))
 const NUMBER = String.raw`(?:([123])\s?|(III|II|I)\s)?`
 const VERSES = String.raw`(?::(\d{1,3})(?:\s*[-–]\s*(\d{1,3})(?::(\d{1,3}))?)?((?:\s*,\s*\d{1,3}(?:\s*[-–]\s*\d{1,3})?)*))?`
 const PATTERN = new RegExp(

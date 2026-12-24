@@ -3,7 +3,7 @@ import type { Item, Layer, LayerKind, Snapshot, SnapshotLayer, SongItem, TextIte
 import type { ControlView, ItemView, LayerView, ScreenView } from '../shared/view'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { joinNames, statusOf, type ShowState } from './show'
-import { forScreen, snapshotOf, visibleLayers } from './snapshot'
+import { forScreen, layersFor, snapshotOf, visibleLayers } from './snapshot'
 import { backgroundFor, mediaLayer, slideLines, THEME_BACKGROUND } from './media/media-show'
 import { backgroundText, mediaLayerText, videoView } from './media/media-view'
 import { styleOf } from './styling'
@@ -69,7 +69,7 @@ function screenView(state: ShowState, snapshot: Snapshot, screen: ShowState['scr
     name: screen.name,
     kind: target.type,
     layout: screen.layout,
-    carries: screen.layout === 'stage' ? ['slide', 'overlay'] : ['background', 'slide', 'lowerThird', 'overlay'],
+    carries: layersFor(screen.layout),
     status,
     subtitle: { opening: 'Opening…', error: "Couldn't open output", missing: 'Display not found', ready: 'Ready', live: 'Live', lost: 'Display unplugged' }[status],
     port,
@@ -135,6 +135,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const media = liveItem?.kind === 'media' && cueIndex !== null ? liveItem.slides[cueIndex] : null
   const nextItem = service.items.find((i) => i.id === next?.itemId)
   return {
+    documentId: state.documentId,
     ask: state.ask,
     onScreenItem: service.layers.find(l => l.kind === 'slide')?.content?.itemId ?? null,
     songBackground: own ? { spec: own, name: backgroundText(own, false).name } : null,
