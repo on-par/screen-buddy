@@ -168,6 +168,23 @@ test('on air a live action waits, takes no focus, and only the operator can allo
   expect(await cleared()).toBe(false)
 })
 
+test('a proposal and a live card both fit in the smallest window, and each has its own answer', async () => {
+  const { control, app } = run
+  await connect(control)
+  await prepare(control, true)
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('/control/'))?.setSize(1280, 800))
+  const edits = ['One', 'Two', 'Three', 'Four'].map((title) => ({ name: 'add_text_item', input: { title, text: 'Hello' } }))
+  play({ calls: [...edits, { name: 'clear_layer', input: { layer: 'background' } }] }, { text: 'Okay.' })
+  await say(control, 'add four slides and clear the background')
+  await expect(card(control)).toBeVisible()
+  await expect(composer(control)).toBeInViewport({ ratio: 1 })
+  await proposal(control).getByRole('button', { name: 'Apply' }).click()
+  await expect.poll(async () => (await view(control)).items.length).toBe(5)
+  await card(control).getByRole('button', { name: 'Deny' }).click()
+  await expect(card(control)).toHaveCount(0)
+  expect((await view(control)).layers.find((l) => l.kind === 'background')?.cleared).toBe(false)
+})
+
 test('Go Live shows a floating card with the panel closed, and Deny keeps the show off air', async () => {
   const { control } = run
   await connect(control)

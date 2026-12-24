@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { PROVIDERS, type AssistantView, type ChatEntry, type ToolStatus } from '../../../shared/assistant'
 import { Icon, Spinner, Tag, useSecondsLeft } from './bits'
+import { ProposalCard } from './ProposalCard'
 import { run, sendDraft, update, useAssistant } from './useAssistant'
 
 const STARTERS = ['Add Amazing Grace and a 5 minute countdown', 'Show the clock on the overlay', 'What comes next?']
@@ -152,6 +153,8 @@ export function Chat() {
       )}
       {view.active === null && !connecting(view) && <ConnectCard />}
       <ProblemCard view={view} offline={offline} />
+      {/* Scrolls with the chat, so a long proposal and a confirm card both fit in a small window. */}
+      {view.proposal && <ProposalCard proposal={view.proposal} busy={view.status === 'working'} />}
       {view.chat.length === 0 && view.status === 'idle' && !view.problem && canType(view, offline) && <Starters />}
     </div>
   )

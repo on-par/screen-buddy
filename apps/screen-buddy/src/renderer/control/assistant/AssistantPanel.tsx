@@ -2,7 +2,6 @@ import type { ComponentType, ReactNode } from 'react'
 import { Activity } from './Activity'
 import { releaseFocus } from './bits'
 import { Chat, Composer, ProviderChip } from './Chat'
-import { ProposalCard } from './ProposalCard'
 import { run, togglePanel, update, useAssistant } from './useAssistant'
 
 /** One entry per tab. The footer sits under the confirm cards. */
@@ -35,7 +34,6 @@ export function AssistantPanel({ cards }: { cards: ReactNode }) {
         <button type="button" className="as-link" onClick={() => update({ settings: true })}>Settings</button>
       </div>
       <div id="assistant-tabpanel" className="as-body" role="tabpanel" aria-labelledby={`assistant-tab-${current.id}`}><Body /></div>
-      {view.proposal && <ProposalCard proposal={view.proposal} busy={view.status === 'working'} />}
       {cards}
       {Footer && <Footer />}
     </aside>
