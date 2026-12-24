@@ -144,7 +144,7 @@ export function DeckSheet({ view, name, bytes, onClose }: { view: ControlView; n
     : reading ? `Reading page ${read + 1} of ${pages.length}…` : `${kept.length} of ${pages.length} pages will be slides`
   return (
     <div className="notes-scrim">
-      <div role="dialog" aria-label="Review slides" className="notes-sheet deck-sheet glass">
+      <div role="dialog" aria-label="Review slides" className="notes-sheet deck-sheet panel">
         <header className="notes-head">
           <h2>Review slides</h2>
           <span className="mute">{name}</span>

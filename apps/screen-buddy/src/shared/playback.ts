@@ -1,6 +1,8 @@
 // Playback decisions shared by the outputs, the control previews and the audio window (Beckett G8, G11, Q-X).
 // Every window plays the same clock from main, so all of them make the same decisions here.
 
+import type { Snapshot } from './model'
+
 /** Drift limits (G11): nudge the rate past 40 ms, seek past 250 ms. */
 export const NUDGE_SECONDS = 0.04
 export const SEEK_SECONDS = 0.25
@@ -19,13 +21,15 @@ export interface SyncStep {
 /**
  * What an element at `current` seconds does to follow the clock at `target` seconds.
  * Before the scheduled start (target below 0) it waits at 0; at the end it stops.
+ * In a loop the end and the start meet: an element that starts over just before the clock is a little ahead, not a pass behind.
  */
-export function syncStep(current: number, target: number, playing: boolean, duration: number): SyncStep {
+export function syncStep(current: number, target: number, playing: boolean, duration: number, loop = false): SyncStep {
   if (!playing || target < 0 || target >= duration) {
     const hold = Math.min(Math.max(target, 0), duration)
     return { seek: Math.abs(current - hold) > SEEK_SECONDS / 5 ? hold : null, rate: 1, play: false }
   }
-  const drift = current - target
+  const apart = current - target
+  const drift = loop && Math.abs(apart) > duration / 2 ? apart - Math.sign(apart) * duration : apart
   if (Math.abs(drift) > SEEK_SECONDS) return { seek: target, rate: 1, play: true }
   if (Math.abs(drift) > NUDGE_SECONDS) return { seek: null, rate: drift > 0 ? 0.97 : 1.03, play: true }
   return { seek: null, rate: 1, play: true }
@@ -49,3 +53,10 @@ export function loadStep(takenAt: number, now: number, ready: boolean, failed: b
   if (failed || now - takenAt >= LOAD_WAIT_MS) return 'error'
   return 'hold'
 }
+
+/**
+ * A screen that was Stage and is now Full never waits for a video: the frame it would hold has the private message
+ * and notes on it (issue 17).
+ */
+export const leavesStage = (shown: Pick<Snapshot, 'stage'>, next: Pick<Snapshot, 'stage'>): boolean =>
+  shown.stage !== undefined && next.stage === undefined
