@@ -8,6 +8,7 @@ import { backgroundFor, mediaLayer, slideLines, THEME_BACKGROUND } from './media
 import { backgroundText, mediaLayerText, videoView } from './media/media-view'
 import { styleOf } from './styling'
 import { withHold } from './hold'
+import { mediaUrl } from '../shared/media'
 import { overlayPuck } from './overlays'
 
 const LAYER_TEXT: Record<LayerKind, { name: string; key: string; hint: string }> = {
@@ -180,7 +181,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
     transition: service.transition,
     onAir: state.onAir,
     hold: state.hold,
-    logo: state.logo && { name: state.logo.name, path: state.logo.path },
+    logo: state.logo && { name: state.logo.name, url: mediaUrl(state.logo.path, state.logo.chosenAt) },
     layers: DOCK_ORDER.flatMap((kind) => service.layers.filter((l) => l.kind === kind)).map((l) => layerView(state, l, clockOffset)),
     screens,
     displays: state.world.displays

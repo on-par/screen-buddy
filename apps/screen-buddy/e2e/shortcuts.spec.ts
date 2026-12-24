@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { SHORTCUTS } from '../src/shared/shortcuts'
-import { launch, type Launched } from './app'
+import { addScreen, launch, type Launched } from './app'
 
 let launched: Launched
 test.afterEach(async () => {
@@ -51,6 +51,30 @@ test('? and the help button open the shortcut list; Esc closes it, gives focus b
   await expect(list(control)).toBeVisible()
   await control.mouse.click(5, 5)
   await expect(list(control)).toBeHidden()
+})
+
+test('Enter after End show never starts the show again', async () => {
+  launched = await fresh()
+  const { control } = launched
+  const goLive = control.getByRole('button', { name: 'Go Live' })
+  await addScreen(control, 'Main', 'Projector')
+  await goLive.click()
+  await control.getByRole('button', { name: 'LIVE', exact: true }).click()
+  await control.getByRole('dialog', { name: 'End show' }).getByRole('button', { name: 'End show' }).click()
+  await expect(goLive).toBeVisible()
+  await expect(goLive).not.toBeFocused()
+  await control.keyboard.press('Enter')
+  await expect(goLive).toBeVisible()
+  await expect(launched.outputs()).resolves.toEqual([])
+})
+
+test('? opens the list after a slider is moved', async () => {
+  launched = await fresh()
+  const { control } = launched
+  await control.getByRole('button', { name: /opacity/i }).first().click()
+  await control.getByRole('slider').first().focus()
+  await control.keyboard.press('?')
+  await expect(list(control)).toBeVisible()
 })
 
 test('a question mark typed into a field is only typing', async () => {

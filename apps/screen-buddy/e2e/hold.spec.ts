@@ -1,10 +1,12 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { addScreen, launch, pickNext, type Launched } from './app'
 
 const LOGO = resolve(import.meta.dirname, '../build/icon-1024.png')
+/** A picture one pixel wide. */
+const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
 let launched: Launched
 test.afterEach(async () => {
   await launched.close()
@@ -46,6 +48,7 @@ test('B and L cover the audience, leave the live cue alone and let go cleanly; t
   await control.getByRole('button', { name: 'Settings', exact: true }).click()
   const broken = join(mkdtempSync(join(tmpdir(), 'screen-buddy-logo-')), 'broken.png')
   writeFileSync(broken, 'not an image')
+  const picture = "document.querySelector('.output-settings img')?.naturalWidth ?? 0"
   await pickNext(launched, 'open', broken)
   await settings.getByRole('button', { name: /logo/i }).click()
   await expect(settings.getByRole('alert')).toBeVisible()
@@ -53,7 +56,21 @@ test('B and L cover the audience, leave the live cue alone and let go cleanly; t
   await settings.getByRole('button', { name: /logo/i }).click()
   await expect(settings).toContainText('icon-1024.png')
   await expect(settings.getByRole('alert')).toHaveCount(0)
-  await expect.poll(() => control.evaluate<number>("document.querySelector('.output-settings img')?.naturalWidth ?? 0")).toBeGreaterThan(0)
+  await expect.poll(() => control.evaluate<number>(picture)).toBe(1024)
+
+  // A new picture saved over the same file shows once it is chosen again.
+  const mine = join(mkdtempSync(join(tmpdir(), 'screen-buddy-logo-')), 'mine.png')
+  copyFileSync(LOGO, mine)
+  await pickNext(launched, 'open', mine)
+  await settings.getByRole('button', { name: /change logo/i }).click()
+  await expect(settings).toContainText('mine.png')
+  await expect.poll(() => control.evaluate<number>(picture)).toBe(1024)
+  writeFileSync(mine, Buffer.from(PIXEL, 'base64'))
+  await settings.getByRole('button', { name: /change logo/i }).click()
+  await expect.poll(() => control.evaluate<number>(picture)).toBe(1)
+  await pickNext(launched, 'open', LOGO)
+  await settings.getByRole('button', { name: /change logo/i }).click()
+  await expect(settings).toContainText('icon-1024.png')
   await control.keyboard.press('b')
   await control.keyboard.press('Escape')
   await expect(settings).toHaveCount(0)

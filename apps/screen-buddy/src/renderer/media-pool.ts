@@ -186,7 +186,7 @@ export function mediaPool(): MediaPool {
           if (layer.media.ref.kind === 'video') wanted.loops.add(url)
           else wanted.images.add(url)
         } else if (layer.kind === 'media' && layer.media.kind !== 'audio') {
-          const url = mediaUrl(layer.media.path)
+          const url = mediaUrl(layer.media.path, layer.media.chosenAt)
           if (layer.media.kind === 'image') {
             wanted.images.add(url)
             continue
@@ -247,7 +247,7 @@ export function mediaPool(): MediaPool {
     },
 
     frame(ref, role) {
-      const url = mediaUrl(ref.path)
+      const url = mediaUrl(ref.path, ref.chosenAt)
       if (ref.kind === 'image') {
         const entry = images.get(url)
         if (!entry || entry.failed || !entry.image.complete || !entry.image.naturalWidth) return null

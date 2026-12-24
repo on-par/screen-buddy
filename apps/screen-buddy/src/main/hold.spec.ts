@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { drawn, loadedLayers } from '../shared/hold'
-import type { FileRef } from '../shared/media'
+import { mediaUrl, pathOfUrl, type FileRef } from '../shared/media'
 import type { Action, Snapshot } from '../shared/model'
 import { FakeDisplays } from './fake-displays'
 import { pageMayAct } from './media/media-show'
@@ -96,18 +96,35 @@ it('Logo needs a chosen image, shows only that image, and switches straight to a
   expect(show.view().hold).toBeNull()
   expect(kinds(MAIN)).toEqual(before)
   ok({ type: 'set_logo', file: logo })
-  expect(show.view().logo).toEqual({ name: 'logo.png', path: '/church/logo.png' })
+  expect(show.view().logo).toMatchObject({ name: 'logo.png' })
   // Loaded ahead, so L never flashes.
   const ready = sent.get(MAIN)
   expect(ready && loadedLayers(ready).some((l) => l.kind === 'media' && l.media.path === logo.path)).toBe(true)
   expect(kinds(MAIN)).toEqual(before)
   ok(hold('logo'))
   const held = sent.get(MAIN)
-  expect(held && drawn(held).layers).toEqual([{ kind: 'media', media: logo, fit: 'fit', opacity: 1 }])
+  expect(held && drawn(held).layers).toMatchObject([{ kind: 'media', media: logo, fit: 'fit', opacity: 1 }])
   ok(hold('black'))
   expect(kinds(MAIN)).toEqual([])
   ok(hold(null))
   expect(kinds(MAIN)).toEqual(before)
+})
+
+it('choosing the same logo file again loads it afresh, on the screens and in Settings', () => {
+  const { show, ok, sent, tick } = live()
+  const urls = () => {
+    const layer = sent.get(MAIN)?.logo
+    return [layer && mediaUrl(layer.media.path, layer.media.chosenAt), show.view().logo?.url]
+  }
+  ok({ type: 'set_logo', file: logo })
+  const [first] = urls()
+  expect(urls()).toEqual([first, first])
+  tick(1_000)
+  ok({ type: 'set_logo', file: logo })
+  const [again] = urls()
+  expect(urls()).toEqual([again, again])
+  expect(again).not.toBe(first)
+  expect(pathOfUrl(String(again))).toBe(logo.path)
 })
 
 it('the logo cannot be swapped or removed while the audience sees it', () => {
@@ -135,7 +152,7 @@ it('a hold set before Go Live is there when the screens open, and the screen say
 it('refuses malformed holds and logos, and never lets the page name a logo file', () => {
   const { show } = live()
   for (const action of [{ type: 'set_hold' }, { type: 'set_hold', hold: 'white' }, { type: 'set_logo' },
-    { type: 'set_logo', file: { ...logo, kind: 'video' } }, { type: 'set_logo', file: { ...logo, path: 'logo.png' } }]) {
+    { type: 'set_logo', file: { ...logo, kind: 'video' } }, { type: 'set_logo', file: { ...logo, path: 'logo.png' } }, { type: 'set_logo', file: { ...logo, chosenAt: 'today' } }]) {
     expect(show.act(action).ok).toBe(false)
   }
   expect(pageMayAct({ type: 'set_logo', file: logo }, emptyService())).toBe(false)
@@ -150,7 +167,7 @@ it('the logo belongs to this Mac: it survives a new service and a relaunch, and 
   ok({ type: 'set_logo', file: logo }, { type: 'end_show' }, { type: 'create_service', name: 'Next', discard: true })
   expect(show.view().logo).not.toBeNull()
   files.save(show.state())
-  expect(workspaceFiles(dir).logo).toEqual(logo)
+  expect(workspaceFiles(dir).logo).toMatchObject(logo)
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   writeFileSync(join(dir, 'workspace.json'), JSON.stringify({ logo: { ...logo, kind: 'audio' } }))
   expect(workspaceFiles(dir).logo).toBeNull()

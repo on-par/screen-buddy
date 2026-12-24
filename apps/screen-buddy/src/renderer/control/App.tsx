@@ -64,18 +64,23 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
         </span>
       )}
       <div className="anchor">
+        {/* Keyed apart, so focus never passes from LIVE to Go Live: Enter after End show must not start the show again. */}
         {view.onAir ? (
-          <button type="button" className="go-live on-air" title="End the show" onClick={() => setConfirming(true)}>
+          <button key="live" type="button" className="go-live on-air" title="End the show" onClick={() => setConfirming(true)}>
             <span className="dot" />
             LIVE
           </button>
         ) : (
           <button
+            key="go-live"
             type="button"
             className="go-live"
             disabled={noScreens}
             title={noScreens ? 'Add a screen first' : 'Put this slide on every screen'}
-            onClick={() => void act({ type: 'go_live' })}
+            onClick={() => {
+              setConfirming(false)
+              void act({ type: 'go_live' })
+            }}
           >
             Go Live
           </button>

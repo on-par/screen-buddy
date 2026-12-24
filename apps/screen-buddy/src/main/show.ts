@@ -515,10 +515,11 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     case 'set_hold':
       if (action.hold === 'logo' && !state.logo) return fail('Choose a logo in Settings first.')
       return { ok: true, state: { ...state, hold: action.hold } }
-    case 'set_logo':
-      if (state.hold !== 'logo') return { ok: true, state: { ...state, logo: action.file } }
-      if (state.onAir) return fail('Turn Logo off before changing the image.')
-      return { ok: true, state: { ...state, logo: action.file, hold: action.file && 'logo' } }
+    case 'set_logo': {
+      if (state.hold === 'logo' && state.onAir) return fail('Turn Logo off before changing the image.')
+      const logo = action.file && { ...action.file, chosenAt: now }
+      return { ok: true, state: { ...state, logo, hold: !logo && state.hold === 'logo' ? null : state.hold } }
+    }
     case 'add_countdown': {
       const time = countdownTime(action.seconds, action.until)
       if (!time) return fail('Choose a duration or a time.')

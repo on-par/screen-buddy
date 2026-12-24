@@ -4,7 +4,7 @@ import './shortcuts.css'
 
 /** Typing a question mark into a field is only ever typing. */
 const isTyping = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'))
+  target instanceof HTMLElement && (target.isContentEditable || target.matches('input:not([type="range"]), textarea, select'))
 
 /** The ? button and the list of keyboard shortcuts. A modal dialog: Esc closes it, never the show, and focus goes back. */
 export function ShortcutsHelp() {

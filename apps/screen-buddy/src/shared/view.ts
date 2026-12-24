@@ -102,7 +102,7 @@ export interface ControlView {
   onAir: boolean
   /** What covers the audience screens, if anything (B, L). */
   hold: Hold | null
-  logo: { name: string; path: string } | null
+  logo: { name: string; url: string } | null
   /** Dock order, top to bottom: Overlay, Lower third, Slide, Background. */
   layers: LayerView[]
   screens: ScreenView[]

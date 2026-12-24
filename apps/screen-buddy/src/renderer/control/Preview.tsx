@@ -2,6 +2,7 @@
 // preview's own 2D canvas. Animated previews redraw at 15 fps; still ones only when their snapshot changes (spec 1.1).
 import { useEffect, useRef } from 'react'
 import { drawn, loadedLayers } from '../../shared/hold'
+import { mediaUrl } from '../../shared/media'
 import { transitionFrame } from '../../shared/transition'
 import type { Snapshot } from '../../shared/model'
 import { createCompositor } from '../compositor'
@@ -24,7 +25,7 @@ function updateMedia(): void {
   const layers = new Map<string, Snapshot['layers'][number]>()
   for (const { snapshot } of mediaUsers) {
     for (const layer of loadedLayers(snapshot)) {
-      const key = layer.kind === 'media' ? `m:${layer.media.path}` : layer.kind === 'background' ? `b:${JSON.stringify(layer.media)}` : ''
+      const key = layer.kind === 'media' ? `m:${mediaUrl(layer.media.path, layer.media.chosenAt)}` : layer.kind === 'background' ? `b:${JSON.stringify(layer.media)}` : ''
       if (!key || (layers.has(key) && !(layer.kind === 'media' && layer.clock))) continue
       layers.set(key, layer)
     }
