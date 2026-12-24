@@ -2,7 +2,7 @@
 // reaches the audience; Save does. The service can keep running from its Back and Next while it is open.
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { ActionResult, Snapshot } from '../../shared/model'
-import { allSlides, changesIn, draftOf, linesOf, neighbour, replaceSlide, splitText, type DraftSection } from '../../shared/slide-draft'
+import { allSlides, changesIn, draftOf, linesOf, linesToSave, neighbour, replaceSlide, splitText, type DraftSection } from '../../shared/slide-draft'
 import type { ControlView, ItemView } from '../../shared/view'
 import { act } from './parts'
 import { Preview } from './Preview'
@@ -95,7 +95,10 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild }: {
   const before = useMemo(() => new Map(item.sections.flatMap((s) => s.slides.map((one) => [one.id, one]))), [item.sections])
   /** A new slide looks like the first one until it is saved. */
   const lookOf = (one: { id?: string } | undefined) => (before.get(one?.id ?? '') ?? item.sections[0]?.slides[0])?.thumb
-  const isChanged = (one: { id?: string; text: string }) => one.id === undefined || before.get(one.id)?.lines.join('\n') !== linesOf(one.text).join('\n')
+  const isChanged = (one: { id?: string; text: string }) => {
+    const old = one.id === undefined ? undefined : before.get(one.id)?.lines
+    return old?.join('\n') !== linesToSave(one.text, old).join('\n')
+  }
   const onScreen = view.onAir ? view.onScreenSlide : null
   const liveSlide = slides.find((s) => s.id !== undefined && s.id === onScreen)
   const updatesScreen = liveSlide !== undefined && isChanged(liveSlide)

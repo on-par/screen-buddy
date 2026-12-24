@@ -4,7 +4,7 @@ import { graphicFor, isGraphicAction, pauseCountdown } from './graphics'
 import { isOpacity, screenNameError } from '../shared/model'
 import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
-import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, librarySlides, slideText, songFromLyrics, withSlideLines, withSlides } from './songs'
+import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, keepsLines, librarySlides, slideText, songFromLyrics, withSlideLines, withSlides } from './songs'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
 import type { VideoPlayback } from '../shared/media'
@@ -351,12 +351,14 @@ function checkpoint(state: ShowState): ItemEditState {
   return { library: state.library, items: state.service.items, selectedItemId: state.selectedItemId }
 }
 
+const slideIn = (item: Extract<Item, { sections: unknown }>, slideId: string | undefined) =>
+  item.sections.flatMap(s => s.slides).find(s => s.id === slideId)
+
 /** Would `restored` draw the slide on screen just as `current` does? Edits to its other slides don't matter. */
 function samePicture(current: Item, restored: Item | undefined, slideId: string | undefined): boolean {
   if (current.kind === 'media') return restored?.kind === 'media' && restored.slides === current.slides
   if (current.kind === 'countdown' || restored?.kind !== current.kind) return false
-  const slide = (item: typeof current) => item.sections.flatMap(s => s.slides).find(s => s.id === slideId)
-  return slide(current) === slide(restored) && current.style === restored.style && current.background === restored.background
+  return slideIn(current, slideId) === slideIn(restored, slideId) && current.style === restored.style && current.background === restored.background
 }
 
 function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Applied {
@@ -410,6 +412,10 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
     const background = backgroundFor(next.service, restored)
     if (background) next.service = setLayer(next.service, 'background', layer =>
       layer.kind === 'background' ? { ...layer, content: background } : layer)
+  }
+  // The slide last shown is not in the restored item: nothing is showing, and a later slide with its id can't take its place.
+  if (restored && 'sections' in restored && !slideIn(restored, showing?.slideId)) {
+    next.service = setLayer(next.service, 'slide', l => ({ ...l, content: null }))
   }
   return { ok: true, state: next }
 }
@@ -756,6 +762,9 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       if (item.kind !== 'song' && item.kind !== 'text') return fail('Only songs have lyrics to edit.')
       const lines = slideText(action.lines)
       if (!lines.length) return fail('A slide needs at least one line.')
+      const old = slideIn(item, action.slideId)
+      // The library may still need these words, so only an edit kept to this service stops here.
+      if (old && action.scope !== 'library' && keepsLines(old.content.lines, action.lines)) return { ok: true, state }
       const next = withSlideLines(item, action.slideId, lines)
       return next ? { ok: true, state: withItem(next) } : fail('No such slide.')
     }
@@ -765,7 +774,7 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       if (typeof next === 'string') return fail(next)
       if (next === item) return { ok: true, state }
       const showing = state.service.layers.find(l => l.kind === 'slide')?.content
-      const gone = showing?.itemId === item.id && !next.sections.some(s => s.slides.some(slide => slide.id === showing.slideId))
+      const gone = showing?.itemId === item.id && !slideIn(next, showing.slideId)
       if (gone && state.onAir) return fail('That slide is on screen. Take another slide first.')
       const edited = withItem(next, liveAfterReorder(state.service.live, item, next))
       if (gone) edited.service = setLayer(edited.service, 'slide', l => ({ ...l, content: null }))

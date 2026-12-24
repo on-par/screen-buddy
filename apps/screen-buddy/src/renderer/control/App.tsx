@@ -173,7 +173,10 @@ export function App() {
   const [draft, setDraft] = useState<Draft>({ title: '', lyrics: '' })
   const [buildMode, setBuildMode] = useState<'new' | 'item'>('new')
   const [styling, setStyling] = useState(false)
-  const [slideTool, setSlideTool] = useState<SlideTool | null>(null)
+  // Another service may use the same ids: a slide draft belongs to the one it was opened in.
+  const [openTool, setOpenTool] = useState<{ tool: SlideTool; documentId: number } | null>(null)
+  const slideTool = openTool && openTool.documentId === view?.documentId ? openTool.tool : null
+  const setSlideTool = (tool: SlideTool | null) => setOpenTool(tool && view && { tool, documentId: view.documentId })
   // Notes import (spec 9.1): the Import notes box, then the review sheet once main has the notes.
   const [importing, setImporting] = useState(false)
   const showToast = useCallback((text: string) => setToast({ id: Date.now(), text }), [])
@@ -330,6 +333,8 @@ export function App() {
         <SlideTools tool={slideTool} view={view} setTool={setSlideTool}
           say={(text, undo) => setToast({ id: Date.now(), text, ...(undo && { undo }) })}
           onBuild={() => {
+            // Next in the editor may have moved the selection to another item.
+            void act({ type: 'select_item', itemId: slideTool.itemId })
             setSlideTool(null)
             openBuild('item')
           }} />

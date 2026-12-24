@@ -87,6 +87,8 @@ export interface AskView {
 }
 
 export interface ControlView {
+  /** Changes when another service replaces this one; item ids start over. */
+  documentId: number
   ask: AskView | null
   songBackground: { name: string; spec: BackgroundSpec } | null
   defaultBackground: { name: string; spec: BackgroundSpec }

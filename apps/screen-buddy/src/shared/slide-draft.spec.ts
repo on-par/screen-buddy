@@ -34,3 +34,13 @@ it('selects the next slide after a delete, across sections, or the one before at
   expect(neighbour(draft, 'c-1')).toBe('v-2')
   expect(neighbour(draftOf([{ id: 'x', name: 'X', slides: [{ id: 'x-1', lines: ['x'] }] }]), 'x-1')).toBeNull()
 })
+
+it('a slide with indented lines is unchanged until someone types in it', () => {
+  const text = [{ id: 't', name: 'Text', slides: [{ id: 't-1', lines: ['One', '  in '] }, { id: 't-2', lines: ['Two'] }] }]
+  const draft = draftOf(text)
+  expect(changesIn(text, draft)).toEqual([])
+  expect(changesIn(text, replaceSlide(draft, 't-2', (s) => [{ ...s, text: '2' }]))).toEqual([
+    { id: 't', slides: [{ id: 't-1', lines: ['One', '  in '] }, { id: 't-2', lines: ['2'] }] },
+  ])
+  expect(changesIn(text, replaceSlide(draft, 't-1', (s) => [{ ...s, text: 'One\nin' }]))[0]?.slides[0]?.lines).toEqual(['One', 'in'])
+})

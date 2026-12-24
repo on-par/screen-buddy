@@ -104,3 +104,17 @@ test('leaving the slide editor asks before it drops changes, and an empty slide 
   await expect(control.getByRole('button', { name: /^Cue/ })).toHaveCount(4)
   expect(await slides(launched)).toEqual({ '2': 'First line\nSecond line' })
 })
+
+test('Lyrics and order… opens the item being edited, even after Next has moved on to another', async () => {
+  const control = await onAir()
+  await addSong(control, 'Closing', 'Goodbye')
+  await control.getByRole('tab', { name: 'Sunday' }).click()
+  await button(control, 'Edit slides').click()
+  const next = control.getByRole('group', { name: 'On screen' }).getByRole('button', { name: 'Next' })
+  for (const words of ['Sing it', 'Last line', 'Sing it', 'Goodbye']) {
+    await next.click()
+    await expect.poll(() => slides(launched)).toEqual({ '2': words })
+  }
+  await button(control, 'Lyrics and order…').click()
+  await expect(control.getByRole('button', { name: /Slide First line/ })).toBeVisible()
+})

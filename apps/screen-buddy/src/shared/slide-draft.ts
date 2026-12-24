@@ -26,6 +26,10 @@ export const draftOf = (sections: Source[]): DraftSection[] =>
 
 export const linesOf = (text: string): string[] => text.split('\n').map((l) => l.trim()).filter(Boolean)
 
+/** A slide's lines as they are saved: just as they were while nobody typed in it (imported text may be indented), else tidied. */
+export const linesToSave = (text: string, before: string[] | undefined): string[] =>
+  before && text === before.join('\n') ? before : linesOf(text)
+
 export const allSlides = (draft: DraftSection[]): DraftSlide[] => draft.flatMap((s) => s.slides)
 
 /** Replaces the slide `key` with `slides`: itself changed, itself and a new one, or nothing. */
@@ -50,7 +54,7 @@ export function changesIn(sections: Source[], draft: DraftSection[]): SectionEdi
   return draft.flatMap(({ id, slides }) => {
     const before = sections.find((s) => s.id === id)?.slides ?? []
     const same = before.length === slides.length &&
-      slides.every((s, i) => s.id === before[i]?.id && linesOf(s.text).join('\n') === before[i]?.lines.join('\n'))
-    return same ? [] : [{ id, slides: slides.map((s) => ({ ...(s.id !== undefined && { id: s.id }), lines: linesOf(s.text) })) }]
+      slides.every((s, i) => s.id === before[i]?.id && linesToSave(s.text, before[i]?.lines).join('\n') === before[i]?.lines.join('\n'))
+    return same ? [] : [{ id, slides: slides.map((s) => ({ ...(s.id !== undefined && { id: s.id }), lines: linesToSave(s.text, before.find((b) => b.id === s.id)?.lines) })) }]
   })
 }

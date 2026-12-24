@@ -68,6 +68,9 @@ export const slideText = (lines: string[]): string[] => lines.map((l) => l.trim(
 
 const sameLines = (a: string[], b: string[]): boolean => a.length === b.length && a.every((line, i) => line === b[i])
 
+/** Does saving `lines` leave a slide that holds `old` as it is? Imported text may hold indents; those alone are no edit. */
+export const keepsLines = (old: string[], lines: string[]): boolean => sameLines(old, lines) || sameLines(old, slideText(lines))
+
 /**
  * The item with new slides in the sections `edits` names, or why not. Untouched slides stay the same objects and
  * keep their ids, so the live slide can be followed. A section with no slides left is dropped, with its places in the
@@ -88,10 +91,9 @@ export function withSlides<T extends SongItem | TextItem>(item: T, edits: Sectio
     if (new Set(kept).size !== kept.length || !kept.every((id) => section.slides.some((slide) => slide.id === id))) return 'No such slide.'
     let last = Math.max(0, ...section.slides.map((slide) => Number(/-(\d+)$/.exec(slide.id)?.[1] ?? 0)))
     const slides = edit.slides.map((slide) => {
-      const lines = slideText(slide.lines)
       const old = section.slides.find((s) => s.id === slide.id)
-      if (old && sameLines(old.content.lines, lines)) return old
-      return { ...old, id: old?.id ?? `${section.id}-${++last}`, content: { type: 'text' as const, lines }, edited: true }
+      if (old && keepsLines(old.content.lines, slide.lines)) return old
+      return { ...old, id: old?.id ?? `${section.id}-${++last}`, content: { type: 'text' as const, lines: slideText(slide.lines) }, edited: true }
     })
     if (slides.some((slide) => !slide.content.lines.length)) return 'A slide needs at least one line.'
     changed ||= slides.length !== section.slides.length || slides.some((slide, i) => slide !== section.slides[i])

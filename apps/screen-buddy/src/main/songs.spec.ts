@@ -423,4 +423,32 @@ describe('editing slides on the fly', () => {
     ok({ type: 'add_library_song', libraryId: String(show.view().library[0]?.id) })
     expect(show.view().items[2]?.cues.map((c) => c.lines.join('/'))).toEqual(['c', 'shared', 'new', 'b', 'c', 'shared', 'new'])
   })
+
+  it('undoing the slide that was last shown leaves nothing on screen, and the item can still be edited on air', () => {
+    const { show, ok, onScreen } = setUp()
+    ok(addScreen, paste('Verse 1\na\n\nVerse 2\nb', 'Song', 1), edit('song-1-s1', [{ id: 'song-1-s1-1', lines: ['a'] }, { lines: ['new'] }]))
+    ok({ type: 'go_to_cue', itemId: 'song-1', cueIndex: 1 }, { type: 'undo' })
+    expect(show.view().onScreenSlide).toBeNull()
+    ok({ type: 'go_live' }, edit('song-1-s2', [{ id: 'song-1-s2-1', lines: ['B'] }]))
+    // A new slide may get the id of the undone one; it does not go on air by itself.
+    ok(edit('song-1-s1', [{ id: 'song-1-s1-1', lines: ['a'] }, { lines: ['other'] }]))
+    expect(onScreen()).toBeUndefined()
+  })
+
+  it('an indented slide nobody touched stays as it is when another one changes, on air too', () => {
+    const { show, ok, onScreen } = setUp()
+    ok(addScreen, { type: 'add_text_item', title: 'Psalm', text: 'One\n  indented\n\nTwo' }, { type: 'go_to_cue', itemId: 'text-1', cueIndex: 0 }, { type: 'go_live' })
+    ok({ type: 'edit_slides', itemId: 'text-1', sections: [{ id: 'text-1', slides: [{ id: 'text-1-1', lines: ['One', '  indented'] }, { id: 'text-1-2', lines: ['2'] }] }] })
+    expect(onScreen()?.lines).toEqual(['One', '  indented'])
+    ok({ type: 'undo' })
+    expect(words(show)).toEqual(['One/  indented', 'Two'])
+  })
+
+  it('saving one slide without a change leaves Undo and Redo as they were', () => {
+    const { show, ok } = setUp()
+    ok(paste(SONG, 'Song', 1), { type: 'rename_item', itemId: 'song-1', title: 'New' }, { type: 'undo' }, { type: 'update_slide', itemId: 'song-1', slideId: 'song-1-s2-1', lines: [' c ', ''] })
+    expect(show.view().canRedo).toBe(true)
+    ok({ type: 'undo' })
+    expect(show.view().items).toEqual([])
+  })
 })

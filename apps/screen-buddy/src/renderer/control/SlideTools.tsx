@@ -1,6 +1,6 @@
 // The right-click menu on a slide, and Edit text: a small editor beside the slide. Both sit in the top layer.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { linesOf, replaceSlide, draftOf, changesIn } from '../../shared/slide-draft'
+import { linesToSave, replaceSlide, draftOf, changesIn } from '../../shared/slide-draft'
 import type { ControlView, ItemView } from '../../shared/view'
 import { act } from './parts'
 import { failure, LibraryChoice, repeats, SlideEditor } from './SlideEditor'
@@ -40,7 +40,8 @@ function moveFocus(event: KeyboardEvent<HTMLElement>): void {
   event.preventDefault()
   const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
   const at = items.findIndex((b) => b === document.activeElement)
-  items[(at + step + items.length) % items.length]?.focus()
+  // Nothing is focused when the menu opens: ↓ goes to the first choice, ↑ to the last.
+  items[at < 0 && step < 0 ? items.length - 1 : (at + step + items.length) % items.length]?.focus()
 }
 
 function SlideMenu({ item, slideId, live, x, y, open, onClose, say }: { item: ItemView; slideId: string; live: boolean; x: number; y: number; open: (tool: SlideTool) => void; onClose: () => void; say: Say }) {
@@ -72,12 +73,13 @@ function SlideMenu({ item, slideId, live, x, y, open, onClose, say }: { item: It
 
 function QuickEdit({ item, slideId, live, x, y, onClose }: { item: ItemView; slideId: string; live: boolean; x: number; y: number; onClose: () => void }) {
   const section = item.sections.find((s) => s.slides.some((slide) => slide.id === slideId))
-  const [text, setText] = useState(() => section?.slides.find((s) => s.id === slideId)?.lines.join('\n') ?? '')
+  const before = section?.slides.find((s) => s.id === slideId)?.lines
+  const [text, setText] = useState(() => before?.join('\n') ?? '')
   const [library, setLibrary] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const times = repeats(item, section?.id)
   const save = async () => {
-    const result = await act({ type: 'update_slide', scope: library ? 'library' : 'service', itemId: item.id, slideId, lines: linesOf(text) })
+    const result = await act({ type: 'update_slide', scope: library ? 'library' : 'service', itemId: item.id, slideId, lines: linesToSave(text, before) })
     const problem = failure(result)
     if (problem) setError(problem)
     else onClose()
