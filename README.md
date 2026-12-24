@@ -40,6 +40,16 @@ The new service is a separate copy. **Save** asks where to put it, and editing i
 - Select a video and set **At end** to **Hold last frame** (the default), **Loop**, **Clear slide** or **Next cue**. The setting applies in rehearsal and live. **Next cue** holds the last frame if the video ends the service.
 - Open **Timers** to start a preset or save a duration or local deadline in the service. One timer at a time occupies the overlay on Full and Stage screens. **Hide** keeps it counting. Duration timers can pause and resume. A deadline counts down to the next occurrence of the chosen local time.
 
+## Stage screens
+
+A Stage screen shows the current words large, plus the parts you choose. Open the screen's settings to pick a view.
+
+- **Worship** shows the next slide, the title of the next item, the clock and a running countdown.
+- **Sermon** shows the next slide, the item's speaker notes, the clock and a running countdown.
+- Turn single parts on or off below the two views. Each Stage screen keeps its own choice on this Mac.
+
+Speaker notes come from **Import notes**. While there is a Stage screen, **Stage message** on the toolbar sends a private line to one or all of them, until you dismiss it or for a set time. Notes and stage messages never appear on Full screens.
+
 ## MCP control
 
 MCP starts off. Choose **MCP** on the toolbar. For local use, keep **This Mac only** and choose **Enable MCP**. Copy the URL and token into a Streamable HTTP client with the header `Authorization: Bearer <token>`.
@@ -73,6 +83,7 @@ The adapter trusts the supplied certificate and forwards commands in order. Turn
 - Use `control_media` with a `command` of `play`, `pause` or `restart`. Use `seek_media` with the active `itemId` and whole `seconds`. Read the playhead and timer with `get_show`.
 - Use `start_service_timer` with a countdown `itemId` or `set_countdown_paused` with a boolean `paused` for a duration timer.
 - Use `set_lower_third`, `set_message`, `set_clock` or `start_countdown`. The operator can also choose **Lower third** or **Overlay** in the Layers dock.
+- Use `set_stage_message` with `text` and `seconds` (0 keeps it up) for a private line on Stage screens, and `clear_stage_message` to remove it.
 - Use `clear_layer` and `restore_layer` with a `layer` of `background`, `slide`, `lowerThird` or `overlay`. `clear_all` hides every layer while leaving the show running.
 
 **Cue and graphic commands affect live screens immediately.** Rehearse with a window first. Only the operator can start and end the show.

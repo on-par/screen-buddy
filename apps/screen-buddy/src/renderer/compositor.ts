@@ -3,6 +3,7 @@
 import type { FrameReport, OverlayPicture, Snapshot, SnapshotLayer } from '../shared/model'
 import { overlayText } from '../shared/overlay'
 import { BUILT_IN_STYLE, cssFont, displayLines, fontLoadKey, outlinePx, placeBlock, shadowOf, type ResolvedStyle } from '../shared/style'
+import { stageRegions, type StagePart } from '../shared/stage'
 import { fitText, slideTextBox } from '../shared/text-fit'
 import { backgroundName, fitScale } from '../shared/media'
 import type { MediaFrames } from './media-pool'
@@ -86,8 +87,11 @@ function program(gl: WebGL2RenderingContext, fragment: string): WebGLProgram {
   return prog
 }
 
+/** Stage parts share one screen, so their words shrink further than the room's (to 40%) before any are cut off. */
+const STAGE_SMALLEST = 0.4
+
 /** Slide text drawn into a 2D canvas at the output's pixel size in its resolved style (A1), fitted to the safe area. */
-function textCanvas(lines: string[], style: ResolvedStyle, width: number, height: number): HTMLCanvasElement {
+function textCanvas(lines: string[], style: ResolvedStyle, width: number, height: number, smallest?: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -101,7 +105,7 @@ function textCanvas(lines: string[], style: ResolvedStyle, width: number, height
     ctx.font = cssFont(style.font, size)
     return ctx.measureText(text).width
   }
-  const fitted = fitText(displayLines(lines, style.caps), box, (width * style.size) / 100, measure, style.lineSpacing)
+  const fitted = fitText(displayLines(lines, style.caps), box, (width * style.size) / 100, measure, style.lineSpacing, smallest)
   const step = fitted.size * fitted.lineHeight
   const place = placeBlock(style, box, step * fitted.lines.length, height)
   ctx.font = cssFont(style.font, fitted.size)
@@ -390,38 +394,66 @@ export function createCompositor(
       if (snapshot.stage) {
         const stage = snapshot.stage
         const opacity = stage.opacity ?? 1
-        const clockHeight = Math.round(height * 0.15)
-        const currentHeight = Math.round(height * 0.5)
-        const nextHeight = height - currentHeight - clockHeight
+        const overlay = snapshot.layers.some((l) => l.kind === 'overlay')
+        const shown = new Set<StagePart>()
+        if (stage.message) shown.add('message')
+        if (stage.next) shown.add('next')
+        if (stage.nextItem) shown.add('nextItem')
+        if (stage.notes) shown.add('notes')
+        if (stage.clock || overlay) shown.add('strip')
         const words = (lines: string[], size: number, color: string, h: number, alpha: number) => {
-          if (!lines.length || !alpha) return
+          if (!lines.length || !alpha || !fontReady(BUILT_IN_STYLE.font)) return
           const style = { ...BUILT_IN_STYLE, size, color, align: 'left' as const }
-          const key = JSON.stringify([width, h, style, lines])
-          const texture = textureFor(key, () => textCanvas(lines, style, width, h))
+          const key = JSON.stringify([width, h, style, lines, STAGE_SMALLEST])
+          const texture = textureFor(key, () => textCanvas(lines, style, width, h, STAGE_SMALLEST))
           drawTexture(texture, alpha, 0, { x: 1, y: 1 })
           gl.drawArrays(gl.TRIANGLES, 0, 3)
         }
-        gl.viewport(0, height - currentHeight, width, currentHeight)
-        let hasCurrent = false
-        for (const layer of snapshot.layers) {
-          if (layer.kind !== 'slide') continue
-          if (layer.lines.length === stage.current.length && layer.lines.every((line, i) => line === stage.current[i])) hasCurrent = true
-          words(layer.lines, 5, '#FFFFFF', currentHeight, layer.opacity)
-        }
-        if (!hasCurrent) words(stage.current, 5, '#FFFFFF', currentHeight, opacity * (stage.currentOpacity ?? 1))
-        gl.viewport(0, clockHeight, width, nextHeight)
-        drawSolid('#16161d', opacity, 0)
-        gl.drawArrays(gl.TRIANGLES, 0, 3)
-        words(stage.next, 3.6, '#A5B4FC', nextHeight, opacity)
-        gl.viewport(0, 0, width, clockHeight)
-        drawTexture(clockTexture(width), opacity, 0, { x: 1, y: 1 })
-        gl.drawArrays(gl.TRIANGLES, 0, 3)
-        for (const layer of snapshot.layers) {
-          if (layer.kind !== 'overlay') continue
-          drawTexture(overlayTexture(layer, width, clockHeight, true), layer.opacity, 0, { x: 1, y: 1 })
+        const fill = (color: string) => {
+          drawSolid(color, opacity, 0)
           gl.drawArrays(gl.TRIANGLES, 0, 3)
         }
-        return { layers: snapshot.layers.map(report(now)) }
+        const drawPart: Record<StagePart, (h: number) => void> = {
+          message: (h) => {
+            fill('#B45309')
+            words([stage.message ?? ''], 3.4, '#FFFFFF', h, opacity)
+          },
+          current: (h) => {
+            let hasCurrent = false
+            for (const layer of snapshot.layers) {
+              if (layer.kind !== 'slide') continue
+              if (layer.lines.length === stage.current.length && layer.lines.every((line, i) => line === stage.current[i])) hasCurrent = true
+              words(layer.lines, 5, '#FFFFFF', h, layer.opacity)
+            }
+            if (!hasCurrent) words(stage.current, 5, '#FFFFFF', h, opacity * (stage.currentOpacity ?? 1))
+          },
+          next: (h) => {
+            fill('#16161d')
+            words(stage.next ?? [], 3.6, '#A5B4FC', h, opacity)
+          },
+          nextItem: (h) => {
+            fill('#16161d')
+            words(['Up next: ' + (stage.nextItem ?? '')], 2.2, '#C7CAD6', h, opacity)
+          },
+          notes: (h) => words(stage.notes ?? [], 2.8, '#FDE68A', h, opacity),
+          strip: (h) => {
+            if (stage.clock) {
+              drawTexture(clockTexture(width), opacity, 0, { x: 1, y: 1 })
+              gl.drawArrays(gl.TRIANGLES, 0, 3)
+            }
+            for (const layer of snapshot.layers) {
+              if (layer.kind !== 'overlay') continue
+              drawTexture(overlayTexture(layer, width, h, true), layer.opacity, 0, { x: 1, y: 1 })
+              gl.drawArrays(gl.TRIANGLES, 0, 3)
+            }
+          },
+        }
+        for (const region of stageRegions(shown, height)) {
+          gl.viewport(0, height - region.top - region.height, width, region.height)
+          drawPart[region.part](region.height)
+        }
+        const { next, notes, nextItem, message } = stage
+        return { layers: snapshot.layers.map(report(now)), stage: { next, ...(notes && { notes }), ...(nextItem && { nextItem }), ...(message && { message }) } }
       }
       const frameSize = { width, height }
       for (const layer of snapshot.layers) {
