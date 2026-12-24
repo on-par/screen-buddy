@@ -87,6 +87,9 @@ function program(gl: WebGL2RenderingContext, fragment: string): WebGLProgram {
   return prog
 }
 
+/** Stage parts share one screen, so their words shrink further than the room's (to 40%) before any are cut off. */
+const STAGE_SMALLEST = 0.4
+
 /** Slide text drawn into a 2D canvas at the output's pixel size in its resolved style (A1), fitted to the safe area. */
 function textCanvas(lines: string[], style: ResolvedStyle, width: number, height: number, smallest?: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
@@ -398,11 +401,11 @@ export function createCompositor(
         if (stage.nextItem) shown.add('nextItem')
         if (stage.notes) shown.add('notes')
         if (stage.clock || overlay) shown.add('strip')
-        const words = (lines: string[], size: number, color: string, h: number, alpha: number, smallest?: number) => {
+        const words = (lines: string[], size: number, color: string, h: number, alpha: number) => {
           if (!lines.length || !alpha || !fontReady(BUILT_IN_STYLE.font)) return
           const style = { ...BUILT_IN_STYLE, size, color, align: 'left' as const }
-          const key = JSON.stringify([width, h, style, lines, smallest])
-          const texture = textureFor(key, () => textCanvas(lines, style, width, h, smallest))
+          const key = JSON.stringify([width, h, style, lines, STAGE_SMALLEST])
+          const texture = textureFor(key, () => textCanvas(lines, style, width, h, STAGE_SMALLEST))
           drawTexture(texture, alpha, 0, { x: 1, y: 1 })
           gl.drawArrays(gl.TRIANGLES, 0, 3)
         }
@@ -432,8 +435,7 @@ export function createCompositor(
             fill('#16161d')
             words(['Up next: ' + (stage.nextItem ?? '')], 2.2, '#C7CAD6', h, opacity)
           },
-          // Notes can be long: they shrink further than words the room reads, before any are cut off.
-          notes: (h) => words(stage.notes ?? [], 2.8, '#FDE68A', h, opacity, 0.4),
+          notes: (h) => words(stage.notes ?? [], 2.8, '#FDE68A', h, opacity),
           strip: (h) => {
             if (stage.clock) {
               drawTexture(clockTexture(width), opacity, 0, { x: 1, y: 1 })

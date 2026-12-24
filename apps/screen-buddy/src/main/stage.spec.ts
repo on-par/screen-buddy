@@ -10,7 +10,7 @@ const display = (id: string, label: string, x: number): DisplayInfo => ({ id, la
 const [laptop, projector, band, pulpit] = [display('1', 'Mac', 0), display('2', 'Projector', 1920), display('3', 'Band', 3840), display('4', 'Pulpit', 5760)]
 
 /** Live on Main (Full), Band (Stage) and Pulpit (Stage, Sermon view), with what each last drew. */
-function setUp() {
+function setUp({ started = true } = {}) {
   const outputs = new Map<string, Snapshot>()
   const windows = {
     open: ({ displayId }: Placement) => ({
@@ -34,7 +34,7 @@ function setUp() {
     { type: 'set_stage_fields', screenId: 'screen-3', fields: STAGE_PRESETS.sermon },
     { type: 'select_item', itemId: 'text-1' },
     { type: 'go_live' },
-    { type: 'next' },
+    ...(started ? [{ type: 'next' } as const] : []),
   )
   const on = (screen: 'Main' | 'Band' | 'Pulpit') => outputs.get({ Main: '2', Band: '3', Pulpit: '4' }[screen])
   return { show, ok, on, displays }
@@ -65,6 +65,13 @@ describe('stage views (issue 17)', () => {
     ok({ type: 'go_to_cue', itemId: 'song-1', cueIndex: 0 }, { type: 'select_item', itemId: 'text-1' })
     expect(on('Pulpit')?.stage).toEqual({ current: ['Sing it out'], next: ['End of service'], clock: true })
     expect(on('Band')?.stage).toEqual({ current: ['Sing it out'], next: ['End of service'], clock: true })
+  })
+
+  it('before the first cue, names the item that starts next, like the next slide', () => {
+    running.show.stop()
+    running = setUp({ started: false })
+    const { on } = running
+    expect(on('Band')?.stage).toEqual({ current: [], next: ['Drift is quiet'], clock: true, nextItem: 'Drift' })
   })
 
   it('turns single parts off on one screen only', () => {
@@ -126,6 +133,18 @@ describe('stage message (issue 17)', () => {
     expect(show.view().stageMessage?.to).toBe('Pulpit')
     ok({ type: 'set_screen_layout', screenId: 'screen-3', layout: 'full' })
     expect(JSON.stringify(on('Pulpit'))).not.toMatch(/Wrap up|boat story/)
+    expect(show.view().stageMessage).toBeNull()
+    ok({ type: 'set_screen_layout', screenId: 'screen-3', layout: 'stage' })
+    expect(on('Pulpit')?.stage).toBeDefined()
+    expect(on('Pulpit')?.stage?.message).toBeUndefined()
+  })
+
+  it('for all Stage screens, lasts until the last of them becomes a Full screen', () => {
+    const { ok, on, show } = running
+    ok(send('Wrap up'), { type: 'set_screen_layout', screenId: 'screen-3', layout: 'full' })
+    expect(on('Band')?.stage?.message).toBe('Wrap up')
+    ok({ type: 'set_screen_layout', screenId: 'screen-2', layout: 'full' })
+    expect(show.view().stageMessage).toBeNull()
   })
 
   it('goes away with the screen it was for', () => {

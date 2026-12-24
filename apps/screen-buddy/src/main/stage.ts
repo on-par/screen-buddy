@@ -14,9 +14,10 @@ export interface StageMessage {
 
 export const fieldsOf = (screen: Pick<Screen, 'stage'>) => screen.stage ?? STAGE_PRESETS.worship
 
-/** The title of the first item with slides after the live one (or after the selected one, before the first cue). */
-function nextItemTitle({ service, selectedItemId }: ShowState): string | undefined {
-  const at = service.items.findIndex((item) => item.id === (service.live.itemId ?? selectedItemId))
+/** The title of the first item with slides after the live one. With nothing live, the item `next` starts. */
+function nextItemTitle({ service }: ShowState, next: Cue | null): string | undefined {
+  const at = service.items.findIndex((item) => item.id === service.live.itemId)
+  if (at === -1) return service.items.find((item) => item.id === next?.itemId)?.title
   return service.items.slice(at + 1).find((item) => cuesOf(item).length > 0)?.title
 }
 
@@ -27,7 +28,7 @@ export function screenSnapshot(state: ShowState, full: Snapshot, next: Cue | nul
   const fields = fieldsOf(screen)
   const live = state.service.items.find((item) => item.id === state.service.live.itemId)
   const notes = fields.notes && live?.kind === 'text' ? live.notes : undefined
-  const nextItem = fields.nextItem ? nextItemTitle(state) : undefined
+  const nextItem = fields.nextItem ? nextItemTitle(state, next) : undefined
   const message = state.stageMessage
   const forThis = message && (message.screenId === null || message.screenId === screen.id)
   return {
@@ -56,6 +57,6 @@ export function stageMessageFor(
   return { text, screenId: action.screenId, until: action.seconds ? now + action.seconds * 1000 : null }
 }
 
-/** The message, unless the one screen it was for is not in `screens` any more. */
+/** The message, unless no screen in `screens` can show it any more: the ones it was for are gone or are now Full. */
 export const messageOn = (screens: Screen[], message: StageMessage | null): StageMessage | null =>
-  message && (message.screenId === null || screens.some((s) => s.id === message.screenId)) ? message : null
+  message && screens.some((s) => s.layout === 'stage' && (message.screenId === null || s.id === message.screenId)) ? message : null

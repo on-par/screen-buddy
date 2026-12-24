@@ -1,6 +1,6 @@
+import { basename } from 'node:path'
 import { messageOn, stageMessageFor, type StageMessage } from './stage'
 import { isStageFields } from '../shared/stage'
-import { basename } from 'node:path'
 import { RelinkMedia } from './media/check-service'
 import { keepArrangement } from '../shared/lyrics'
 import { graphicFor, isGraphicAction, pauseCountdown } from './graphics'
@@ -451,7 +451,7 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     case 'set_screen_layout': {
       if (!state.screens.some(s => s.id === action.screenId)) return fail('No such screen.')
       const screens = state.screens.map(s => s.id === action.screenId ? { ...s, layout: action.layout } : s)
-      return { ok: true, state: { ...state, screens, changedAt: now } }
+      return { ok: true, state: { ...state, screens, stageMessage: messageOn(screens, state.stageMessage), changedAt: now } }
     }
     case 'set_stage_fields': {
       if (!state.screens.some(s => s.id === action.screenId)) return fail('No such screen.')
