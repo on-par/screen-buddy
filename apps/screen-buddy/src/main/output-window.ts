@@ -54,7 +54,8 @@ export function outputWindows(small: boolean, headless = false): OutputWindows &
       let loaded = false
       win.webContents.once('did-finish-load', () => {
         loaded = true
-        if (latest) win.webContents.send('output:snapshot', latest)
+        // The window can close while its page loads (a display goes, or the show ends).
+        if (latest && !win.isDestroyed()) win.webContents.send('output:snapshot', latest)
       })
       // A loaded page can still have no WebGL context. Wait until the compositor actually draws.
       win.webContents.ipc.once('output:frame', () => {

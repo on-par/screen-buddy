@@ -49,10 +49,10 @@ export function ScripturePicker({ view, onClose }: { view: ControlView; onClose:
     at: 0,
   })
   const count = passage?.slides.length ?? 0
-  // Outside the service column, whose glass would keep the box under the cue rail.
+  // Outside the service column, whose stacking level would keep the box under the cue rail.
   return createPortal(
     <div className="notes-scrim">
-      <div role="dialog" aria-label="Add scripture" className="import-box scripture-box glass">
+      <div role="dialog" aria-label="Add scripture" className="import-box scripture-box panel">
         <header>
           <h2>Add scripture</h2>
           <span className="mute">{TRANSLATION.name} ({TRANSLATION.id})</span>

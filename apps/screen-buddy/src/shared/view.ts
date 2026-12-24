@@ -93,6 +93,8 @@ export interface ControlView {
   canUndo: boolean
   canRedo: boolean
   library: { id: string; title: string; firstLine: string }[]
+  /** Names of the saved service templates, in alphabetical order. */
+  templates: string[]
   items: ItemView[]
   selectedItemId: string | null
   live: CueRef | null

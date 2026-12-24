@@ -53,7 +53,7 @@ function start(): void {
     minHeight: 800,
     title: 'Screen Buddy',
     show: false,
-    backgroundColor: '#0d0e12',
+    backgroundColor: '#0B0C0F',
     webPreferences: { ...securePreferences('control'), backgroundThrottling: !seam.headless },
   })
   controlContents = control.webContents
@@ -142,6 +142,11 @@ function start(): void {
   })
   ipcMain.handle('file:answer', (_event, askId: unknown, answer: unknown) => {
     if (typeof askId === 'number' && typeof answer === 'string') session.answer(askId, answer)
+  })
+  ipcMain.handle('template:save', (event, name: unknown) =>
+    isControl(event) && typeof name === 'string' ? session.saveTemplate(name) : { ok: false, error: 'Use the control window.' })
+  ipcMain.handle('template:create', (event, name: unknown) => {
+    if (isControl(event) && typeof name === 'string') session.createFromTemplate(name)
   })
   // Spec 13.4: quitting or closing the window while live, or with unsaved work, asks first.
   const beforeQuit = (event: { preventDefault(): void }) => {

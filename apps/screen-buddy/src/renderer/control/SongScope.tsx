@@ -14,7 +14,7 @@ export function SongScope({ title, onChoose }: {
     return () => dialog?.close()
   }, [])
   return (
-    <dialog className="song-scope glass" ref={ref} onCancel={() => onChoose(null)} aria-label="Save song changes">
+    <dialog className="song-scope panel" ref={ref} onCancel={() => onChoose(null)} aria-label="Save song changes">
       <h2>Where should this change apply?</h2>
       <p>Updating “{title}” in the library also changes this item. Other copies stay as they are.</p>
       <button type="button" className="btn primary" onClick={() => onChoose('service')}>This service only</button>
