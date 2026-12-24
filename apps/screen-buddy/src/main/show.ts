@@ -1,3 +1,6 @@
+import { basename } from 'node:path'
+import { messageOn, stageMessageFor, type StageMessage } from './stage'
+import { isStageFields } from '../shared/stage'
 import { RelinkMedia } from './media/check-service'
 import { keepArrangement } from '../shared/lyrics'
 import { graphicFor, isGraphicAction, pauseCountdown } from './graphics'
@@ -12,8 +15,8 @@ import { applyMedia, backgroundFor, isAudioCue, MEDIA_SHAPES, videoForCue } from
 import { settleMusic } from './media/music'
 import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
-import { fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
-import { emptyService } from './songs'
+import { EXTENSION, fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
+import { emptyService, serviceFromTemplate } from './songs'
 
 /** The connected displays and which one is the operator's: the display the control window is on. */
 export interface World {
@@ -40,6 +43,8 @@ export interface ShowState {
   notice: { id: number; text: string; undo?: boolean } | null
   /** Notes waiting in the review sheet (spec 9.5); never saved. A new id opens the sheet again. */
   review: { id: number; doc: NotesDoc } | null
+  /** The private message on Stage screens (issue 17); never saved, never on a Full screen. */
+  stageMessage: StageMessage | null
   /** When the visible content last changed. */
   changedAt: number
   nextScreen: number
@@ -55,6 +60,8 @@ export interface ShowState {
   file: { path: string | null; saved: string; extra: Extra }
   /** Service files opened or saved, newest first. */
   recent: string[]
+  /** Names of the service templates in the data folder. */
+  templates: string[]
   /** The question the control window is asking, if any (restore, quit, can't open). */
   ask: AskView | null
 }
@@ -89,6 +96,7 @@ export function initialState(service: Service, world: World, now: number, appSty
     service: linked,
     file: { path: null, saved: fileText(linked, null), extra: {} },
     recent: [],
+    templates: [],
     ask: null,
     library,
     screens,
@@ -108,6 +116,7 @@ export function initialState(service: Service, world: World, now: number, appSty
     video: null,
     music: null,
     review: null,
+    stageMessage: null,
   }
 }
 
@@ -250,6 +259,10 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   remove_screen: a => isText(a['screenId']),
   rename_screen: a => isText(a['screenId']) && isText(a['name']),
   set_screen_layout: a => isText(a['screenId']) && (a['layout'] === 'full' || a['layout'] === 'stage'),
+  set_stage_fields: a => isText(a['screenId']) && isStageFields(a['fields']),
+  set_stage_message: a => isText(a['text']) && (a['screenId'] === null || isText(a['screenId'])) &&
+    (a['seconds'] === undefined || (typeof a['seconds'] === 'number' && a['seconds'] > 0 && a['seconds'] <= 86_400)),
+  clear_stage_message: () => true,
   reconnect: (a) => isText(a['screenId']),
   set_transition: a => (a['kind'] === 'cut' || a['kind'] === 'fade') &&
     (a['seconds'] === undefined || (typeof a['seconds'] === 'number' && a['seconds'] >= 0 && a['seconds'] <= 2)),
@@ -290,7 +303,8 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   reset_lyric_style: isStyleAction,
   apply_style_to_all_songs: isStyleAction,
   create_service: (a) => isText(a['name']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean'),
-  open_service: (a) => isText(a['path']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean'),
+  open_service: (a) => isText(a['path']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean') &&
+    (a['template'] === undefined || typeof a['template'] === 'boolean'),
   ...MEDIA_SHAPES,
 }
 const SHAPE_OF = new Map<unknown, (action: Record<string, unknown>) => boolean>(Object.entries(SHAPES))
@@ -362,15 +376,18 @@ function samePicture(current: Item, restored: Item | undefined): boolean {
   return current.sections === restored.sections && current.style === restored.style && current.background === restored.background
 }
 
+const withoutStage = (screens: Screen[]): string => JSON.stringify(screens.map(s => ({ ...s, stage: undefined })))
+
 function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Applied {
   const target = state[direction].at(-1)
   if (!target) return fail('Nothing to ' + direction + '.')
   const other = direction === 'undo' ? 'redo' : 'undo'
   const { service } = state
   if ('screens' in target) {
-    if (state.onAir) return fail('End the show before undoing screen changes.')
+    // What a Stage screen shows changes live, so it also comes back live.
+    if (state.onAir && withoutStage(state.screens) !== withoutStage(target.screens)) return fail('End the show before undoing screen changes.')
     return { ok: true, state: syncWorld({
-      ...state, screens: target.screens,
+      ...state, screens: target.screens, stageMessage: messageOn(target.screens, state.stageMessage),
       [direction]: state[direction].slice(0, -1),
       [other]: [...state[other], { screens: state.screens }],
     }, state.world, now) }
@@ -423,7 +440,7 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       if (state.onAir) return fail('End the show before removing a screen.')
       const screens = state.screens.filter(s => s.id !== action.screenId)
       if (screens.length === state.screens.length) return fail('No such screen.')
-      return { ok: true, state: syncWorld({ ...state, screens }, state.world, now) }
+      return { ok: true, state: syncWorld({ ...state, screens, stageMessage: messageOn(screens, state.stageMessage) }, state.world, now) }
     }
     case 'rename_screen':
     case 'add_screen': {
@@ -443,8 +460,20 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     case 'set_screen_layout': {
       if (!state.screens.some(s => s.id === action.screenId)) return fail('No such screen.')
       const screens = state.screens.map(s => s.id === action.screenId ? { ...s, layout: action.layout } : s)
-      return { ok: true, state: { ...state, screens, changedAt: now } }
+      return { ok: true, state: { ...state, screens, stageMessage: messageOn(screens, state.stageMessage), changedAt: now } }
     }
+    case 'set_stage_fields': {
+      if (!state.screens.some(s => s.id === action.screenId)) return fail('No such screen.')
+      const { next, nextItem, notes, clock, countdown } = action.fields
+      const screens = state.screens.map(s => s.id === action.screenId ? { ...s, stage: { next, nextItem, notes, clock, countdown } } : s)
+      return { ok: true, state: { ...state, screens } }
+    }
+    case 'set_stage_message': {
+      const stageMessage = stageMessageFor(action, state.screens, now)
+      return typeof stageMessage === 'string' ? fail(stageMessage) : { ok: true, state: { ...state, stageMessage } }
+    }
+    case 'clear_stage_message':
+      return { ok: true, state: { ...state, stageMessage: null } }
     case 'assign_display': {
       if (!state.screens.some((s) => s.id === action.screenId)) return fail('No such screen.')
       const target = action.displayId === null ? { type: 'window' as const } : displayTarget(state, action.displayId, action.screenId)
@@ -582,12 +611,17 @@ function replaceService(state: ShowState, action: Extract<Action, { type: 'creat
   if (state.onAir) return fail('End the show before opening another service.')
   if (!action.discard && isDirty(state)) return fail('This service has unsaved changes.')
   let opened: Opened = { service: { ...emptyService(), name: action.type === 'create_service' && action.name.trim() || 'Untitled service' }, extra: {} }
-  const path = action.type === 'open_service' ? action.path : null
+  // The file the new service belongs to: a service started from a template has none yet, so saving asks where.
+  let path = action.type === 'open_service' ? action.path : null
   if (action instanceof ImportPresentation) opened = { service: action.service, extra: {} }
   if (path !== null) {
     const read = open(path)
     if ('error' in read) return { ok: false, error: read.error, detail: read.detail }
     opened = read
+    if (action.type === 'open_service' && action.template) {
+      opened = { ...read, service: serviceFromTemplate(read.service, basename(path, '.' + EXTENSION)) }
+      path = null
+    }
   }
   const base = initialState(opened.service, state.world, now, state.appStyle, state.screens, state.library)
   return {
@@ -599,6 +633,7 @@ function replaceService(state: ShowState, action: Extract<Action, { type: 'creat
       nextScreen: state.nextScreen,
       notice: state.notice,
       ask: state.ask,
+      templates: state.templates,
       recent: path === null ? state.recent : [path, ...state.recent.filter((p) => p !== path)].slice(0, 10),
       file: { path, saved: action instanceof ImportPresentation ? '' : fileText(base.service, path, opened.extra), extra: opened.extra },
     },

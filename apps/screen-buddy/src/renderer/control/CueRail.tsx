@@ -13,7 +13,7 @@ export function CueRail({ view, railRef, onEdit, onPaste }: { view: ControlView;
   const liveHere = view.live?.itemId === item?.id ? view.live?.cueIndex : undefined
   const nextHere = view.next?.itemId === item?.id ? view.next?.cueIndex : undefined
   return (
-    <section ref={railRef} className="rail glass" aria-label="Cues">
+    <section ref={railRef} className="rail panel" aria-label="Cues">
       <div className="rail-head">
         <h2>{item?.title ?? 'Service'}</h2>
         <span className="mute">
