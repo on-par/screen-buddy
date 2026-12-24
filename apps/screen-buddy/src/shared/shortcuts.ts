@@ -15,6 +15,8 @@ export const SHORTCUTS = [
     items: [
       { id: 'next', does: 'Next slide', keys: ['Space', '→'] },
       { id: 'prev', does: 'Previous slide', keys: ['←'] },
+      { id: 'black', does: 'Black on or off', keys: ['B'] },
+      { id: 'logo', does: 'Logo on or off', keys: ['L'] },
       { id: 'clearAll', does: 'Clear every layer', keys: ['Esc'] },
       { id: 'undo', does: 'Undo', keys: ['⌘Z'] },
       { id: 'redo', does: 'Redo', keys: ['⇧⌘Z'] },

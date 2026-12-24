@@ -80,7 +80,7 @@ function start(): void {
     return true
   })
   control.webContents.on('render-process-gone', () => mcp.stop())
-  show.setFile({ recent: files.recent })
+  show.setFile({ recent: files.recent, logo: files.logo })
   // The first run previews the sample service, as an untouched new service (not unsaved work).
   if (firstRun) show.act({ type: 'create_service', name: SAMPLE_NAME, sample: true })
   const offSave = show.onChange(() => files.save(show.state()))

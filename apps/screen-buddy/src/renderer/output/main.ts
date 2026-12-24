@@ -2,6 +2,7 @@
 import '@fontsource-variable/inter'
 import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/geist-mono'
+import { drawn, loadedLayers } from '../../shared/hold'
 import { transitionFrame } from '../../shared/transition'
 import type { Snapshot } from '../../shared/model'
 import { createCompositor } from '../compositor'
@@ -24,14 +25,16 @@ if (compositor) {
   const frame = (ms: number): void => {
     const now = Date.now()
     const visible = picture(snapshot, now)
-    media.update(visible, now)
+    media.update({ ...visible, layers: loadedLayers(visible) }, now)
     const step = media.loadStep(snapshot, now)
     if (step !== 'hold') shown = visible
+    // A hold cuts in at once; the show carries on, loaded and in time, behind it.
+    const front = snapshot.hold ? drawn(snapshot) : shown
     const width = Math.round(canvas.clientWidth * devicePixelRatio)
     const height = Math.round(canvas.clientHeight * devicePixelRatio)
-    const drawn = compositor.draw(shown, width, height, ms / 1000)
-    const layers = drawn.layers.map((l, i) => {
-      const layer = shown.layers[i]
+    const report = compositor.draw(front, width, height, ms / 1000)
+    const layers = report.layers.map((l, i) => {
+      const layer = front.layers[i]
       return layer?.kind === 'media' && layer.media.kind === 'video' ? { ...l, video: media.status(layer.media, now) } : l
     })
     const key = JSON.stringify(layers)

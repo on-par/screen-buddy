@@ -27,6 +27,8 @@ declare global {
       drop(files: File[]): Promise<ActionResult>
       /** Opens the native picker for a song override or the service default. */
       background(itemId: string | undefined, confirmed: boolean, dim: number): Promise<ActionResult>
+      /** Opens the native picker for the image the Logo hold shows. */
+      logo(): Promise<ActionResult>
       tone(play: boolean): Promise<ActionResult>
       audioView(): Promise<AudioView>
       onAudioView(listener: (view: AudioView) => void): void

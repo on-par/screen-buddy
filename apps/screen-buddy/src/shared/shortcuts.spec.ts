@@ -21,6 +21,8 @@ const actionOf = (press: KeyPress) => keyAction(press, layers, video, 9000)
 const DOES: Partial<Record<ShortcutId, Action>> = {
   next: { type: 'next' },
   prev: { type: 'prev' },
+  black: { type: 'set_hold', hold: 'black' },
+  logo: { type: 'set_hold', hold: 'logo' },
   clearAll: { type: 'clear_all' },
   background: { type: 'clear_layer', layer: 'background' },
   slide: { type: 'clear_layer', layer: 'slide' },

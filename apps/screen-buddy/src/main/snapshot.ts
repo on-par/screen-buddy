@@ -3,6 +3,7 @@ import type { Service, Snapshot, SnapshotLayer } from '../shared/model'
 import type { LyricStyle } from '../shared/style'
 import { type Cue, stepCue } from './cues'
 import { endOfCue, mediaLayer, withMedia } from './media/media-show'
+import type { ShowState } from './show'
 import { styleOf } from './styling'
 import { overlayLayer } from './overlays'
 
@@ -34,6 +35,11 @@ export function visibleLayers(service: Service, appStyle: LyricStyle = {}): Snap
 export function snapshotOf(service: Service, changedAt: number, appStyle: LyricStyle = {}, video: VideoPlayback | null = null, clockOffset = 0): Snapshot {
   const next = service.live.cueIndex === null ? null : stepCue(service, null, 1)
   return { ...(clockOffset && { clockOffset }), ...withMedia(visibleLayers(service, appStyle), video, next, video ? endOfCue(service, video) : undefined), transition: service.transition.kind === 'cut' ? { kind: 'cut' } : { kind: 'fade', seconds: service.transition.seconds }, at: changedAt }
+}
+
+/** Black or Logo over the picture, for the screens the audience sees. The logo rides along unasked, so it is loaded in time. */
+export function withHold(snapshot: Snapshot, { hold, logo }: Pick<ShowState, 'hold' | 'logo'>): Snapshot {
+  return { ...snapshot, ...(hold && { hold }), ...(logo && { logo: { kind: 'media', media: logo, fit: 'fit', opacity: 1 } }) }
 }
 
 /** Stage carries the words, the upcoming cue and the Overlay (AC 17), never backgrounds or the lower third. */

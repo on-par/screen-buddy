@@ -111,6 +111,8 @@ export const isFile = (value: unknown): value is FileRef =>
   (value['kind'] === 'image' || value['kind'] === 'video' || value['kind'] === 'audio') &&
   isText(value['name'])
 
+export const isImage = (value: unknown): value is FileRef => isFile(value) && value.kind === 'image'
+
 export function isSpec(value: unknown): value is BackgroundSpec {
   if (!isRecord(value) || !isRecord(value['media'])) return false
   const media = value['media']
@@ -147,7 +149,7 @@ export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, u
  */
 export function pageMayAct(action: unknown, service: Service): boolean {
   if (!isRecord(action)) return true
-  if (action['type'] === 'add_media') return false
+  if (action['type'] === 'add_media' || (action['type'] === 'set_logo' && action['file'] !== null)) return false
   if ((action['type'] !== 'set_default_background' && action['type'] !== 'set_item_background') || !isSpec(action['spec'])) return true
   const { media } = action['spec']
   return media.type !== 'media' || media.ref.type !== 'file' || referencedPaths(service).has(media.ref.path)

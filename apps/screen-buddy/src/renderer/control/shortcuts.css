@@ -1,5 +1,13 @@
-/* The keyboard shortcuts list, its ? button, and the empty service's sample button. */
-.help-button { width: 36px; padding: 0; flex: none; }
+/* The keyboard shortcuts list, the toolbar's ? and Settings buttons, Black and Logo, and the empty service's sample button. */
+.help-button, .icon-button { width: 36px; padding: 0; flex: none; }
+/* In a small window two warnings and every button still fit; the banner under the toolbar has the full text. */
+@media (max-width: 1279px) { .toolbar .chip-warn { max-width: 120px; overflow: hidden; } }
+.holds .btn[aria-pressed='true'] { background: var(--color-text); color: var(--color-canvas-outer, var(--color-ink)); }
+.holds .btn[aria-pressed='true'] .kbd { color: inherit; border-color: currentColor; }
+.popover.output-settings { width: 320px; }
+.output-settings h4 { margin: 0; font: var(--type-subheading); }
+.output-settings img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: var(--radius-thumb); }
+.output-settings .name { overflow-wrap: anywhere; }
 .order-empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-12); padding: var(--space-6) var(--space-4); }
 .shortcuts {
   width: min(760px, calc(100vw - 48px)); max-height: calc(100vh - 48px); padding: 0; overflow: auto; white-space: normal;

@@ -51,6 +51,7 @@ export function ShortcutsHelp() {
               </section>
             ))}
           </div>
+          <p>Black and Logo cover the audience screens. Press the same key again to bring your slide back. Stage screens keep the words.</p>
           <p>Go Live and End show are always a click, so a stray key can never start or stop the show.</p>
           <p>While a panel is open, Esc closes the panel and leaves your screens alone. Single keys do nothing while you type.</p>
         </div>

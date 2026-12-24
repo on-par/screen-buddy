@@ -4,6 +4,7 @@ import { LayerEditor, type Editing } from './LayerEditor'
 import { Preview } from './Preview'
 import { toggle } from '../../shared/keys'
 import { hint } from '../../shared/shortcuts'
+import { Holds } from './Holds'
 import { act } from './parts'
 import './layer-opacity.css'
 
@@ -101,6 +102,7 @@ export function Layers({ view }: { view: ControlView }) {
           Clear all <span className="kbd">Esc</span>
         </button>
       </div>
+      <Holds view={view} />
     </aside>
     {editing && <LayerEditor view={view} layer={editing} onClose={() => setEditing(null)} />}
   </>)

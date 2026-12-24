@@ -2,13 +2,14 @@ import { RelinkMedia } from './media/check-service'
 import { keepArrangement } from '../shared/lyrics'
 import { graphicFor, isGraphicAction, pauseCountdown } from './graphics'
 import { isOpacity, screenNameError } from '../shared/model'
+import type { Hold } from '../shared/hold'
 import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, songFromLyrics, withSlideLines } from './songs'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
-import type { VideoPlayback } from '../shared/media'
-import { applyMedia, backgroundFor, isAudioCue, MEDIA_SHAPES, videoForCue } from './media/media-show'
+import type { FileRef, VideoPlayback } from '../shared/media'
+import { applyMedia, backgroundFor, isAudioCue, isImage, MEDIA_SHAPES, videoForCue } from './media/media-show'
 import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
 import { fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
@@ -49,6 +50,10 @@ export interface ShowState {
   appStyle: LyricStyle
   /** The live video cue's clock, if one is live (A3). */
   video: VideoPlayback | null
+  /** What covers the audience screens, if anything; never saved. */
+  hold: Hold | null
+  /** The logo image for this Mac (Settings). */
+  logo: FileRef | null
   /** The `.screenbuddy` file this service belongs to (null: not saved yet), its text as last read or written, and the fields this app does not know. */
   file: { path: string | null; saved: string; extra: Extra }
   /** Service files opened or saved, newest first. */
@@ -105,6 +110,8 @@ export function initialState(service: Service, world: World, now: number, appSty
     appStyle,
     video: null,
     review: null,
+    hold: null,
+    logo: null,
   }
 }
 
@@ -262,6 +269,8 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   set_layer_opacity: a => LAYER_KINDS.includes(a.layer) && isOpacity(a.opacity),
   restore_layer: (a) => LAYER_KINDS.includes(a['layer']),
   clear_all: () => true,
+  set_hold: a => a['hold'] === null || a['hold'] === 'black' || a['hold'] === 'logo',
+  set_logo: a => a['file'] === null || isImage(a['file']),
 
   add_countdown: (a) => isText(a['title']) && (a['after'] === undefined || isText(a['after'])),
   add_text_item: (a) => isText(a['title']) && isText(a['text']) && (a['after'] === undefined || isText(a['after'])),
@@ -467,7 +476,7 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
         ? applyMedia(live, { type: 'play_video' }, now) : { ok: true, state: live }
     }
     case 'end_show': {
-      const stopped = { ...state, onAir: false, outputStatus: {} }
+      const stopped = { ...state, onAir: false, outputStatus: {}, hold: null }
       return state.video?.playing && isAudioCue(state.service, state.video)
         ? applyMedia(stopped, { type: 'pause_video' }, now) : { ok: true, state: stopped }
     }
@@ -502,6 +511,13 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       return pauseOnClear(setCleared(state, [action.layer], action.type === 'clear_layer', now), action.type === 'clear_layer' && action.layer === 'slide', now)
     case 'clear_all':
       return pauseOnClear(setCleared(state, ['background', 'slide', 'lowerThird', 'overlay'], true, now), true, now)
+    case 'set_hold':
+      if (action.hold === 'logo' && !state.logo) return fail('Choose a logo in Settings first.')
+      return { ok: true, state: { ...state, hold: action.hold } }
+    case 'set_logo':
+      if (state.hold !== 'logo') return { ok: true, state: { ...state, logo: action.file } }
+      if (state.onAir) return fail('Turn Logo off before changing the image.')
+      return { ok: true, state: { ...state, logo: action.file, hold: action.file && 'logo' } }
     case 'add_countdown': {
       const time = countdownTime(action.seconds, action.until)
       if (!time) return fail('Choose a duration or a time.')
@@ -592,6 +608,7 @@ function replaceService(state: ShowState, action: Extract<Action, { type: 'creat
       nextScreen: state.nextScreen,
       notice: state.notice,
       ask: state.ask,
+      logo: state.logo,
       recent: path === null ? state.recent : [path, ...state.recent.filter((p) => p !== path)].slice(0, 10),
       file: { path, saved: action instanceof ImportPresentation ? '' : fileText(base.service, path, opened.extra), extra: opened.extra },
     },

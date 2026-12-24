@@ -15,6 +15,7 @@
     "src/main/test-seam.ts",
     "src/main/file-displays.ts",
     "src/shared/keys.ts",
+    "src/shared/hold.ts",
     "src/shared/transition.ts",
     "src/shared/text-fit.ts",
     "src/main/songs.ts",

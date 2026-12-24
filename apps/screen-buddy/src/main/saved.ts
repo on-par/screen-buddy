@@ -5,9 +5,9 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isOpacity, type Item, type MediaRef, type Screen, type Service, type SongItem } from '../shared/model'
-import { isVideoEnd, type MediaItem } from '../shared/media'
+import { isVideoEnd, type FileRef, type MediaItem } from '../shared/media'
 import { parseStyle, type LyricStyle } from '../shared/style'
-import { isFile, isSpec } from './media/media-show'
+import { isFile, isImage, isSpec } from './media/media-show'
 import type { ShowState } from './show'
 import { countdownTime, emptyService } from './songs'
 import { warn } from '../shared/warn'
@@ -154,18 +154,20 @@ function readScreens(data: Record<string, unknown>): Screen[] {
 }
 
 /** workspace.json: the screens, the all-songs style and the recent service files. A part that does not check out is dropped. */
-function readWorkspace(path: string): { screens: Screen[]; appStyle: LyricStyle | null; recent: string[] } {
-  const empty = { screens: [], appStyle: null, recent: [] }
+function readWorkspace(path: string): { screens: Screen[]; appStyle: LyricStyle | null; recent: string[]; logo: FileRef | null } {
+  const empty = { screens: [], appStyle: null, recent: [], logo: null }
   if (!existsSync(path)) return empty
   try {
     const data: unknown = JSON.parse(readFileSync(path, 'utf8'))
     if (!isRecord(data)) return empty
-    const { appStyle, recentServices } = data
+    const { appStyle, recentServices, logo } = data
+    if (logo !== undefined && logo !== null && !isImage(logo)) console.warn('[screen-buddy] workspace-read failed code=BAD_LOGO')
     if (!isStyle(appStyle)) console.warn('[screen-buddy] workspace-read failed code=BAD_STYLE')
     return {
       screens: readScreens(data),
       appStyle: appStyle !== undefined && isStyle(appStyle) ? appStyle : null,
       recent: isTextList(recentServices) ? recentServices : [],
+      logo: isImage(logo) ? logo : null,
     }
   } catch (error) {
     warn('workspace-read', error)
@@ -205,6 +207,8 @@ export interface Workspace {
   appStyle: LyricStyle
   /** Service files opened or saved, newest first (spec 16 `recentServices`). */
   recent: string[]
+  /** The image the Logo hold shows. */
+  logo: FileRef | null
   /**
    * The service an older build kept in service.json, read once: the file is then renamed `service.json.old`
    * (or `.bad` if it does not check out), so it is offered as the last session one time only.
@@ -238,11 +242,12 @@ export function workspaceFiles(folder: string): Workspace {
     return legacy
   }
   const appStyle = read.appStyle ?? readLegacy()?.appStyle ?? {}
-  let previous = { screens: read.screens, appStyle, recent: read.recent }
+  let previous = { screens: read.screens, appStyle, recent: read.recent, logo: read.logo }
   return {
     screens: read.screens,
     appStyle,
     recent: read.recent,
+    logo: read.logo,
     library: library ?? [],
     legacy: () => readLegacy()?.service ?? null,
     save(state) {
@@ -254,10 +259,10 @@ export function workspaceFiles(folder: string): Workspace {
           warn('library-write', error)
         }
       }
-      const next = { screens: state.screens, appStyle: state.appStyle, recent: state.recent }
-      if (next.screens === previous.screens && next.appStyle === previous.appStyle && next.recent === previous.recent) return
+      const next = { screens: state.screens, appStyle: state.appStyle, recent: state.recent, logo: state.logo }
+      if (next.screens === previous.screens && next.appStyle === previous.appStyle && next.recent === previous.recent && next.logo === previous.logo) return
       try {
-        writeAtomic(workspace, JSON.stringify({ screens: next.screens, appStyle: next.appStyle, recentServices: next.recent }, null, 2))
+        writeAtomic(workspace, JSON.stringify({ screens: next.screens, appStyle: next.appStyle, recentServices: next.recent, ...(next.logo && { logo: next.logo }) }, null, 2))
         previous = next
       } catch (error) {
         warn('workspace-write', error)

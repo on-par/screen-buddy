@@ -1,4 +1,5 @@
 import type { LyricStyle, ResolvedStyle } from './style'
+import type { Hold } from './hold'
 import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
 
 // Show data shared by the main process, the control window and the outputs (spec 16, the parts that exist so far).
@@ -162,6 +163,9 @@ export type Action =
   | { type: 'set_layer_opacity'; layer: LayerKind; opacity: number }
   | { type: 'restore_layer'; layer: LayerKind }
   | { type: 'clear_all' }
+  /** Covers the audience (Full) screens with Black or the logo; null lets go. The show behind it does not change. */
+  | { type: 'set_hold'; hold: Hold | null }
+  | { type: 'set_logo'; file: FileRef | null }
   | { type: 'add_library_song'; libraryId: string }
   | { type: 'add_song_from_lyrics'; title: string; lyrics: string; linesPerSlide?: 1 | 2 | 3 | 4; after?: string }
   | { type: 'add_countdown'; title: string; seconds?: number; until?: string; after?: string }
@@ -203,6 +207,9 @@ export interface Snapshot {
   clockOffset?: number
   stage?: { opacity?: number; currentOpacity?: number; current: string[]; next: string[] }
   layers: SnapshotLayer[]
+  /** The audience sees Black or `logo` instead of `layers` (hold.ts). */
+  hold?: Hold
+  logo?: MediaSnapshotLayer
   transition: { kind: 'cut' } | { kind: 'fade'; seconds: number }
   /** When this content takes effect (ms since epoch). */
   at: number

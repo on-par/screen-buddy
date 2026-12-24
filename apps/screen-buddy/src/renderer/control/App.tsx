@@ -10,6 +10,7 @@ import { MonitorIcon } from './icons'
 import { McpSettings } from './McpSettings'
 import { CheckService } from './CheckService'
 import { Timers } from './Timers'
+import { OutputSettings } from './OutputSettings'
 import { ShortcutsHelp } from './ShortcutsHelp'
 import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
@@ -54,6 +55,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
       <Timers view={view} />
       <McpSettings />
       <ShortcutsHelp />
+      <OutputSettings view={view} />
       {audio?.status === 'missing' && <span className="chip-warn">Sound output not found</span>}
       {view.lostChip && (
         <span className="chip-warn" role="status">
@@ -276,7 +278,7 @@ export function App() {
         setStyling(false)
         return
       }
-      const action = keyAction(event, view.layers, tab === 'show' ? view.video : null)
+      const action = keyAction(event, view.layers, tab === 'show' ? view.video : null, Date.now(), view.hold)
       if (!action) return
       event.preventDefault()
       void act(action).then((result) => {
