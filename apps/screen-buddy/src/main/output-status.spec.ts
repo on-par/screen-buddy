@@ -109,3 +109,92 @@ it('reassigning an opening window starts a fresh wait for the projector', () => 
   expect(status()).toEqual(['live', 'live'])
   show.stop()
 })
+
+/** Main on the projector, live, its window opening like a real one: ready, closed and failed arrive later. */
+function onProjector() {
+  vi.useFakeTimers()
+  const laptop = { id: '1', label: 'Mac', bounds: { x: 0, y: 0, width: 1280, height: 720 } }
+  const projector = { id: '2', label: 'Projector', bounds: { x: 1280, y: 0, width: 1920, height: 1080 } }
+  const displays = new FakeDisplays([laptop, projector])
+  const signals: ((event: 'ready' | 'closed' | 'failed') => void)[] = []
+  const showing = new Set<number>()
+  const windows: OutputWindows = {
+    open(_placement, notify) {
+      const nth = signals.push(notify) - 1
+      showing.add(nth)
+      return { opening: true, show: () => undefined, close: () => showing.delete(nth) }
+    },
+  }
+  const show = runShow(displays, windows, { getBounds: () => laptop.bounds, setBounds: () => undefined }, amazingGraceService())
+  show.act({ type: 'add_screen', name: 'Main', target: { type: 'display', displayId: '2' } })
+  show.act({ type: 'go_live' })
+  return {
+    displays, projector, show,
+    signal: (nth: number, event: 'ready' | 'closed' | 'failed') => signals[nth]?.(event),
+    status: () => show.view().screens[0]?.status,
+    /** Which of the windows opened so far are still open, by the order they opened in. */
+    showing: () => [...showing],
+  }
+}
+
+it('a display that drops out while its window is opening gets a fresh window when it returns, whatever the old one still says', () => {
+  const { displays, projector, show, signal, status, showing } = onProjector()
+  vi.advanceTimersByTime(2000)
+  displays.unplug(projector.id)
+  expect(status()).toBe('lost')
+  expect(showing()).toEqual([])
+
+  displays.plug(projector)
+  expect(status()).toBe('opening')
+  signal(0, 'closed')
+  signal(0, 'ready')
+  // The old window's three seconds pass; the new one still has time.
+  vi.advanceTimersByTime(1500)
+  expect(status()).toBe('opening')
+  signal(1, 'ready')
+  vi.advanceTimersByTime(5000)
+  expect(status()).toBe('live')
+  expect(showing()).toEqual([1])
+  show.stop()
+})
+
+it('a loose cable that drops and returns several times leaves exactly one window, live', () => {
+  const { displays, projector, show, signal, status, showing } = onProjector()
+  signal(0, 'ready')
+  for (let i = 0; i < 4; i++) {
+    displays.unplug(projector.id)
+    displays.plug(projector)
+    signal(i, 'closed')
+  }
+  signal(4, 'ready')
+  vi.advanceTimersByTime(5000)
+  expect(status()).toBe('live')
+  expect(showing()).toEqual([4])
+  expect(show.view().banner).toBeNull()
+  show.stop()
+})
+
+it('an output that failed opens again by itself when its display is replugged', () => {
+  const { displays, projector, show, signal, status, showing } = onProjector()
+  signal(0, 'failed')
+  expect(status()).toBe('error')
+  displays.unplug(projector.id)
+  expect(status()).toBe('lost')
+
+  displays.plug(projector)
+  signal(1, 'ready')
+  expect(status()).toBe('live')
+  expect(showing()).toEqual([1])
+  show.stop()
+})
+
+it('a display still missing when the show ends does not open a window when it returns', () => {
+  const { displays, projector, show, signal, status, showing } = onProjector()
+  signal(0, 'ready')
+  displays.unplug(projector.id)
+  show.act({ type: 'end_show' })
+  displays.plug(projector)
+  expect(status()).toBe('ready')
+  expect(showing()).toEqual([])
+  show.stop()
+})

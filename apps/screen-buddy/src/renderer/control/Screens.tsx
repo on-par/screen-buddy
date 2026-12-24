@@ -16,7 +16,7 @@ function ScreenCard({ view, screen }: { view: ControlView; screen: ScreenView })
   const failed = screen.status === 'error'
   const lost = screen.status === 'lost' || screen.status === 'missing'
   return (
-    <article className={`card glass${lost ? ' lost' : ''}`} aria-label={`${screen.name} screen`} data-status={screen.status}>
+    <article className={`card panel${lost ? ' lost' : ''}`} aria-label={`${screen.name} screen`} data-status={screen.status}>
       <button className="card-title" type="button" aria-label={`${screen.name} settings`} onClick={() => setMenu('settings')}>
         <span className="who">
           <span className={`status-dot ${screen.status}`} />
@@ -160,7 +160,7 @@ export function Canvas({ view, nextShaking = false, managing = false }: { view: 
   if (!view.screens.length) {
     return (
       <section className={className} aria-label="Screens">
-        <div className="empty-card glass">
+        <div className="empty-card panel">
           <div className="tile">
             <MonitorIcon size={34} />
           </div>
@@ -201,7 +201,7 @@ export function Canvas({ view, nextShaking = false, managing = false }: { view: 
           {adding && <ScreenMenu view={view} onClose={close} />}
         </div>
       </div>
-      {!managing && <div className={`next-card glass${nextShaking ? ' shake' : ''}`} aria-label="Next">
+      {!managing && <div className={`next-card panel${nextShaking ? ' shake' : ''}`} aria-label="Next">
         <div className="thumb">{view.next && <Preview snapshot={view.next.thumb} label={view.next.lines.join('\n')} />}</div>
         <div>
           <div className="label mono">Next · Space</div>
