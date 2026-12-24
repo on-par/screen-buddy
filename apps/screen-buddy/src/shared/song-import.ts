@@ -83,9 +83,9 @@ function parseUsr(lines: string[]): ParsedSong[] {
     }
     const value = (key: string) => values.get(key) ?? ''
     const words = value('words')
-    // Sections end in "/n/t". Splitting on that first keeps a lyric such as "and/then" whole.
-    const bodies = words.split(words.includes('/n/t') ? '/n/t' : '/t')
     const fields = value('fields').split('/t').map((field) => field.trim())
+    // Sections end in "/n/t". Splitting on "/t" only when there is no other way keeps a lyric such as "and/then" whole.
+    const bodies = words.split(words.includes('/n/t') || fields.length < 2 ? '/n/t' : '/t')
     const lyrics = bodies.flatMap((body, i) => {
       if (!body.trim()) return []
       const field = fields[i] ?? ''
@@ -103,11 +103,12 @@ function parseUsr(lines: string[]): ParsedSong[] {
 /** Takes the credits off the end of a song: a SongSelect footer around its CCLI number, or a last block with a © line. */
 function takeFooter(lines: string[]): { lines: string[]; credits: SongCredits; songSelect: boolean } {
   const at = lines.findLastIndex((line) => CCLI_SONG.test(line))
-  if (at >= 0) {
+  // A number above the words is a header: only one below them, with no section after it, starts a footer.
+  if (lines.slice(0, Math.max(0, at)).some((line) => line && !HEADER.test(line)) && !lines.slice(at).some(isLyricLabel)) {
     const after = lines.slice(at + 1).filter(Boolean)
     const follows = after[0] !== undefined && !COPYRIGHT.test(after[0]) && !TERMS.test(after[0])
-    // Files since 2023 name the authors just above the number; older ones just below it.
-    const above = follows ? '' : (lines[at - 1] ?? '')
+    // Files since 2023 name the authors just above the number, after a blank line; older ones just below it.
+    const above = follows || lines[at - 2] !== '' ? '' : (lines[at - 1] ?? '')
     const notice = after.slice(follows ? 1 : 0)
     const terms = notice.findIndex((line) => TERMS.test(line))
     return {
@@ -141,7 +142,7 @@ function parseText(all: string[], fileTitle: string, tagged: string | null): Par
   const footer = takeFooter(all)
   let lines = footer.lines.slice(Math.max(0, footer.lines.findIndex(Boolean)))
   const [first = ''] = lines
-  if (title === null && first && !isLyricLabel(first) && !HEADER.test(first)) {
+  if (title === null && first && !isLyricLabel(first) && !HEADER.test(first) && !CCLI_SONG.test(first)) {
     const next = lines.slice(1).find(Boolean)
     const alone = lines[1] === '' && next !== undefined && isLyricLabel(next)
     if (footer.songSelect || alone || first.toLowerCase() === fileTitle.toLowerCase()) {
@@ -156,7 +157,9 @@ function parseText(all: string[], fileTitle: string, tagged: string | null): Par
       if (header[1]?.toLowerCase() === 'copyright') credits.copyright ||= header[2]
       else credits.authors ||= header[2]
     }
-    return line !== '' && !header
+    const ccli = CCLI_SONG.exec(line)?.[1]
+    if (ccli) credits.ccli ||= ccli
+    return line !== '' && !header && !ccli
   })
   return song(title || fileTitle, body < 0 ? [] : lines.slice(body), credits)
 }

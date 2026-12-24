@@ -98,8 +98,9 @@ export function copySong(song: SongItem, id: string): SongItem {
     ...(song.credits && { credits: song.credits }) }
 }
 
-export const songIdentity = (item: SongItem) => JSON.stringify([item.title.trim().toLowerCase(),
-    item.sections.map(section => section.slides.flatMap(slide => slide.content.lines))])
+const wordsOf = (item: SongItem) => item.sections.map(section => section.slides.flatMap(slide => slide.content.lines))
+
+export const songIdentity = (item: SongItem) => JSON.stringify([item.title.trim().toLowerCase(), wordsOf(item)])
 
 export function catalogSong(library: SongItem[], song: SongItem) {
   const key = songIdentity(song)
@@ -111,7 +112,7 @@ export function catalogSong(library: SongItem[], song: SongItem) {
   }
 }
 
-/** Finds an imported song in the library: the same words, else the same CCLI number, else the same title. */
+/** Finds an imported song in the library: the same title and words, else the same CCLI number, title or words. */
 export function matchSong(library: SongItem[], { title, lyrics, linesPerSlide, credits }: ParsedSong): SongMatch {
   const song = songFromLyrics('import', title, lyrics, linesPerSlide)
   if (typeof song === 'string') return { kind: 'new' }
@@ -119,6 +120,7 @@ export function matchSong(library: SongItem[], { title, lyrics, linesPerSlide, c
   if (same) return { kind: 'same', title: same.title }
   const name = song.title.trim().toLowerCase()
   const other = library.find(entry => credits.ccli && entry.credits?.ccli === credits.ccli) ??
-    library.find(entry => entry.title.trim().toLowerCase() === name)
+    library.find(entry => entry.title.trim().toLowerCase() === name) ??
+    library.find(entry => JSON.stringify(wordsOf(entry)) === JSON.stringify(wordsOf(song)))
   return other ? { kind: 'different', title: other.title } : { kind: 'new' }
 }

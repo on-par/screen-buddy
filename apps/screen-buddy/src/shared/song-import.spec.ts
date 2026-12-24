@@ -63,6 +63,17 @@ describe('SongSelect files', () => {
     expect(read('x.usr', text)[0]?.sections).toEqual([['Misc 1', 'a']])
   })
 
+  it('keeps the words of a one-section .usr file whole', () => {
+    const text = '[File]\nType=SongSelect Import File\n[S A1]\nTitle=One\nFields=Verse 1\nWords=One and/then two/nmore'
+    expect(read('x.usr', text)[0]?.sections).toEqual([['Verse 1', 'One and/then two / more']])
+  })
+
+  it('keeps the last lyric line when the number follows it with no authors between', () => {
+    expect(read('x.txt', 'Grace\n\nVerse 1\nOne\nLast line\nCCLI Song # 42\n\u00a9 2000 Example')[0]).toMatchObject({
+      title: 'Grace', credits: { ccli: '42', copyright: '\u00a9 2000 Example' }, sections: [['Verse 1', 'One / Last line']],
+    })
+  })
+
   it.each(['photo.bin', 'notes.USR'])('refuses %s when it is not a SongSelect file', (name) => {
     expect(parseSongs(name, 'Verse 1\nhello')).toBeNull()
   })
@@ -154,6 +165,20 @@ describe('ProPresenter text', () => {
 
   it('reads tabs, old Mac line endings and stray spaces as plain text', () => {
     expect(read('x.txt', '  Verse 1  \r  Two\twords  \r')[0]).toMatchObject({ lyrics: 'Verse 1\nTwo words' })
+  })
+
+  it.each([
+    ['labelled', 'Title: Grace\nArtist: Ann\nCCLI: 12\n\nVerse 1\nOne\nTwo\n\nChorus\nThree', [['Verse 1', 'One / Two'], ['Chorus', 'Three']]],
+    ['unlabelled', 'Title: Grace\nArtist: Ann\nCCLI: 12\n\nOne\nTwo', [['Verse 1', 'One / Two']]],
+  ])('reads a song number above %s words without losing any', (_name, text, sections) => {
+    const [song] = read('x.txt', text)
+    expect(song).toMatchObject({ title: 'Grace', sections })
+    expect(song?.credits).toEqual({ authors: 'Ann', ccli: '12' })
+  })
+
+  it('takes neither a title nor words from a song number, wherever it is', () => {
+    expect(read('Grace.txt', 'CCLI: 12\n\nVerse 1\nOne')[0]).toMatchObject({ title: 'Grace', credits: { ccli: '12' }, sections: [['Verse 1', 'One']] })
+    expect(read('x.txt', 'Verse 1\nOne\n\nCCLI Song # 12\n\u00a9 2020 Example\n\nVerse 2\nTwo')[0]?.sections).toContainEqual(['Verse 2', 'Two'])
   })
 
   it('gives a title with no words an empty song', () => {

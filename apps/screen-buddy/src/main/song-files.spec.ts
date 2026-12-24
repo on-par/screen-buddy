@@ -96,6 +96,13 @@ describe('importing songs', () => {
     expect(songs.map((s) => s.match)).toEqual([{ kind: 'different', title: 'DOXOLOGY' }, { kind: 'new' }])
   })
 
+  it('finds a song retitled in the review by its words, so importing the file again does not offer a second copy', async () => {
+    const { show, file, read } = setUp()
+    const path = file('pp.txt', PROPRESENTER_TXT)
+    show.act(importing((await read(path)).songs.slice(0, 1).map((song) => ({ ...song, title: 'Old Hundredth' }))))
+    expect((await read(path)).songs.map((s) => s.match)).toEqual([{ kind: 'different', title: 'Old Hundredth' }, { kind: 'new' }])
+  })
+
   it('adds a song once when two files hold it, and says so', async () => {
     const { show, file, read } = setUp()
     const { songs } = await read(file('a.txt', SONGSELECT_TXT), file('b.txt', SONGSELECT_TXT), file('c.txt', SONGSELECT_TXT))
