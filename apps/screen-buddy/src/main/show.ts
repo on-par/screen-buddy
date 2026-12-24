@@ -13,6 +13,7 @@ import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
 import { fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
 import { emptyService } from './songs'
+import { sampleService } from './sample-service'
 
 /** The connected displays and which one is the operator's: the display the control window is on. */
 export interface World {
@@ -285,7 +286,8 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   set_lyric_style: isStyleAction,
   reset_lyric_style: isStyleAction,
   apply_style_to_all_songs: isStyleAction,
-  create_service: (a) => isText(a['name']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean'),
+  create_service: (a) => isText(a['name']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean') &&
+    (a['sample'] === undefined || typeof a['sample'] === 'boolean'),
   open_service: (a) => isText(a['path']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean'),
   ...MEDIA_SHAPES,
 }
@@ -569,7 +571,8 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
 function replaceService(state: ShowState, action: Extract<Action, { type: 'create_service' | 'open_service' }> | ImportPresentation, now: number, open: OpenFile): Applied {
   if (state.onAir) return fail('End the show before opening another service.')
   if (!action.discard && isDirty(state)) return fail('This service has unsaved changes.')
-  let opened: Opened = { service: { ...emptyService(), name: action.type === 'create_service' && action.name.trim() || 'Untitled service' }, extra: {} }
+  const sample = action.type === 'create_service' && action.sample === true
+  let opened: Opened = { service: { ...(sample ? sampleService() : emptyService()), name: action.type === 'create_service' && action.name.trim() || 'Untitled service' }, extra: {} }
   const path = action.type === 'open_service' ? action.path : null
   if (action instanceof ImportPresentation) opened = { service: action.service, extra: {} }
   if (path !== null) {
@@ -577,7 +580,9 @@ function replaceService(state: ShowState, action: Extract<Action, { type: 'creat
     if ('error' in read) return { ok: false, error: read.error, detail: read.detail }
     opened = read
   }
-  const base = initialState(opened.service, state.world, now, state.appStyle, state.screens, state.library)
+  const fresh = initialState(opened.service, state.world, now, state.appStyle, state.screens, state.library)
+  const first = sample ? stepCue(fresh.service, null, 1) : null
+  const base = first ? goToCue(fresh, first, now) : fresh
   return {
     ok: true,
     state: {

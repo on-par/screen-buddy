@@ -7,6 +7,7 @@ import type { Action, Service } from '../shared/model'
 import type { AskView } from '../shared/view'
 import { warn } from '../shared/warn'
 import type { Show } from './outputs'
+import { SAMPLE_NAME } from './sample-service'
 import { writeAtomic } from './saved'
 import { EXTENSION, fileText, openError, parseFile, type OpenError, type Opened } from './service-file'
 import { ImportPresentation, isDirty } from './show'
@@ -41,6 +42,8 @@ export interface Session {
   importPortable(service: Service): void
   /** ⌘N: a new empty service, asking first if this one has unsaved changes. */
   create(): void
+  /** The sample Sunday service, asking first if this one has unsaved changes. */
+  openSample(): void
   /** The operator's answer to the open question. */
   answer(askId: number, answer: string): void
   /** True when the app may quit now; otherwise it asks (live, or unsaved work) and quits on Quit. */
@@ -195,6 +198,7 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
     importPortable: service => request(new ImportPresentation(service)),
     open: (path) => request({ type: 'open_service', path }),
     create: () => request({ type: 'create_service', name: 'Untitled service' }),
+    openSample: () => request({ type: 'create_service', name: SAMPLE_NAME, sample: true }),
     answer(askId, answer) {
       const asked = pending
       if (!asked || show.state().ask?.id !== askId) return

@@ -5,7 +5,6 @@ import { basename } from 'node:path'
 import { portableFilter, presentationFiles } from './file-menu'
 import { controlMcp } from './mcp'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type WebContents } from 'electron'
-import { amazingGraceService } from './amazing-grace.fixture'
 import type { DisplayProvider } from './displays'
 import { electronDisplays } from './electron-displays'
 import { fileDisplays } from './file-displays'
@@ -13,7 +12,8 @@ import { outputWindows } from './output-window'
 import { runShow } from './outputs'
 import { loadPage, securePreferences } from './pages'
 import { workspaceFiles } from './saved'
-import { EXTENSION, fileText } from './service-file'
+import { SAMPLE_NAME } from './sample-service'
+import { EXTENSION } from './service-file'
 import { readServiceFile, serviceSession } from './service-session'
 import { emptyService } from './songs'
 import { clock, testSeam } from './test-seam'
@@ -48,7 +48,7 @@ function start(): void {
   const control = new BrowserWindow({
     width: 1440,
     height: 900,
-    minWidth: 1280,
+    minWidth: 1200,
     minHeight: 800,
     title: 'Screen Buddy',
     show: false,
@@ -64,8 +64,7 @@ function start(): void {
   const firstRun = !['service.json', 'service.json.bad', 'songs.json', 'workspace.json', 'preferences.json', 'recovery']
     .some((name) => existsSync(join(folder, name)))
   const files = workspaceFiles(folder)
-  const sample = { ...amazingGraceService(), transition: { kind: 'fade' as const, seconds: 0.4 } }
-  const show = runShow(displays, outputs, control, firstRun ? sample : emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile)
+  const show = runShow(displays, outputs, control, emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile)
   const mcp = controlMcp(show)
   const isControl = (event: Electron.IpcMainInvokeEvent) =>
     event.sender === controlContents && event.senderFrame === event.sender.mainFrame
@@ -82,11 +81,8 @@ function start(): void {
   })
   control.webContents.on('render-process-gone', () => mcp.stop())
   show.setFile({ recent: files.recent })
-  // The first run shows Amazing Grace on its first cue, as an untouched new service (not unsaved work).
-  if (firstRun) {
-    show.act({ type: 'next' })
-    show.setFile({ file: { ...show.state().file, saved: fileText(show.state().service, null) } })
-  }
+  // The first run previews the sample service, as an untouched new service (not unsaved work).
+  if (firstRun) show.act({ type: 'create_service', name: SAMPLE_NAME, sample: true })
   const offSave = show.onChange(() => files.save(show.state()))
   const session = serviceSession(show, folder, files.legacy(), () => app.quit())
   const presentations = presentationFiles(control, show, session)
@@ -114,6 +110,7 @@ function start(): void {
       if (!answer.canceled && path) await presentations.openFile(path)
     },
     create: () => session.create(),
+    sample: () => session.openSample(),
   }
   // The shortcuts are the page's (App.tsx), so they work the same in tests; the menu only shows them.
   Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -123,6 +120,7 @@ function start(): void {
       submenu: [
         { label: 'New Service', accelerator: 'CmdOrCtrl+N', registerAccelerator: false, click: run(commands.create) },
         { label: 'Open…', accelerator: 'CmdOrCtrl+O', registerAccelerator: false, click: run(commands.open) },
+        { label: 'Open Sample Service', click: run(commands.sample) },
         { label: 'Export Portable Presentation…', click: run(presentations.exportFile) },
         { type: 'separator' },
         { label: 'Save', accelerator: 'CmdOrCtrl+S', registerAccelerator: false, click: run(commands.save) },
@@ -135,7 +133,7 @@ function start(): void {
   ]))
   // The page's keys (⌘S, ⌘O, ⌘N) and its dialog answers. The page never names a path: the native pickers live here.
   ipcMain.handle('file:command', (_event, command: unknown) => {
-    if (command === 'save' || command === 'saveAs' || command === 'open' || command === 'create') return commands[command]()
+    if (command === 'save' || command === 'saveAs' || command === 'open' || command === 'create' || command === 'sample') return commands[command]()
     console.warn('[screen-buddy] file-command blocked code=UNKNOWN_COMMAND')
     return undefined
   })

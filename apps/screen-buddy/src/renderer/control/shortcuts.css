@@ -1,0 +1,19 @@
+/* The keyboard shortcuts list, its ? button, and the empty service's sample button. */
+.help-button { width: 36px; padding: 0; flex: none; }
+.order-empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-12); padding: var(--space-6) var(--space-4); }
+.shortcuts {
+  width: min(760px, calc(100vw - 48px)); max-height: calc(100vh - 48px); padding: 0; overflow: auto; white-space: normal;
+  color: var(--color-text); background: var(--color-raised, var(--color-canvas-inner));
+  border: 1px solid var(--color-edge, var(--color-glass-edge)); border-radius: var(--radius-panel);
+}
+.shortcuts::backdrop { background: rgba(0, 0, 0, 0.6); }
+.shortcuts-sheet { padding: var(--space-22) var(--space-26); }
+.shortcuts header { display: flex; align-items: center; justify-content: space-between; }
+.shortcuts h2 { margin: 0; font: var(--type-heading); }
+.shortcuts h3 { margin: 0 0 var(--space-6); font: var(--type-subheading); }
+.shortcuts-groups { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-22) var(--space-40); margin: var(--space-16) 0; }
+.shortcuts dl { margin: 0; }
+.shortcuts dl > div { display: flex; align-items: center; justify-content: space-between; min-height: 30px; }
+.shortcuts dd { display: flex; gap: var(--space-6); margin: 0; }
+.shortcuts .kbd { font-size: 12px; color: var(--color-text); }
+.shortcuts p { margin: var(--space-6) 0 0; color: var(--color-mute); font: var(--type-small); }

@@ -5,6 +5,8 @@ import type { ControlView } from '../../shared/view'
 import { SongScope, type SongEdit } from './SongScope'
 import { OwnStyle } from './Build'
 import { act, Popover } from './parts'
+import { SampleButton } from './SampleButton'
+import { hint } from '../../shared/shortcuts'
 import { warn } from '../../shared/warn'
 
 const reveal = (node: HTMLButtonElement | null) => node?.scrollIntoView({ block: 'nearest' })
@@ -54,7 +56,7 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
     <aside className="order glass" aria-label="Service order">
       <header>
         <h2>Service</h2>
-        <button type="button" className="btn primary" onClick={() => open('add')}>Add item</button>
+        <button type="button" className="btn primary" title="Add a song, text, media or countdown" onClick={() => open('add')}>Add item</button>
       </header>
       <button className="btn" type="button" onClick={() => open('library')}>Song library</button>
       {rename && <SongScope title={item?.title ?? ''} onChoose={scope => {
@@ -82,15 +84,18 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
             <small data-kind={i.kind} />
           </button>
         ))}
-        {!view.items.length && <span className="mute">Add a song, text, media or countdown.</span>}
+        {!view.items.length && <div className="order-empty">
+          <span className="mute">Add a song, text, media or countdown.</span>
+          <SampleButton />
+        </div>}
       </div>
       {item && <div className="order-buttons">
         <button className="btn" type="button" onClick={() => open('rename')}>Rename</button>
         <button className="btn destructive" type="button" onClick={() => void send({ type: 'delete_item', itemId: item.id })}>Delete</button>
       </div>}
       <div className="order-buttons">
-        <button className="btn" type="button" disabled={!view.canUndo} title="Undo (⌘Z)" onClick={() => void send({ type: 'undo' })}>Undo</button>
-        <button className="btn" type="button" disabled={!view.canRedo} title="Redo (⇧⌘Z)" onClick={() => void send({ type: 'redo' })}>Redo</button>
+        <button className="btn" type="button" disabled={!view.canUndo} title={hint('undo')} onClick={() => void send({ type: 'undo' })}>Undo</button>
+        <button className="btn" type="button" disabled={!view.canRedo} title={hint('redo')} onClick={() => void send({ type: 'redo' })}>Redo</button>
       </div>
       {error && !editor && <span role="alert" className="warn-text">{error}</span>}
       {editor && <Popover label={editor === 'library' ? 'Song library' : editor === 'rename' ? 'Rename item' : 'Add item'} onClose={() => open(null)}>

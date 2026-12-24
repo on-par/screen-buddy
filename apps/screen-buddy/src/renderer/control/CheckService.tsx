@@ -9,7 +9,7 @@ import { Popover } from './parts'
 export function CheckService({ view, audio }: { view: ControlView; audio: AudioView | null }) {
   const [open, setOpen] = useState(false)
   return <div className="anchor">
-    <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>Check Service</button>
+    <button type="button" className="btn" title="Check screens, sound and media before you go live" aria-expanded={open} onClick={() => setOpen(!open)}>Check Service</button>
     {open && <Popover label="Check Service" className="right service-check" onClose={() => setOpen(false)}>
       <h3>Check Service</h3>
       {!view.screens.length && <span className="warn-text">Add a screen before going live.</span>}

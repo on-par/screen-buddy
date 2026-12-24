@@ -10,6 +10,8 @@ import { MonitorIcon } from './icons'
 import { McpSettings } from './McpSettings'
 import { CheckService } from './CheckService'
 import { Timers } from './Timers'
+import { ShortcutsHelp } from './ShortcutsHelp'
+import { hint } from '../../shared/shortcuts'
 import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
 import { MediaDrop } from './MediaDrop'
@@ -36,11 +38,13 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
         <button type="button" className="tab" aria-current={tab === 'screens' ? 'page' : undefined} onClick={() => setTab('screens')}>Screens</button>
       </nav>
       {tab === 'build' && lines && <Lines lines={lines} setLines={setLines} />}
-      <button type="button" className="btn style-button" title="Lyric style (T)" onClick={onStyle}>
+      <button type="button" className="btn style-button" title={hint('style')} onClick={onStyle}>
         Style
       </button>
-      {tab === 'show' && <select className="btn transition" aria-label="Transition"
+      {tab === 'show' && <select className="btn transition" aria-label="Transition" title="How one slide changes to the next"
         value={view.transition.seconds} onChange={event => {
+          // Let go of the keyboard, so Space and the arrows move slides again.
+          event.currentTarget.blur()
           const seconds = Number(event.target.value)
           void act({ type: 'set_transition', kind: seconds ? 'fade' : 'cut', seconds })
         }}>
@@ -50,6 +54,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
       <CheckService view={view} audio={audio} />
       <Timers view={view} />
       <McpSettings />
+      <ShortcutsHelp />
       {audio?.status === 'missing' && <span className="chip-warn">Sound output not found</span>}
       {view.lostChip && (
         <span className="chip-warn" role="status">
@@ -59,7 +64,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
       )}
       <div className="anchor">
         {view.onAir ? (
-          <button type="button" className="go-live on-air" onClick={() => setConfirming(true)}>
+          <button type="button" className="go-live on-air" title="End the show" onClick={() => setConfirming(true)}>
             <span className="dot" />
             LIVE
           </button>
@@ -68,7 +73,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
             type="button"
             className="go-live"
             disabled={noScreens}
-            title={noScreens ? 'Add a screen first' : undefined}
+            title={noScreens ? 'Add a screen first' : 'Put this slide on every screen'}
             onClick={() => void act({ type: 'go_live' })}
           >
             Go Live
@@ -247,8 +252,13 @@ export function App() {
         return
       }
       if (document.querySelector('[role="dialog"], dialog[open]')) return
-      // Typing never moves a cue (spec 15).
       const target = event.target
+      // Esc closes the style panel from inside its fields too, so nobody gets stuck in one.
+      if (event.key === 'Escape' && styling && target instanceof Element && target.closest('.style-panel')) {
+        setStyling(false)
+        return
+      }
+      // Typing never moves a cue (spec 15).
       if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return
       if (target instanceof HTMLInputElement && (target.type !== 'range' || (!event.shiftKey && event.key.startsWith('Arrow')))) return
       if (event.metaKey && event.key.toLowerCase() === 'z') {

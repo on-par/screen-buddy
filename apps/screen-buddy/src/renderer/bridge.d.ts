@@ -40,9 +40,9 @@ declare global {
       readPicked(): Promise<{ ok: true; doc: NotesDoc } | { ok: false; error: string }>
       read(name: string, bytes: Uint8Array): Promise<{ ok: true; doc: NotesDoc } | { ok: false; error: string }>
     }
-    /** The service file (control window): ⌘S, Save as, ⌘O, ⌘N, and answers to the open question. */
+    /** The service file (control window): ⌘S, Save as, ⌘O, ⌘N, the sample, and answers to the open question. */
     files: {
-      command(command: 'save' | 'saveAs' | 'open' | 'create'): Promise<void>
+      command(command: 'save' | 'saveAs' | 'open' | 'create' | 'sample'): Promise<void>
       answer(askId: number, answer: string): Promise<void>
     }
     audio: {

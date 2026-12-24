@@ -1,0 +1,159 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { SHORTCUTS } from '../src/shared/shortcuts'
+import { launch, type Launched } from './app'
+
+let launched: Launched
+test.afterEach(async () => {
+  await launched.close()
+})
+
+const fresh = () => launch(undefined, undefined, mkdtempSync(join(tmpdir(), 'screen-buddy-fresh-')))
+const list = (control: Page) => control.locator('dialog.shortcuts')
+const helpButton = (control: Page) => control.locator('.help-button')
+const slideLayer = (control: Page) => control.getByLabel('Slide layer', { exact: true })
+const current = (control: Page) => control.getByRole('button', { name: /^Cue / }).and(control.locator('[aria-current=true]'))
+
+test('? and the help button open the shortcut list; Esc closes it, gives focus back and leaves the show alone', async () => {
+  launched = await fresh()
+  const { control } = launched
+  await expect(slideLayer(control)).toHaveAttribute('data-state', 'filled')
+
+  await control.keyboard.press('?')
+  await expect(list(control)).toBeVisible()
+  await expect(list(control)).toHaveAccessibleName(/./)
+  await expect(list(control).locator('[data-shortcut]')).toHaveCount(SHORTCUTS.reduce((sum, group) => sum + group.items.length, 0))
+  // Show keys do nothing behind it.
+  const before = await current(control).getAttribute('aria-label')
+  await control.keyboard.press('ArrowRight')
+  await control.keyboard.press('Escape')
+  await expect(list(control)).toBeHidden()
+  await expect(slideLayer(control)).toHaveAttribute('data-state', 'filled')
+  await expect(current(control)).toHaveAttribute('aria-label', String(before))
+
+  // The same key closes it again.
+  await control.keyboard.press('?')
+  await expect(list(control)).toBeVisible()
+  await control.keyboard.press('?')
+  await expect(list(control)).toBeHidden()
+
+  await helpButton(control).focus()
+  await control.keyboard.press('Enter')
+  await expect(list(control)).toBeVisible()
+  await expect(list(control).getByRole('button')).toBeFocused()
+  await control.keyboard.press('Escape')
+  await expect(helpButton(control)).toBeFocused()
+
+  // A click outside the list closes it too.
+  await helpButton(control).click()
+  await expect(list(control)).toBeVisible()
+  await control.mouse.click(5, 5)
+  await expect(list(control)).toBeHidden()
+})
+
+test('a question mark typed into a field is only typing', async () => {
+  launched = await fresh()
+  const { control } = launched
+  await control.getByRole('button', { name: 'Build', exact: true }).click()
+  await control.getByRole('tab', { name: '+ New song' }).click()
+  for (const field of [control.getByLabel('Song title'), control.getByLabel('Lyrics')]) {
+    await field.focus()
+    await control.keyboard.type('Who?')
+    await expect(field).toHaveValue('Who?')
+    await expect(list(control)).toBeHidden()
+  }
+})
+
+test('the listed service and panel keys do what the list says', async () => {
+  launched = await fresh()
+  const { control } = launched
+  const styles = control.getByRole('complementary', { name: 'Lyric style' })
+  await control.keyboard.press('t')
+  await expect(styles).toBeVisible()
+  // Esc from inside a field closes the panel, not the screens.
+  await styles.getByRole('combobox').or(styles.locator('input')).first().focus()
+  await control.keyboard.press('Escape')
+  await expect(styles).toHaveCount(0)
+  await expect(slideLayer(control)).toHaveAttribute('data-state', 'filled')
+
+  await control.keyboard.press('Escape')
+  await expect(slideLayer(control)).toHaveAttribute('data-state', 'cleared')
+  await control.keyboard.press('Meta+z')
+  await expect(slideLayer(control)).toHaveAttribute('data-state', 'filled')
+  await control.keyboard.press('Shift+Meta+z')
+  await expect(slideLayer(control)).toHaveAttribute('data-state', 'cleared')
+  await control.keyboard.press('F2')
+  await expect(slideLayer(control)).toHaveAttribute('data-state', 'filled')
+
+  await control.keyboard.press('Shift+Meta+i')
+  await expect(control.getByRole('dialog', { name: 'Import notes' })).toBeVisible()
+  await control.keyboard.press('Escape')
+  // The cleared layers are unsaved work, so a new service asks first.
+  await control.keyboard.press('Meta+n')
+  await control.getByRole('dialog').getByRole('button').last().click()
+  await expect(control.getByRole('tablist', { name: 'Service items' }).getByRole('tab')).toHaveCount(0)
+})
+
+test('Space and the arrows keep moving slides after the transition is changed, and a closed panel gives focus back', async () => {
+  launched = await fresh()
+  const { control } = launched
+  const transition = control.getByLabel('Transition')
+  const before = String(await current(control).getAttribute('aria-label'))
+  await transition.focus()
+  await transition.selectOption('1')
+  await control.keyboard.press('ArrowRight')
+  await expect(transition).toHaveValue('1')
+  await expect(control.getByRole('tab', { selected: true }).locator('small')).toHaveAttribute('data-kind', 'song')
+  await control.keyboard.press('ArrowLeft')
+  await expect(current(control)).toHaveAttribute('aria-label', before)
+
+  const add = control.getByRole('button', { name: 'Add item' })
+  await add.focus()
+  await control.keyboard.press('Enter')
+  const panel = control.getByRole('dialog', { name: 'Add item' })
+  await panel.getByRole('button', { name: 'Text' }).click()
+  await control.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  await expect(add).toBeFocused()
+})
+
+const windowSize = (control: Page) => control.evaluate<number[]>('[innerWidth, innerHeight]')
+
+/** How far `inner` sticks out of the window, in pixels. */
+async function overflow(control: Page, inner: Locator): Promise<number> {
+  const box = await inner.boundingBox()
+  const [width = 0, height = 0] = await windowSize(control)
+  if (!box) throw new Error('Not on screen.')
+  return Math.max(-box.x, -box.y, box.x + box.width - width, box.y + box.height - height)
+}
+
+for (const [width, height] of [[1200, 800], [1440, 900]] as const) {
+  test(`the whole toolbar and the shortcut list fit a ${width}x${height} window`, async () => {
+    launched = await fresh()
+    const { app, control } = launched
+    await app.evaluate(({ BrowserWindow }, [w, h]) => {
+      BrowserWindow.getAllWindows().find((win) => win.webContents.getURL().includes('/control/'))?.setContentSize(w, h)
+    }, [width, height] as const)
+    await expect.poll(() => windowSize(control)).toEqual([width, height])
+    // Set SCREENSHOT_DIR to keep a picture of each view.
+    const shoot = async (name: string) => {
+      const dir = process.env['SCREENSHOT_DIR']
+      if (dir) await control.screenshot({ path: join(dir, `${name}-${width}x${height}.png`) })
+    }
+    await control.getByRole('button', { name: 'Use a window' }).click()
+    await expect(control.getByRole('article')).toHaveCount(1)
+    for (const button of await control.getByRole('banner').getByRole('button').all()) expect(await overflow(control, button)).toBeLessThanOrEqual(0)
+    await shoot('show-sample')
+    await helpButton(control).click()
+    await expect(list(control)).toBeVisible()
+    expect(await overflow(control, list(control))).toBeLessThanOrEqual(0)
+    expect(await control.evaluate<number>("(({ scrollHeight, clientHeight }) => scrollHeight - clientHeight)(document.querySelector('dialog.shortcuts'))")).toBeLessThanOrEqual(0)
+    await shoot('shortcuts')
+    await control.keyboard.press('Escape')
+    await control.keyboard.press('Meta+n')
+    await expect(control.getByRole('tablist', { name: 'Service items' }).getByRole('tab')).toHaveCount(0)
+    await shoot('empty')
+  })
+}

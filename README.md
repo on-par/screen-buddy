@@ -2,7 +2,9 @@
 
 Lyrics and slides for worship, church and events. An Electron app for macOS that puts content on any number of screens.
 
-First launch previews Amazing Grace. Choose Use a window to rehearse, or add a detected display. Choose Full for the audience or Stage for current and upcoming words and a clock. Go Live opens the outputs. Screens lets you move or rename them. A disconnected display automatically rejoins the current cue when it can be identified safely.
+First launch previews a sample Sunday service: a countdown, a welcome slide, a hymn and announcements. To get it back later, choose **Open sample service** in an empty service or **File → Open Sample Service**. Press **?** for the keyboard shortcuts.
+
+Choose Use a window to rehearse, or add a detected display. Choose Full for the audience or Stage for current and upcoming words and a clock. Go Live opens the outputs. Screens lets you move or rename them. A disconnected display automatically rejoins the current cue when it can be identified safely.
 
 ## Run
 

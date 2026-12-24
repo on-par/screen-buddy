@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Action, ActionResult } from '../../shared/model'
 import type { DisplayView } from '../../shared/view'
 import { warn } from '../../shared/warn'
+import { useReturnFocus } from './focus'
 
 /**
  * Sends an action to the show. Every change goes through here and the main process's action layer.
@@ -14,9 +15,10 @@ export const act = (action: Action): Promise<ActionResult | null> =>
     return null
   })
 
-/** A small popover that closes on Esc or a click outside it. */
+/** A small popover that closes on Esc or a click outside it, and gives focus back to what opened it. */
 export function Popover({ onClose, className = '', label, children }: { onClose: () => void; className?: string; label: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
+  useReturnFocus(ref)
   useEffect(() => {
     const outside = (event: MouseEvent) => {
       if (!(event.target instanceof Node) || !ref.current?.parentElement?.contains(event.target)) onClose()

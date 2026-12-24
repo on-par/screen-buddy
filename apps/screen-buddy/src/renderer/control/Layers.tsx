@@ -3,6 +3,7 @@ import type { ControlView, LayerView } from '../../shared/view'
 import { LayerEditor, type Editing } from './LayerEditor'
 import { Preview } from './Preview'
 import { toggle } from '../../shared/keys'
+import { hint } from '../../shared/shortcuts'
 import { act } from './parts'
 import './layer-opacity.css'
 
@@ -77,6 +78,7 @@ export function Layers({ view }: { view: ControlView }) {
             className="layer-toggle"
             disabled={layer.empty}
             aria-label={`${layer.cleared ? 'Restore' : 'Clear'} ${LAYER_NAMES[layer.kind]} ${layer.key}`}
+            title={hint(layer.kind, `${layer.cleared ? 'Restore' : 'Clear'} ${LAYER_NAMES[layer.kind]}`)}
             onClick={() => void act(toggle(layer.kind, view.layers))}
           >
             {!layer.empty && <span className="word">{layer.cleared ? 'Restore ' : 'Clear '}</span>}
@@ -90,11 +92,12 @@ export function Layers({ view }: { view: ControlView }) {
           type="button"
           className="btn"
           disabled={!slide || slide.empty}
+          title={hint('slide', slide?.cleared ? 'Bring the words back' : 'Hide the words and keep the background')}
           onClick={() => void act(toggle('slide', view.layers))}
         >
           {slide?.cleared ? 'Restore text' : 'Clear text'} <span className="kbd">F2</span>
         </button>
-        <button type="button" className="btn destructive" disabled={!anyShown} onClick={() => void act({ type: 'clear_all' })}>
+        <button type="button" className="btn destructive" title={hint('clearAll')} disabled={!anyShown} onClick={() => void act({ type: 'clear_all' })}>
           Clear all <span className="kbd">Esc</span>
         </button>
       </div>

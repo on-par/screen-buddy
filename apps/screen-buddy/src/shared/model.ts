@@ -181,7 +181,8 @@ export type Action =
   | { type: 'reset_lyric_style'; scope: StyleScope; itemId?: string; fields?: (keyof LyricStyle)[] }
   | { type: 'apply_style_to_all_songs'; from: StyleScope; itemId?: string }
   /** Spec 10.6: refused while on air, and with unsaved changes unless `discard` is true. */
-  | { type: 'create_service'; name: string; discard?: boolean }
+  /** `sample` fills the new service with the sample Sunday and previews its first slide. */
+  | { type: 'create_service'; name: string; discard?: boolean; sample?: boolean }
   | { type: 'open_service'; path: string; discard?: boolean }
   | MediaAction
 
