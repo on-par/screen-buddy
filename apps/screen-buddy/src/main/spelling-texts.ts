@@ -3,6 +3,10 @@
 // the audience never sees them (a Stage screen can show the notes).
 import type { SpellingFix, SpellingPlace } from '../shared/check-service'
 import { retitled } from '../shared/deck'
+import { wordsToCheck } from '../shared/spelling'
+import { stepCue } from './cues'
+import type { ShowState } from './show'
+import { fieldsOf, nextStageItem } from './stage'
 import { isBibleText } from './bible'
 import type { Item, Service } from '../shared/model'
 
@@ -49,7 +53,7 @@ export function serviceTexts(service: Service): ServiceText[] {
 
 /** `text` with the word replaced, or null when it no longer stands there. */
 const corrected = (text: string, { start, word, replacement }: SpellingFix): string | null =>
-  text.slice(start, start + word.length) === word ? text.slice(0, start) + replacement + text.slice(start + word.length) : null
+  wordsToCheck(text).some((w) => w.start === start && w.text === word) ? text.slice(0, start) + replacement + text.slice(start + word.length) : null
 
 /** The service with one word put right, or null when that word is no longer there. */
 function fixOne(service: Service, fix: SpellingFix): Service | null {
@@ -104,28 +108,48 @@ function fixOne(service: Service, fix: SpellingFix): Service | null {
 }
 
 /** Words on a live screen stay as they are: the operator takes another cue (or clears the layer) first. */
-function onScreen(service: Service, place: SpellingPlace): boolean {
-  if (place.at === 'title') return false
-  if (place.at === 'slide') return service.layers.some((l) => l.kind === 'slide' && l.content?.itemId === place.itemId)
-  return service.layers.some((l) => l.kind === (place.at === 'message' ? 'overlay' : 'lowerThird') && !l.cleared)
+export function liveWords(state: ShowState): (place: SpellingPlace) => boolean {
+  if (!state.onAir) return () => false
+  const { service } = state
+  const stages = state.screens.filter((s) => s.layout === 'stage').map(fieldsOf)
+  const next = stages.length ? stepCue(service, state.selectedItemId, 1) : null
+  const upcoming = stages.some((s) => s.next) ? next : null
+  const titles = new Set<string>()
+  const after = stages.some((s) => s.nextItem) && nextStageItem(state, next)
+  if (after) titles.add(after.id)
+  if (upcoming && 'page' in upcoming.slide) titles.add(upcoming.itemId)
+  const current = service.layers.find((l) => l.kind === 'slide')
+  if (stages.length && current?.content && !current.cleared) {
+    const item = service.items.find((i) => i.id === current.content?.itemId)
+    if (item?.kind === 'media' && item.slides.some((s) => s.page !== undefined)) titles.add(item.id)
+  }
+  const overlay = service.layers.find((l) => l.kind === 'overlay')
+  if (!overlay?.cleared && overlay?.content?.type === 'countdown' && overlay.content.itemId) titles.add(overlay.content.itemId)
+  return (place) => {
+    if (place.at === 'title') return titles.has(place.itemId)
+    if (place.at === 'slide') return current?.content?.itemId === place.itemId ||
+      (upcoming?.itemId === place.itemId && upcoming.slide.id === place.slideId)
+    return service.layers.some((l) => l.kind === (place.at === 'message' ? 'overlay' : 'lowerThird') && !l.cleared)
+  }
 }
 
 /** Applies every fix that still fits. Later words go first, so a fix never moves the next one in its line. */
-export function fixSpelling(service: Service, fixes: SpellingFix[], onAir: boolean): { service: Service; fixed: number; live: number } {
-  let next = service
-  let fixed = 0
+export function fixSpelling(state: ShowState, fixes: SpellingFix[]) {
+  const onScreen = liveWords(state)
+  let next = state.service
+  const places: SpellingPlace[] = []
   let live = 0
   for (const fix of fixes.toSorted((a, b) => b.start - a.start)) {
-    if (onAir && onScreen(service, fix.place)) {
+    if (onScreen(fix.place)) {
       live++
       continue
     }
     const done = fixOne(next, fix)
     if (!done) continue
     next = done
-    fixed++
+    places.push(fix.place)
   }
-  return { service: next, fixed, live }
+  return { service: next, fixed: places.length, places, live }
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null

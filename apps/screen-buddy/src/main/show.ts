@@ -21,7 +21,8 @@ import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
 import { EXTENSION, fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
 import { emptyService, serviceFromTemplate } from './songs'
-import { fixSpelling, isFixAction } from './spelling-texts'
+import type { SpellingPlace } from '../shared/check-service'
+import { fixSpelling, isFixAction, liveWords } from './spelling-texts'
 import { wordKey } from '../shared/spelling'
 import { markUnverified, reviewed, reviewedCopy, type Author } from './unverified'
 import { isCredits } from './saved'
@@ -394,9 +395,7 @@ function applyAction(state: ShowState, input: unknown, now: number, open: OpenFi
     const graphic = state.service.layers.find(layer => layer.kind === kind)
     if (graphic) return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), { graphic }], redo: [] } }
   }
-  if (action?.type === 'fix_spelling') {
-    return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), { ...checkpoint(state), graphics: state.service.layers.filter((l) => !result.state.service.layers.includes(l)) }], redo: [] } }
-  }
+  if (action?.type === 'fix_spelling') return result
   if (result.state.service.items === state.service.items) return result
   if (result.state.library !== state.library && result.state.library.length === state.library.length) {
     const identities = result.state.library.map(songIdentity)
@@ -416,7 +415,7 @@ interface ItemEditState {
   items: Item[]
   selectedItemId: string | null
   /** The Lower third or Overlay as it was, when a spelling fix changed its words. */
-  graphics?: Layer[]
+  spelling?: { places: SpellingPlace[]; graphics: Layer[] }
 }
 
 function checkpoint(state: ShowState): ItemEditState {
@@ -471,20 +470,24 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
       [other]: [...state[other], previous],
     }, target.cleared.slide === true, now)
   }
+  if (target.spelling?.places.some(liveWords(state))) return fail('That is on screen. Take another cue or clear it first.')
   const showing = service.layers.find(l => l.kind === 'slide')?.content
   const current = service.items.find(i => i.id === showing?.itemId)
   const restored = target.items.find(i => i.id === showing?.itemId)
   if (state.onAir && current && !samePicture(current, restored, showing?.slideId)) return fail('That item is on screen. Take another cue first.')
   const live = current && restored ? liveAfterReorder(service.live, current, restored) : service.live
+  const spelling = target.spelling
+  const reverse = checkpoint(state)
+  if (spelling) reverse.spelling = { places: spelling.places, graphics: service.layers.filter((l) => spelling.graphics.some((g) => g.kind === l.kind)) }
   const next = {
     ...state,
     [direction]: state[direction].slice(0, -1),
-    [other]: [...state[other], { ...checkpoint(state), ...(target.graphics && { graphics: service.layers.filter((l) => target.graphics?.some((g) => g.kind === l.kind)) }) }],
+    [other]: [...state[other], reverse],
     service: {
       ...service, items: target.items, live,
       // Only the words go back: opacity and clearing are not part of a spelling fix.
-      ...(target.graphics && { layers: service.layers.map((l) => {
-        const was = target.graphics?.find((g) => g.kind === l.kind)
+      ...(spelling && { layers: service.layers.map((l) => {
+        const was = spelling.graphics.find((g) => g.kind === l.kind)
         return was ? { ...was, opacity: l.opacity, cleared: l.cleared } : l
       }) }),
     },
@@ -657,10 +660,12 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     case 'add_notes':
       return addNotes(state, action)
     case 'fix_spelling': {
-      const { service, fixed, live } = fixSpelling(state.service, action.fixes, state.onAir)
+      const { service, fixed, places, live } = fixSpelling(state, action.fixes)
       if (!fixed) return fail(live ? 'That is on screen. Take another cue or clear it first.' : 'Those words have changed. Check again.')
       const text = `Fixed ${fixed} spelling ${fixed === 1 ? 'mistake' : 'mistakes'}${live ? `. Left ${live} on screen.` : ''}`
-      return { ok: true, state: { ...state, service, changedAt: now, notice: { id: (state.notice?.id ?? 0) + 1, text, undo: true } } }
+      const spelling = { places, graphics: state.service.layers.filter((l) => !service.layers.includes(l)) }
+      const undo = [...state.undo.slice(-99), { ...checkpoint(state), spelling }]
+      return { ok: true, state: { ...state, service, undo, redo: [], changedAt: now, notice: { id: (state.notice?.id ?? 0) + 1, text, undo: true } } }
     }
     case 'ignore_word': {
       const { ignoredWords = [] } = state.service

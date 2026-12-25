@@ -365,6 +365,48 @@ describe('quick fixes (AC 80)', () => {
     expect(layer('lowerThird')).toMatchObject({ content: { title: 'Welcome' }, opacity: 0.5 })
   })
 
+  it('a second click on a suggestion cannot append the missing letter twice', async () => {
+    const { ok, show, check } = setUp([song('song-1', 'Welcom', [slide('a', 'Welcom!')])])
+    const fix = { type: 'fix_spelling' as const, fixes: firstFixes((await check.run()).findings) }
+    ok(fix)
+    expect(show.act(fix)).toMatchObject({ ok: false })
+    expect(texts(show)).toEqual([['Welcome', 'Welcome!']])
+  })
+
+  it('leaves the upcoming Stage words and item title in place while fixing later slides', async () => {
+    const { ok, check, show } = setUp([
+      song('one', 'First', [slide('a', 'First')]),
+      song('two', 'Welcom', [slide('b', 'swet'), slide('c', 'swet')]),
+    ])
+    ok({ ...MAIN, layout: 'stage' }, { type: 'next' }, { type: 'go_live' })
+    const fix = () => check.run().then(({ findings }) => ok({ type: 'fix_spelling', fixes: firstFixes(findings) }))
+    await fix()
+    expect(show.view().screens[0]?.snapshot.stage).toMatchObject({ next: ['swet'], nextItem: 'Welcom' })
+    expect(texts(show)[1]).toEqual(['Welcom', 'swet', 'sweet'])
+    ok({ type: 'set_stage_fields', screenId: 'screen-1', fields: { next: false, nextItem: false, notes: false, clock: true, countdown: false } })
+    await fix()
+    expect(texts(show)[1]).toEqual(['Welcome', 'sweet', 'sweet'])
+  })
+
+  it('leaves the running countdown title alone until hidden', async () => {
+    const { ok, check, show } = setUp([{ kind: 'countdown', id: 'start', title: 'Welcom', mode: 'duration', seconds: 60 }])
+    ok(MAIN, { type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', itemId: 'start' } }, { type: 'go_live' })
+    const fix = { type: 'fix_spelling' as const, fixes: firstFixes((await check.run()).findings) }
+    expect(show.act(fix)).toMatchObject({ ok: false })
+    expect(show.view().items[0]?.title).toBe('Welcom')
+    ok({ type: 'clear_layer', layer: 'overlay' }, fix)
+    expect(show.view().items[0]?.title).toBe('Welcome')
+  })
+
+  it('Undo and Redo never change a spelling on a live lower third', async () => {
+    const { ok, check, show } = setUp()
+    ok(MAIN, { type: 'set_layer_content', layer: 'lowerThird', content: { title: 'Welcom', subtitle: '' } })
+    ok({ type: 'fix_spelling', fixes: firstFixes((await check.run()).findings) }, { type: 'go_live' })
+    expect(show.act({ type: 'undo' })).toMatchObject({ ok: false })
+    ok({ type: 'end_show' }, { type: 'undo' }, { type: 'go_live' })
+    expect(show.act({ type: 'redo' })).toMatchObject({ ok: false })
+  })
+
   it('a fix for words that have changed since is refused and changes nothing', () => {
     const { show } = setUp(misspelt())
     const before = show.state().service
