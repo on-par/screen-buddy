@@ -4,6 +4,7 @@
   top: var(--dock-top); bottom: var(--rail-bottom); display: flex; flex-direction: column; gap: var(--space-12);
 }
 .show-main.with-banner { top: calc(var(--banner-top) + var(--banner-height) + var(--space-12)); }
+.show-main.with-banner.two { top: calc(var(--banner-top) + 2 * var(--banner-height) + var(--space-8) + var(--space-12)); }
 .slides { flex: 1; min-height: 0; display: flex; flex-direction: column; border-radius: var(--radius-rail); padding: 14px 16px 0; overflow: hidden; }
 .slides-head { display: flex; align-items: center; gap: var(--space-12); margin-bottom: 8px; }
 .slides-head h2 { margin: 0; font: var(--type-heading); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -10,8 +10,8 @@ import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { songIdentity, keepBackgrounds, catalogSong, copySong, countdownTime, insertAfter, songFromLyrics, withSlideLines } from './songs'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
-import type { VideoPlayback } from '../shared/media'
-import { applyMedia, backgroundFor, followBackground, isAudioCue, MEDIA_SHAPES, sameBackground, shownBackground, videoForCue } from './media/media-show'
+import type { BackgroundSpec, VideoPlayback } from '../shared/media'
+import { applyMedia, backgroundFor, backgroundUnder, followBackground, isAudioCue, MEDIA_SHAPES, returningBackground, sameBackground, shownBackground, videoForCue } from './media/media-show'
 import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
 import { EXTENSION, fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
@@ -53,6 +53,8 @@ export interface ShowState {
   appStyle: LyricStyle
   /** The live video cue's clock, if one is live (A3). */
   video: VideoPlayback | null
+  /** The background that returns when the shown slide's own media is taken off (runtime only). */
+  backgroundUnder?: BackgroundSpec | null
   /** The `.screenbuddy` file this service belongs to (null: not saved yet), its text as last read or written, and the fields this app does not know. */
   file: { path: string | null; saved: string; extra: Extra }
   /** Service files opened or saved, newest first. */
@@ -217,9 +219,13 @@ function goToCue(state: ShowState, cue: Cue, now: number): ShowState {
   const background = backgroundFor(service, item, cue.slide)
   if (background && (state.service.live.itemId !== cue.itemId || !sameBackground(background, shownBackground(state.service)))) {
     service = setLayer(service, 'background', (l) => ({ kind: 'background', content: background, cleared: false, opacity: l.opacity }))
+  } else if (!background) {
+    // Media on a song's slide stays with that slide: a cue that brings none keeps the song's own background instead.
+    const returning = returningBackground(state.service)
+    if (returning) service = setLayer(service, 'background', (l) => (l.kind === 'background' ? { ...l, content: returning } : l))
   }
   const video = videoForCue(item, cue.slide.id, now, state.onAir)
-  return { ...state, service, selectedItemId: cue.itemId, changedAt: now, video }
+  return { ...state, service, selectedItemId: cue.itemId, changedAt: now, video, backgroundUnder: backgroundUnder(state) }
 }
 
 const setCleared = (state: ShowState, kinds: LayerKind[], cleared: boolean, now: number): ShowState => ({
@@ -417,8 +423,9 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
   if (current && !restored) {
     next.video = null
     next.service = setLayer({ ...next.service, live: { itemId: null, cueIndex: null } }, 'slide', l => ({ ...l, content: null }))
-  } else next.service = followBackground(service, next.service)
-  return { ok: true, state: next }
+    return { ok: true, state: next }
+  }
+  return { ok: true, state: followBackground(state, next) }
 }
 
 function perform(state: ShowState, action: Action | null, now: number): Applied {
@@ -762,7 +769,7 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       const arrangement = keepArrangement(item, rebuilt) ? item.arrangement.map(id =>
         rebuilt.sections[item.sections.findIndex(section => section.id === id)]?.id ?? id) : rebuilt.arrangement
       const next = { ...item, sections: keepBackgrounds(item.sections, rebuilt.sections), arrangement, linesPerSlide: action.linesPerSlide }
-      const updated = withItem(next, liveAfterReorder(state.service.live, item, next))
+      const updated = followBackground(state, withItem(next, liveAfterReorder(state.service.live, item, next)))
       if (showing && updated.service.live.itemId !== item.id) {
         updated.service = setLayer(updated.service, 'slide', layer => ({ ...layer, content: null }))
       }

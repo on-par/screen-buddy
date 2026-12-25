@@ -313,9 +313,7 @@ export function App() {
   })
   // A slide on a live screen asks first; any other slide changes at once.
   const onSlide = ({ itemId, slideId }: { itemId: string; slideId: string }, question: string, apply: (asked: boolean) => void) => {
-    const { live } = view
-    const shown = view.items.find((i) => i.id === live?.itemId)?.cues.find((c) => c.cueIndex === live?.cueIndex)
-    if (live?.itemId === itemId && shown?.slideId === slideId) request(question, () => apply(view.onAir))
+    if (view.onScreen?.itemId === itemId && view.onScreen.slideId === slideId) request(question, () => apply(view.onAir))
     else apply(false)
   }
   const putMedia = (cue: { itemId: string; slideId: string }, path: string) => {
@@ -355,7 +353,7 @@ export function App() {
             <ServiceOrder view={view} build={openBuild} />
             <Layers view={view} />
           </div>
-          <main className={`show-main${view.banner || audio?.status === 'missing' ? ' with-banner' : ''}`}>
+          <main className={`show-main${view.banner || audio?.status === 'missing' ? ' with-banner' : ''}${view.banner && audio?.status === 'missing' ? ' two' : ''}`}>
             <SlideGrid view={view} nextShaking={nextShaking} mediaOpen={mediaOpen} onMedia={toggleMedia} putMedia={putMedia}
               clearMedia={clearMedia} onError={showToast} onEdit={() => openBuild('item')} onPaste={() => openBuild('new')} />
             <NowPlaying view={view} audio={audio} request={request} />

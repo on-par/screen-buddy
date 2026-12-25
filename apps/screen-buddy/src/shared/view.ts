@@ -102,7 +102,8 @@ export interface ControlView {
   ask: AskView | null
   songBackground: { name: string; spec: BackgroundSpec } | null
   defaultBackground: { name: string; spec: BackgroundSpec }
-  onScreenItem: string | null
+  /** The slide on the Slide layer, which can outlast its place in the arrangement (`live`). */
+  onScreen: { itemId: string; slideId: string } | null
   canUndo: boolean
   canRedo: boolean
   library: { id: string; title: string; firstLine: string }[]

@@ -80,6 +80,8 @@ export class RelinkMedia {
       else if (value && typeof value === 'object') Object.values(value).forEach(replace)
     }
     replace(service)
+    // The replacement may already be in the bin: keep it once.
+    if (service.mediaBin) service.mediaBin = service.mediaBin.filter((entry, i, bin) => bin.findIndex(b => b.file.path === entry.file.path) === i)
     return { ok: true, state: { ...state, service, video, changedAt: now, undo: [], redo: [] } }
   }
 }

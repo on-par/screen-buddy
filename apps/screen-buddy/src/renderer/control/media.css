@@ -1,7 +1,6 @@
 /* Sound and playback controls (A2, A3, A4). */
 .media-row { display: flex; gap: var(--space-8); }
-.media-row .btn, .media-row .anchor { flex: 1; }
-.media-row .anchor .btn { width: 100%; }
+.media-row .btn { flex: 1; }
 .btn.sound { display: block; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .warn-text { color: var(--color-warn); font: var(--type-small); }
 .small { font: var(--type-small); }

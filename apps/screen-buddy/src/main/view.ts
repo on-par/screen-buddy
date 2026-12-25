@@ -136,10 +136,11 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const liveItem = service.items.find(i => i.id === itemId)
   const media = liveItem?.kind === 'media' && cueIndex !== null ? liveItem.slides[cueIndex] : null
   const nextItem = service.items.find((i) => i.id === next?.itemId)
+  const onScreen = service.layers.find(l => l.kind === 'slide')?.content
   return {
     ask: state.ask,
     media: mediaOf(service),
-    onScreenItem: service.layers.find(l => l.kind === 'slide')?.content?.itemId ?? null,
+    onScreen: onScreen ? { itemId: onScreen.itemId, slideId: onScreen.slideId } : null,
     songBackground: own ? { spec: own, name: backgroundText(own, false).name } : null,
     defaultBackground: { spec: standard, name: backgroundText(standard, true).name },
     canUndo: state.undo.length > 0,

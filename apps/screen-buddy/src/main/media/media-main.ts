@@ -7,14 +7,14 @@ import { extname, isAbsolute, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { app, BrowserWindow, dialog, ipcMain, protocol, type WebContents } from 'electron'
 import { isOutputId, parseChoice, type AudioChoice, type AudioDevice } from '../../shared/audio'
-import { AUDIO_ON_SLIDE, fileRef, MEDIA_SCHEME, mediaUrl, slideMedia, type BackgroundSpec } from '../../shared/media'
+import { fileRef, MEDIA_SCHEME, mediaUrl, type BackgroundSpec } from '../../shared/media'
 import type { ActionResult } from '../../shared/model'
 import { warn } from '../../shared/warn'
 import type { Show } from '../outputs'
 import { loadPage, securePreferences } from '../pages'
 import { audioCue, audioMayUse, runAudio, type AudioOutputPort, type ChoiceStore } from './audio-output'
 import { importOutcome, parseProbe, type ProbeResult } from './media-import'
-import { referencedPaths } from './media-show'
+import { slideDrop, referencedPaths } from './media-show'
 import { toneCue, toneResponse, toneUrl } from './tone'
 import { checkMedia, RelinkMedia } from './check-service'
 import { byteRange, contentType, mediaExtensions as extensions, servedPath } from './media-scheme'
@@ -262,13 +262,9 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
     if (!isControl(event) || typeof itemId !== 'string' || typeof slideId !== 'string') return denied
     if (typeof path !== 'string' || !isAbsolute(path)) return { ok: false, error: 'Drop files from Finder.' }
     return importFile(path, (action) => {
-      if (action.file.kind === 'audio') return { ok: false, error: AUDIO_ON_SLIDE }
-      const { onAir, service } = show.state()
-      const shown = service.layers.find(l => l.kind === 'slide')?.content
-      if (onAir && confirmed !== true && shown?.itemId === itemId && shown.slideId === slideId) {
-        return { ok: false, error: 'That slide went live. Drop the file again to change it.' }
-      }
-      const placed = show.act({ type: 'set_slide_background', itemId, slideId, spec: slideMedia(action.file, service.defaultBackground) })
+      const drop = slideDrop(show.state(), action.file, itemId, slideId, confirmed === true)
+      if (typeof drop === 'string') return { ok: false, error: drop }
+      const placed = show.act(drop)
       return placed.ok ? show.act({ ...action, type: 'add_to_bin' }) : placed
     })
   })

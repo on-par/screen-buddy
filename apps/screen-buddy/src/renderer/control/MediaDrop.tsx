@@ -3,7 +3,6 @@ import type { ActionResult } from '../../shared/model'
 import { warn } from '../../shared/warn'
 import './media-drop.css'
 
-/** Handle native files only. Reordering the service and dragging text stay with their own controls. */
 type Slide = { itemId: string; slideId: string }
 
 /** What a drop at this point lands on: a slide with words, the media bin, or else the service. */
@@ -22,6 +21,7 @@ const PROMPTS = {
   service: ['Drop to add media to the service', 'Images, videos or audio · MP3, WAV, M4A, AAC, FLAC, OGG or Opus'],
 } as const
 
+/** Handle native files only. Reordering the service and dragging text stay with their own controls. */
 export function MediaDrop({ onSlide }: { onSlide: (slide: Slide, question: string, apply: (asked: boolean) => void) => void }) {
   const place = useRef(onSlide)
   useEffect(() => {

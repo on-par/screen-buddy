@@ -3,7 +3,8 @@ import type { BackgroundSpec, FileRef } from '../../shared/media'
 import type { Action, DisplayInfo, Rect, Service, Snapshot } from '../../shared/model'
 import { FakeDisplays } from '../fake-displays'
 import { runShow, type OutputWindows } from '../outputs'
-import { pageMayAct, referencedPaths } from './media-show'
+import { RelinkMedia } from './check-service'
+import { pageMayAct, referencedPaths, slideDrop } from './media-show'
 
 const laptop: DisplayInfo = { id: '1', label: 'Built-in', bounds: { x: 0, y: 0, width: 1512, height: 982 } }
 const projector: DisplayInfo = { id: '2', label: 'Projector', bounds: { x: 1512, y: 0, width: 1920, height: 1080 } }
@@ -390,6 +391,70 @@ describe('media put on one slide', () => {
     expect(backdrop(last())).toBe('none')
   })
 
+  it('on the last slide of a song, gives way to the song background when a text item follows', () => {
+    const { ok, last } = setUp()
+    ok({ type: 'set_item_background', itemId: 'own', spec: loopSpec }, { type: 'go_to_cue', itemId: 'own', cueIndex: 0 },
+      { type: 'add_text_item', title: 'Sermon', text: 'One' }, put('own', 'own-2'), { type: 'go_to_cue', itemId: 'own', cueIndex: 1 })
+    expect(backdrop(last())).toBe('welcome.png')
+    ok({ type: 'next' })
+    expect(backdrop(last())).toBe('loop.mp4')
+  })
+
+  it('taken off a shown text slide, or undone, brings back the background that played before it', () => {
+    const { ok, last } = setUp()
+    ok({ type: 'set_item_background', itemId: 'own', spec: loopSpec }, { type: 'go_to_cue', itemId: 'own', cueIndex: 0 },
+      { type: 'add_text_item', title: 'Sermon', text: 'One\n\nTwo' }, { type: 'go_to_cue', itemId: 'own', cueIndex: 1 }, { type: 'next' })
+    ok(put('text-3', 'text-3-1'))
+    expect(backdrop(last())).toBe('welcome.png')
+    ok(put('text-3', 'text-3-1', null))
+    expect(backdrop(last())).toBe('loop.mp4')
+    ok(put('text-3', 'text-3-1'), { type: 'next' }, { type: 'prev' })
+    expect(backdrop(last())).toBe('welcome.png')
+    ok(put('text-3', 'text-3-1', null))
+    expect(backdrop(last())).toBe('loop.mp4')
+    ok({ type: 'end_show' }, put('text-3', 'text-3-1'), { type: 'undo' }, { type: 'go_live' })
+    expect(backdrop(last())).toBe('loop.mp4')
+  })
+
+  it('leaves the screens when an off-air lyrics edit changes the words of the shown slide', () => {
+    const { ok, last, show } = setUp()
+    ok({ type: 'end_show' }, { type: 'set_default_background', spec: loopSpec }, { type: 'add_song_from_lyrics', title: 'Grace', lyrics: 'One\nTwo' })
+    const id = String(show.view().selectedItemId)
+    ok({ type: 'go_to_cue', itemId: id, cueIndex: 0 }, put(id, String(show.view().items.find((i) => i.id === id)?.cues[0]?.slideId)),
+      { type: 'edit_lyrics', scope: 'service', itemId: id, lyrics: 'Zero\nTwo', linesPerSlide: 2 }, { type: 'go_live' })
+    expect(backdrop(last())).toBe('loop.mp4')
+  })
+
+  it('stays on one of two slides with the same words when the lyrics are edited', () => {
+    const { ok, show } = setUp()
+    ok({ type: 'add_song_from_lyrics', title: 'Praise', lyrics: '[Verse 1]\nHallelujah\n\n[Verse 2]\nHallelujah' })
+    const id = String(show.view().selectedItemId)
+    const backgrounds = () => show.view().items.find((i) => i.id === id)?.cues.map((c) => c.background)
+    ok(put(id, String(show.view().items.find((i) => i.id === id)?.cues[1]?.slideId)))
+    expect(backgrounds()).toEqual([undefined, 'welcome.png'])
+    ok({ type: 'edit_lyrics', scope: 'service', itemId: id, lyrics: '[Verse 1]\nHallelujah\n\n[Verse 2]\nHallelujah\n\n[Verse 3]\nAmen', linesPerSlide: 2 })
+    expect(backgrounds()).toEqual([undefined, 'welcome.png', undefined])
+  })
+
+  it('names the slide on screen even after its section leaves the arrangement', () => {
+    const { ok, show } = setUp()
+    ok({ type: 'go_to_cue', itemId: 'hymn', cueIndex: 0 }, { type: 'set_arrangement', scope: 'service', itemId: 'hymn', sectionIds: [] })
+    expect(show.view()).toMatchObject({ live: null, onScreen: { itemId: 'hymn', slideId: 'hymn-1' } })
+  })
+
+  it('dropped from Finder: refuses sound, and a slide that went live since, unless the operator said yes', () => {
+    const { ok, show } = setUp()
+    ok({ type: 'set_default_background', spec: loopSpec }, { type: 'go_to_cue', itemId: 'hymn', cueIndex: 0 })
+    const dimmed = { ...picture, dim: 0.2 }
+    const drop = (slideId: string, confirmed: boolean, file = PICTURE) => slideDrop(show.state(), file, 'hymn', slideId, confirmed)
+    expect(drop('hymn-1', false)).toBe('That slide went live. Drop the file again to change it.')
+    expect(drop('hymn-1', true)).toEqual(put('hymn', 'hymn-1', dimmed))
+    expect(drop('hymn-2', false)).toEqual(put('hymn', 'hymn-2', dimmed))
+    expect(drop('hymn-2', true, { type: 'file', path: '/media/song.mp3', kind: 'audio', name: 'song.mp3' })).toContain("Sound can't go on a slide")
+    ok({ type: 'end_show' })
+    expect(drop('hymn-1', false)).toEqual(put('hymn', 'hymn-1', dimmed))
+  })
+
   it('is refused on a media cue or a slide that is not there', () => {
     const { add, show } = setUp()
     add(PICTURE, null)
@@ -447,6 +512,13 @@ describe('the media bin', () => {
     expect(files(show)).toEqual([['welcome.png', null, true]])
     ok({ type: 'set_slide_background', itemId: 'hymn', slideId: 'hymn-1', spec: null }, { type: 'remove_from_bin', path: PICTURE.path })
     expect(show.state().service).not.toHaveProperty('mediaBin')
+  })
+
+  it('lists a file once when another is relinked to it', () => {
+    const { ok, show } = setUp()
+    ok({ type: 'add_to_bin', file: CLIP, duration: 9 }, { type: 'add_to_bin', file: LOOP, duration: 5 }, { type: 'end_show' })
+    expect(show.act(new RelinkMedia(CLIP.path, LOOP, 5))).toEqual({ ok: true })
+    expect(files(show)).toEqual([['loop.mp4', 5, false]])
   })
 
   it('a page can put bin files on slides but never bring in a new one', () => {

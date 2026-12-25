@@ -56,13 +56,17 @@ export function songFromLyrics(id: string, title: string, lyrics: string, linesP
 
 const words = (slide: Section['slides'][number]) => slide.content.lines.join('\n')
 
-/** Slides whose words are unchanged keep the media put on them when the lyrics are split again. */
+/**
+ * Slides whose words are unchanged keep the media put on them when the lyrics are split again. Slides with the same
+ * words are matched in order, so media on one of them stays on that one.
+ */
 export function keepBackgrounds(before: Section[], after: Section[]): Section[] {
-  const kept = new Map(before.flatMap((s) => s.slides).flatMap((slide) => (slide.background ? [[words(slide), slide.background] as const] : [])))
+  const old = before.flatMap((s) => s.slides)
   return after.map((section) => ({
     ...section,
     slides: section.slides.map((slide) => {
-      const background = kept.get(words(slide))
+      const match = old.findIndex((o) => words(o) === words(slide))
+      const background = match < 0 ? undefined : old.splice(match, 1)[0]?.background
       return background ? { ...slide, background } : slide
     }),
   }))

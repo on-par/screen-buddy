@@ -2,11 +2,13 @@
 // (A2, A3, spec 13.5). Pure; `apply` in show.ts hands media actions here.
 import type { Item, Service, Slide, SnapshotLayer } from '../../shared/model'
 import {
+  AUDIO_ON_SLIDE,
   fileRef,
   isVideoEnd,
   positionAt,
   type VideoEnd,
   mediaUrl,
+  slideMedia,
   type BackgroundSpec,
   type BinMedia,
   type FileRef,
@@ -58,11 +60,17 @@ export function backgroundFor(service: Service, item: Item | undefined, slide?: 
   return service.defaultBackground ?? THEME_BACKGROUND
 }
 
-/** The background the slide now on the Slide layer brings. */
-export function shownBackground(service: Service): BackgroundSpec | undefined {
+/** The item on the Slide layer, and its slide when that is one with words. */
+function shown(service: Service): { item?: Item | undefined; slide?: Slide | undefined } {
   const content = service.layers.find((l) => l.kind === 'slide')?.content
   const item = service.items.find((i) => i.id === content?.itemId)
-  return item && content ? backgroundFor(service, item, textSlide(item, content.slideId)) : undefined
+  return item && content ? { item, slide: textSlide(item, content.slideId) } : {}
+}
+
+/** The background the slide now on the Slide layer brings. */
+export function shownBackground(service: Service): BackgroundSpec | undefined {
+  const { item, slide } = shown(service)
+  return backgroundFor(service, item, slide)
 }
 
 export const sameBackground = (a: BackgroundSpec | undefined, b: BackgroundSpec | undefined): boolean =>
@@ -224,11 +232,41 @@ function transport(video: VideoPlayback, action: MediaAction, now: number, queue
   }
 }
 
+/** What to go back to when the shown slide's own media leaves: the last background that was not itself put on a slide. */
+export function backgroundUnder(state: ShowState): BackgroundSpec | null {
+  const { service } = state
+  const playing = service.layers.find((l) => l.kind === 'background')?.content ?? undefined
+  const onSlide = playing && service.items.some((item) =>
+    (item.kind === 'song' || item.kind === 'text') && item.sections.some((s) => s.slides.some((slide) => sameBackground(slide.background, playing))))
+  return (onSlide ? state.backgroundUnder : playing) ?? null
+}
+
+/** The song background that returns when a song slide with its own media gives way to a cue that brings none. */
+export function returningBackground(service: Service): BackgroundSpec | undefined {
+  const { item, slide } = shown(service)
+  return item?.kind === 'song' && slide?.background ? backgroundFor(service, item) : undefined
+}
+
 /** Puts the shown slide's background on screen when an edit from `before` to `after` changed it. */
-export function followBackground(before: Service, after: Service): Service {
-  const background = shownBackground(after)
-  if (sameBackground(shownBackground(before), background)) return after
-  return { ...after, layers: after.layers.map((l) => (l.kind === 'background' ? { ...l, content: background ?? null } : l)) }
+export function followBackground(before: ShowState, after: ShowState): ShowState {
+  const background = shownBackground(after.service)
+  if (sameBackground(shownBackground(before.service), background)) return after
+  const under = backgroundUnder(before)
+  const layers = after.service.layers.map((l) => (l.kind === 'background' ? { ...l, content: background ?? under } : l))
+  return { ...after, service: { ...after.service, layers }, backgroundUnder: under }
+}
+
+/**
+ * The action that puts a dropped file behind a slide, or why it may not go there. The import takes a moment, so a slide
+ * that went live since the drop is refused unless the operator already said yes to changing it live.
+ */
+export function slideDrop({ onAir, service }: ShowState, file: FileRef, itemId: string, slideId: string, confirmed: boolean): MediaAction | string {
+  if (file.kind === 'audio') return AUDIO_ON_SLIDE
+  const { item, slide } = shown(service)
+  if (onAir && !confirmed && item?.id === itemId && slide?.id === slideId) {
+    return 'That slide went live. Drop the file again to change it.'
+  }
+  return { type: 'set_slide_background', itemId, slideId, spec: slideMedia(file, service.defaultBackground) }
 }
 
 /** Applies a media action (already shape-checked). */
@@ -284,7 +322,7 @@ export function applyMedia(state: ShowState, action: MediaAction, now: number): 
       }
       const updated = { ...item, sections: item.sections.map((s) => ({ ...s, slides: s.slides.map(change) })) }
       const next = { ...service, items: service.items.map((i) => (i === item ? updated : i)) }
-      return { ok: true, state: { ...state, service: followBackground(service, next), changedAt: now } }
+      return { ok: true, state: followBackground(state, { ...state, service: next, changedAt: now }) }
     }
     case 'set_item_background': {
       const song = service.items.find(i => i.id === action.itemId)
@@ -292,15 +330,14 @@ export function applyMedia(state: ShowState, action: MediaAction, now: number): 
       const { background: _old, ...rest } = song
       const updated = action.spec ? { ...rest, background: action.spec } : rest
       const items = service.items.map(i => i === song ? updated : i)
-      return { ok: true, state: { ...state, service: followBackground(service, { ...service, items }), changedAt: now } }
+      return { ok: true, state: followBackground(state, { ...state, service: { ...service, items }, changedAt: now }) }
     }
     case 'set_default_background': {
       const { defaultBackground: _old, ...rest } = service
       const next: Service = action.spec ? { ...rest, defaultBackground: action.spec } : rest
       // The screens follow when the live song uses the default, or when nothing is live yet (A2 §10.1).
       const live = service.items.find((i) => i.id === service.live.itemId)
-      const shown = service.layers.find((l) => l.kind === 'slide')?.content
-      const slide = live && shown ? textSlide(live, shown.slideId) : undefined
+      const { slide } = shown(service)
       const follows = !live || (live.kind === 'song' && !live.background && !slide?.background)
       const layers = follows
         ? next.layers.map((l) => (l.kind === 'background' ? { ...l, content: action.spec ?? (live ? THEME_BACKGROUND : null) } : l))
