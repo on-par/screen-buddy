@@ -4,6 +4,7 @@
 import type { Hold } from './hold'
 import type { VideoClock, VideoEnd } from './media'
 import type { CueRef, Item, LayerKind, LowerThird, Overlay, SavedLowerThird, Screen, ScreenStatus } from './model'
+import type { WatchedScreen } from './watch'
 
 export { WATCH_PORT } from './watch'
 
@@ -22,7 +23,7 @@ export type TokenScope = (typeof TOKEN_SCOPES)[number]
 
 /** What this version of the app can do for a device. Each one is true once every action it needs exists (catalog.ts). */
 export const CAPABILITIES = [
-  'onAir', 'cues', 'layers', 'hold', 'graphics', 'countdownPause', 'video', 'music', 'stageMessage', 'stream', 'macros', 'slideText',
+  'cues', 'layers', 'hold', 'graphics', 'countdownPause', 'video', 'music', 'stageMessage', 'stream', 'macros', 'slideText',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 export type Capabilities = Record<Capability, boolean>
@@ -69,7 +70,7 @@ export const CONTROL_WS_CLOSE_CODES = {
 /** Whole numbers that only go up, also across restarts. `live` and `service` are the revision that last changed that part. */
 export interface Revisions {
   revision: number
-  /** Last change of what Next, Prev and the video controls act on. */
+  /** Last change of what Next, Prev and the video controls act on, or of the cues Next and Prev would take. */
   liveRevision: number
   /** Last change of anything in `ServiceOutline`. */
   serviceRevision: number
@@ -94,6 +95,8 @@ export interface ControlScreen {
   name: string
   layout: Screen['layout']
   status: ScreenStatus
+  /** Whether it has a snapshot. A Stage screen is always `private`: its picture never leaves the Mac this way. */
+  preview: WatchedScreen['state']
   /** The words on it, or "Background only" and the like. */
   label: string
 }
@@ -207,8 +210,8 @@ export interface PairRequest {
   /** The six digits on the Mac. */
   code: string
   deviceName: string
-  /** What the device would like. It gets those the operator allows, and always `read`. */
-  scopes?: TokenScope[]
+  /** What the device would like. It gets `read` and those the operator allows. One this Mac does not know is ignored. */
+  scopes?: string[]
 }
 
 export interface PairResponse {
@@ -288,7 +291,7 @@ export const isTokenScope = (value: unknown): value is TokenScope => SCOPES.incl
 
 export const isPairRequest = (value: unknown): value is PairRequest =>
   isRecord(value) && typeof value['code'] === 'string' && /^\d{6}$/.test(value['code']) && isName(value['deviceName'], 100) &&
-  (value['scopes'] === undefined || (Array.isArray(value['scopes']) && value['scopes'].every(isTokenScope)))
+  (value['scopes'] === undefined || (Array.isArray(value['scopes']) && value['scopes'].every((scope) => typeof scope === 'string')))
 
 export const isActionRequest = (value: unknown): value is ActionRequest =>
   isRecord(value) && isName(value['commandId'], 100) &&

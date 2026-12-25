@@ -8,7 +8,6 @@
   },
   "pairing": true,
   "capabilities": {
-    "onAir": true,
     "cues": true,
     "layers": true,
     "hold": true,

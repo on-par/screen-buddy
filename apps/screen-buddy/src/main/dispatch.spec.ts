@@ -36,13 +36,23 @@ describe('dispatch', () => {
     const show = setUp()
     const before = show.state().service
     for (const action of [
-      { type: 'delete_item', itemId: 'amazing-grace' }, { type: 'create_service', name: 'x', discard: true }, { type: 'undo' },
+      { type: 'go_live' }, { type: 'end_show' }, { type: 'delete_item', itemId: 'amazing-grace' }, { type: 'create_service', name: 'x', discard: true }, { type: 'undo' },
       { type: 'update_slide', itemId: 'amazing-grace', slideId: 'amazing-grace-s1-1', lines: ['x'] },
       { type: 'apply_edits', from: null, actions: [] }, { type: 'made_up' }, { type: 4 }, {}, null, 'next',
     ]) {
       expect(dispatch(show, editor, action), JSON.stringify(action)).toEqual({ ok: false, code: 'action_not_allowed', error: 'That can’t be done from here.' })
     }
     expect(show.state().service).toBe(before)
+  })
+
+  it('ends the show for the operator, never for a device or an MCP client', () => {
+    const show = setUp()
+    show.act({ type: 'add_screen', name: 'Main', target: { type: 'window' } })
+    expect(dispatch(show, operator, { type: 'go_live' })).toEqual({ ok: true })
+    for (const caller of [editor, mcp]) expect(dispatch(show, caller, { type: 'end_show' })).toMatchObject({ code: 'action_not_allowed' })
+    expect(show.view().onAir).toBe(true)
+    expect(dispatch(show, operator, { type: 'end_show' })).toEqual({ ok: true })
+    expect(show.view().onAir).toBe(false)
   })
 
   it('checks the scopes a device has now', () => {
@@ -62,7 +72,7 @@ describe('dispatch', () => {
 
   it('passes on the show’s own reason, word for word', () => {
     const show = setUp()
-    expect(dispatch(show, ipad, { type: 'go_live' })).toEqual({ ok: false, code: 'refused', error: 'Add a screen first' })
+    expect(dispatch(show, operator, { type: 'go_live' })).toEqual({ ok: false, code: 'refused', error: 'Add a screen first' })
     expect(dispatch(show, ipad, { type: 'prev' })).toEqual({ ok: false, code: 'refused', error: 'Start of service' })
     expect(dispatch(show, ipad, { type: 'go_to_cue' })).toEqual({ ok: false, code: 'refused', error: 'Unknown action.' })
     expect(dispatch(show, operator, { type: 'made_up' })).toEqual({ ok: false, code: 'unknown_action', error: 'Unknown action.' })

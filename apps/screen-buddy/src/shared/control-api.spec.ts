@@ -49,6 +49,11 @@ describe('the golden files', () => {
     }
   })
 
+  it('keep the picture of every Stage screen private', () => {
+    const screens = [...FIXTURES['control-state.json'].screens, ...FIXTURES['ws-state.json'].data.screens]
+    expect(screens.map(({ layout, preview }) => [layout, preview])).toEqual([['full', 'live'], ['stage', 'private'], ['stream', 'off'], ['full', 'off']])
+  })
+
   it('never carry a file path or a media URL', () => {
     for (const name of names) expect(readFileSync(join(mac, name), 'utf8')).not.toMatch(/sb-media|file:|"(path|url)"/)
   })
@@ -75,7 +80,7 @@ describe('the frozen constants', () => {
   it('have three scopes, and capabilities that all belong to an action', () => {
     expect(TOKEN_SCOPES).toEqual(['read', 'live', 'edit'])
     expect(['live', 'admin', 3, null].map(isTokenScope)).toEqual([true, false, false, false])
-    expect(new Set(Object.values(CATALOG).map((spec) => spec.capability))).toEqual(new Set(CAPABILITIES))
+    expect(new Set(Object.values(CATALOG).flatMap((spec) => spec.capability ?? []))).toEqual(new Set(CAPABILITIES))
     expect(Object.keys(computeCapabilities(() => true))).toEqual([...CAPABILITIES])
   })
 
@@ -87,12 +92,14 @@ describe('the frozen constants', () => {
 })
 
 describe('what a device may send', () => {
-  it('pairs with six digits, a name and known scopes', () => {
+  it('pairs with six digits and a name', () => {
     const good = { code: '012345', deviceName: 'iPad' }
     expect(isPairRequest(good)).toBe(true)
+    // From a newer app: a scope this Mac does not know must not stop it from pairing.
+    expect(isPairRequest({ ...good, scopes: ['live', 'later'] })).toBe(true)
     for (const bad of [
       null, [], 'x', { ...good, code: 12345 }, { ...good, code: '12345' }, { ...good, code: '0123456' }, { ...good, deviceName: ' ' },
-      { ...good, deviceName: 'x'.repeat(101) }, { code: '012345' }, { ...good, scopes: 'live' }, { ...good, scopes: ['live', 'admin'] },
+      { ...good, deviceName: 'x'.repeat(101) }, { code: '012345' }, { ...good, scopes: 'live' }, { ...good, scopes: ['live', 4] },
     ]) expect(isPairRequest(bad), JSON.stringify(bad)).toBe(false)
   })
 

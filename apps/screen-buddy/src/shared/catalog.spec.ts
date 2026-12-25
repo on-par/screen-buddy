@@ -5,6 +5,7 @@ import { CATALOG, computeCapabilities, lanActionsWithScope, specOf } from './cat
 import { CAPABILITIES, TOKEN_SCOPES } from './control-api'
 
 const listed = Object.keys(CATALOG)
+const guarded = (guard: string) => lanActionsWithScope('live').filter((type) => specOf(type).guard === guard).toSorted()
 
 describe('the action catalog', () => {
   it('lists only actions the show has, apart from the reserved slide edit', () => {
@@ -16,12 +17,17 @@ describe('the action catalog', () => {
     expect(lanActionsWithScope('read')).toEqual([])
   })
 
-  it('gives a device with live control the running of the show, and nothing else', () => {
-    expect(lanActionsWithScope('live').toSorted()).toEqual([
-      'clear_all', 'clear_layer', 'clear_stage_message', 'end_show', 'fade_out_music', 'go_live', 'go_to_cue', 'keep_music', 'next',
-      'pause_video', 'play_video', 'prev', 'restart_video', 'restore_layer', 'run_macro', 'seek_video', 'set_countdown_paused', 'set_hold',
-      'set_layer_content', 'set_stage_message', 'set_stream_running', 'stop_macro', 'stop_music',
+  it('gives a device with live control these actions and no other, each with its stale check', () => {
+    expect(guarded('live')).toEqual(['next', 'pause_video', 'play_video', 'prev', 'restart_video', 'seek_video'])
+    expect(guarded('service')).toEqual(['go_to_cue', 'run_macro', 'set_layer_content'])
+    expect(guarded('none')).toEqual([
+      'clear_all', 'clear_layer', 'clear_stage_message', 'fade_out_music', 'keep_music', 'restore_layer', 'set_countdown_paused', 'set_hold',
+      'set_stage_message', 'set_stream_running', 'stop_macro', 'stop_music',
     ])
+  })
+
+  it('starts and ends the show from the control window only', () => {
+    for (const type of ['go_live', 'end_show']) expect(specOf(type), type).toEqual({ scope: 'live', doors: ['ipc'], capability: null, guard: 'none' })
   })
 
   it('keeps an action nobody listed off the LAN, and lets it in by the doors it has today', () => {

@@ -11,7 +11,6 @@
       "live"
     ],
     "capabilities": {
-      "onAir": true,
       "cues": true,
       "layers": true,
       "hold": true,
@@ -87,13 +86,15 @@
           "name": "Main",
           "layout": "full",
           "status": "live",
+          "preview": "live",
           "label": "Amazing grace! How sweet the sound\nThat saved a wretch like me!"
         },
         {
           "id": "screen-2",
           "name": "Band",
           "layout": "stage",
-          "status": "lost",
+          "status": "live",
+          "preview": "private",
           "label": "Amazing grace! How sweet the sound\nThat saved a wretch like me!"
         },
         {
@@ -101,6 +102,7 @@
           "name": "Livestream",
           "layout": "stream",
           "status": "stopped",
+          "preview": "off",
           "label": "Amazing grace! How sweet the sound\nThat saved a wretch like me!"
         }
       ],

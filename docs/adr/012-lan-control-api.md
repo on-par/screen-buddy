@@ -9,11 +9,11 @@ A volunteer wants to run the show from an iPad: take cues, clear layers, hold on
 ## Decision
 
 1. **One control server on port 7412** (`control-server.ts`, Wave 1): one listener, one TLS certificate, one Bonjour advertisement, one firewall port. The path decides who answers.
-   - `POST /mcp` goes to `mcp.ts`, unchanged: same `MCP_URL`, same Bearer token, same replies.
+   - `POST /mcp` goes to `mcp.ts` with its own Bearer token and the replies it gives today. On this Mac only, its address is still `MCP_URL`.
    - `/api/v1/*` is for paired devices.
 2. **Port 7413 stays Watch's alone** (ADR-006). It is view-only and has its own keys. No control path is ever served there, and no Watch path here.
-3. **One catalog, one seam.** Every door asks `dispatch` (`src/main/dispatch.ts`), which checks the door and scope in `src/shared/catalog.ts` and then calls the show's own `act`.
-4. **A paired device runs the show; it does not edit the service.** The one exception, `update_slide_text`, is reserved below and off until the operator allows it for that device.
+3. **One catalog, one seam.** `dispatch` (`src/main/dispatch.ts`) checks the door and scope in `src/shared/catalog.ts` and then calls the show's own `act`. From Wave 1 the LAN, MCP and the control window go through it; today they call `act` themselves. The in-app assistant is not a door: it keeps its own catalog and gate (ADR-007).
+4. **A paired device runs the show; it does not start or end it, and it does not edit the service.** `go_live` and `end_show` stay at the Mac, so nobody can take the screens off air from an iPad. The one exception to editing, `update_slide_text`, is reserved below and off until the operator allows it for that device.
 
 The wire shapes are `src/shared/control-api.ts`. The golden files in `src/shared/control-fixtures/` are the same contract for Swift, copied byte for byte to `apps/screen-buddy-ios/Packages/ScreenBuddyCore/Tests/ScreenBuddyCoreTests/Fixtures/`.
 
@@ -27,10 +27,10 @@ The wire shapes are `src/shared/control-api.ts`. The golden files in `src/shared
 
 ### TLS and pinning
 
-The Mac keeps one private key, encrypted with `safeStorage`, and makes a certificate from it for the address in use. A device pins the SHA-256 of the public key (SPKI), not the certificate, so a new address or an expired certificate does not break its pairing. It accepts that key only and never falls back to the system's trust. MCP clients get the certificate and its fingerprint as today.
+The Mac keeps one private key, encrypted with `safeStorage`, and makes a certificate from it for the address in use. A device pins the SHA-256 of the public key (SPKI), written as 64 hex digits, not the certificate, so a new address or an expired certificate does not break its pairing. It accepts that key only and never falls back to the system's trust. MCP clients get the certificate and its fingerprint as today.
 
 - **By QR code,** the pin comes from the Mac's screen, so the first connection is already checked.
-- **By typing the six digits,** the device trusts the key it first sees. It shows the first eight characters of the pin, the Mac shows the same, and the person compares them before the code is sent.
+- **By typing the six digits,** the device trusts the key it first sees. It shows the first 24 digits of the pin in groups of four, the Mac shows the same, and the person compares them before the code is sent. Fewer would not do: the key never changes, so someone on the network could take weeks to make another key that starts the same way.
 
 ## Versions
 
@@ -41,12 +41,12 @@ The Mac keeps one private key, encrypted with `safeStorage`, and makes a certifi
 
 - **The operator opens pairing** at the Mac and chooses what the new device may do. The Mac shows six digits and a QR code: `screenbuddy://pair?v=1&host=<address>&port=7412&id=<host id>&spki=<pin>&code=<six digits>`. The code lasts five minutes and pairs one device.
 - **Scopes:** `read` (state, service, pictures, events), `live` (run the show) and `edit` (change a slide's words). Every paired device has `read`. `live` starts on. **`edit` starts off, and only the operator can turn it on, at the Mac.**
-- `POST /api/v1/pair` may name `scopes`. The device gets those the operator also allowed, never more. Without `scopes` it gets all the operator allowed.
+- `POST /api/v1/pair` may name `scopes`. The device gets those the operator also allowed, never more. Without `scopes` it gets all the operator allowed. A scope this Mac does not know is ignored, so a newer app can still pair.
 - **The token** is 32 random bytes, sent once. The Mac keeps its SHA-256 hash with the device's name, scopes and dates, and compares in constant time. The device keeps it in the Keychain. It goes in `Authorization: Bearer`, never in a URL.
 - **Scopes are looked up for every request**, so a change at the Mac counts from the next one. The device hears it in an `access` frame.
 - **Removing a device** at the Mac, or `DELETE /api/v1/session` from the device, deletes the hash and closes its sockets with 4401. Pairings outlast a restart.
 - **MCP stays separate.** Its token is new each session, is never accepted on `/api/v1`, and a device token is never accepted on `/mcp`. An MCP caller has every scope, and `mcp-tools.ts` still decides which tools exist.
-- A paired device can see private things: Stage screens, their messages and the lyrics. The pairing sheet says so.
+- A paired device can read the lyrics and the private Stage message. The pairing sheet says so. It never gets a picture of a Stage screen.
 
 ## Requests
 
@@ -60,12 +60,13 @@ JSON, except pictures. All but `hello` and `pair` need the token.
 | `GET /api/v1/state` | `read` | `ControlState` |
 | `GET /api/v1/service` | `read` | `ServiceOutline` |
 | `POST /api/v1/actions/{type}` | the action's | `ActionRequest` → `ActionResponse` |
-| `GET /api/v1/screens/{screenId}/snapshot` | `read` | `image/jpeg` with its number in `X-Picture`. `?have=<number>` gets 204 when it is the same picture. |
+| `GET /api/v1/screens/{screenId}/snapshot` | `read` | `image/jpeg` with its number in `X-Picture`. `?have=<number>` gets 204 when it is the same picture. 404 when the screen is private, not live or not there. |
 | `GET /api/v1/events` | `read` | WebSocket |
 
 - **Actions.** The show gets `{ ...args, type }`, with `type` from the path, so `args` can't name another action.
 - **Pictures** are the ones Watch shows: both servers share one `watchPictures` in the main process, so more devices never mean more captures. Nothing goes through port 7413.
-- **Never sent:** file paths, media URLs, keys, the operator's display, `detail` of an error.
+- **Stage pictures are never served on this port.** They show speaker notes. `preview` in `ControlScreen` says what a device can ask for: `live`, `off`, or `private` for every Stage screen, live or not. The server looks at the screen's layout before it asks for a picture, and at the picture's own `isPrivate` before it answers, also before a 204: one taken just before a Stage screen became Full is still private. Both answer 404 `not_found`, like a screen that is not there. Watch's switch for sharing Stage screens changes nothing here. 503 `no_picture` is only for a live screen with no private picture and none fresh enough yet.
+- **Never sent:** Stage pictures, speaker notes, file paths, media URLs, keys, the operator's display, `detail` of an error.
 
 ### Limits
 
@@ -100,7 +101,7 @@ The server logs one line for each failure it catches: the client id and code, ne
 
 `revision` goes up whenever `ControlState` or `ServiceOutline` changes, except for `now`. It starts at the time the app started, in milliseconds, so it also goes up across restarts.
 
-- `liveRevision`: the last change of what Next, Prev and the video controls act on: the open service, on air, the live cue, and which video or audio cue is active.
+- `liveRevision`: the last change of what Next, Prev and the video controls act on: the open service, on air, the live cue, which video or audio cue is active, and the cues Next and Prev would take. Those also change when the operator moves items, or selects another one with nothing live.
 - `serviceRevision`: the last change of anything in `ServiceOutline`.
 
 A tap can arrive twice, late, or after someone else acted. Three checks, in this order:
@@ -139,7 +140,6 @@ A capability is true once the show has every action it needs (`computeCapabiliti
 
 | Capability | Actions | Guard | State it shows |
 |---|---|---|---|
-| `onAir` | `go_live`, `end_show` | live | `onAir`, `screens[].status` |
 | `cues` | `next`, `prev` | live | `live`, `onScreen`, `next` |
 | | `go_to_cue` `{ itemId, cueIndex }` | service | |
 | `layers` | `clear_layer`, `restore_layer` `{ layer }`, `clear_all` | none | `layers[]`: `background`, `slide`, `lowerThird`, `overlay` |
@@ -154,6 +154,7 @@ A capability is true once the show has every action it needs (`computeCapabiliti
 | | `stop_macro` | none | `macroRun` |
 | `slideText` | `update_slide_text`, scope `edit`, **reserved** | none | `cues[].edit` in the outline |
 
+- **`go_live` and `end_show`** are in the catalog for the control window only. A device gets 403 `action_not_allowed`, whatever its scopes. It still sees `onAir` and `screens[].status`.
 - **An action not in the catalog** is an edit for the control window and MCP, never the LAN. A new show action is therefore out of a device's reach until someone lists it.
 - `undo` is not for devices: it would take back whatever the operator did last.
 - `dispatch` only refuses. The control window's own rule about file paths (`pageMayAct`) and the MCP tool list stay in front of it.
@@ -181,7 +182,7 @@ The shapes, scope and rules are frozen now so the iPad app can be built against 
 
 ## Alternatives considered
 
-- **MCP on 7411 and the API on 7412, or a third port:** more to allow in a firewall and explain to a volunteer, for two doors to the same show.
+- **A port of its own for MCP or for this API:** more to allow in a firewall and explain to a volunteer, for two doors to the same show.
 - **The iPad as an MCP client:** no live events, one shared token, and tools written for a model.
 - **Adding control to Watch:** Watch is safe to share because nothing in it can control the show.
 - **State patches:** smaller, but a missed one leaves a wrong picture of a live show.

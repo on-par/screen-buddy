@@ -58,6 +58,7 @@
         "name": "Main",
         "layout": "full",
         "status": "ready",
+        "preview": "off",
         "label": "Logo"
       }
     ],

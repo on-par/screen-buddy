@@ -24,12 +24,14 @@ type Listed = Action['type'] | UpdateSlideTextAction['type']
 const ALL = ['ipc', 'mcp', 'lan'] as const
 /** Main has no MCP tool for these. */
 const NOT_MCP = ['ipc', 'lan'] as const
+/** Starting and ending the show stays at the Mac. */
+const MAC_ONLY: ActionSpec = { scope: 'live', doors: ['ipc'], capability: null, guard: 'none' }
 const live = (capability: Capability, guard: ActionSpec['guard'], doors: readonly Door[] = ALL): ActionSpec => ({ scope: 'live', doors, capability, guard })
 
-/** The actions a paired device can use. Everything else stays off the LAN (`specOf`). */
+/** The actions a paired device can use, and the two that run the show but never come from one. The rest: `specOf`. */
 export const CATALOG = {
-  go_live: live('onAir', 'live', NOT_MCP),
-  end_show: live('onAir', 'live', NOT_MCP),
+  go_live: MAC_ONLY,
+  end_show: MAC_ONLY,
   next: live('cues', 'live'),
   prev: live('cues', 'live'),
   go_to_cue: live('cues', 'service'),
@@ -69,7 +71,6 @@ export const lanActionsWithScope = (scope: Scope): string[] =>
 export function computeCapabilities(knowsAction: (type: string) => boolean): Capabilities {
   const has = (capability: Capability) => [...SPECS].every(([type, spec]) => spec.capability !== capability || knowsAction(type))
   return {
-    onAir: has('onAir'),
     cues: has('cues'),
     layers: has('layers'),
     hold: has('hold'),
