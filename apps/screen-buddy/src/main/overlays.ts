@@ -1,14 +1,18 @@
 // Lower third and Overlay content (spec 13.7): what `set_layer_content` checks and puts on those layers.
-import type { Layer, Service, SnapshotLayer } from '../shared/model'
+import { isHideAfter, type Layer, type LowerThird, type Service, type SnapshotLayer } from '../shared/model'
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const isText = (value: unknown): value is string => typeof value === 'string'
+
+export const isLowerThird = (value: unknown): value is LowerThird =>
+  isRecord(value) && isText(value['title']) && isText(value['subtitle']) &&
+  (value['hideAfter'] === undefined || isHideAfter(value['hideAfter']))
 
 /** The fields `set_layer_content` needs. */
 export function isLayerContent(action: Record<string, unknown>): boolean {
   const content = action['content']
   if (!isRecord(content)) return false
-  if (action['layer'] === 'lowerThird') return isText(content['title']) && isText(content['subtitle'])
+  if (action['layer'] === 'lowerThird') return isLowerThird(content)
   if (action['layer'] !== 'overlay') return false
   switch (content['type']) {
     case 'countdown': return content['itemId'] === undefined || isText(content['itemId'])
@@ -20,7 +24,10 @@ export function isLayerContent(action: Record<string, unknown>): boolean {
 
 /** The Lower third or Overlay layer as outputs draw it, if it has something to show. */
 export function overlayLayer(service: Service, layer: Layer): SnapshotLayer | null {
-  if (layer.kind === 'lowerThird' && layer.content) return { kind: 'lowerThird', ...layer.content, opacity: layer.opacity }
+  if (layer.kind === 'lowerThird' && layer.content) {
+    const { title, subtitle } = layer.content
+    return { kind: 'lowerThird', title, subtitle, opacity: layer.opacity }
+  }
   if (layer.kind !== 'overlay' || !layer.content) return null
   const content = layer.content
   if (content.type !== 'countdown') return { kind: 'overlay', overlay: content, opacity: layer.opacity }

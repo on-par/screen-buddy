@@ -1,4 +1,5 @@
-import { isOpacity, type Action, type Layer, type Overlay, type OverlayInput, type Service } from '../shared/model'
+import { isOpacity, type Action, type Layer, type LowerThird, type Overlay, type OverlayInput, type SavedLowerThird, type Service } from '../shared/model'
+import { isLowerThird } from './overlays'
 import { countdownTime } from './songs'
 
 type GraphicAction = Extract<Action, { type: 'set_layer_content' }>
@@ -11,7 +12,7 @@ export function isGraphicAction(action: Record<string, unknown>): boolean {
   if (opacity !== undefined && !isOpacity(opacity)) return false
   if (!record(content)) return false
   const c = content
-  if (layer === 'lowerThird') return typeof c['title'] === 'string' && typeof c['subtitle'] === 'string'
+  if (layer === 'lowerThird') return isLowerThird(c)
   if (layer !== 'overlay') return false
   switch (c['type']) {
     case 'clock': return typeof c['hour24'] === 'boolean'
@@ -68,12 +69,31 @@ export function pauseCountdown(service: Service, now: number, paused: boolean): 
   return { ...layer, content: { ...timer, startedAt: (timer.startedAt ?? now) + shift, endsAt: timer.endsAt + shift } }
 }
 
+function lowerThird(input: LowerThird): LowerThird | string {
+  const title = input.title.trim()
+  const subtitle = input.subtitle.trim()
+  if (!title && !subtitle) return 'Add a title.'
+  return { title, subtitle, ...(input.hideAfter !== undefined && { hideAfter: input.hideAfter }) }
+}
+
+/** The saved lower thirds with `input` added, or changed in place when `id` or the same words are already there. */
+export function saveLowerThird(saved: SavedLowerThird[], input: LowerThird, id?: string): SavedLowerThird[] | string {
+  const content = lowerThird(input)
+  if (typeof content === 'string') return content
+  if (id !== undefined && !saved.some(s => s.id === id)) return 'No such lower third.'
+  const same = saved.find(s => s.title === content.title && s.subtitle === content.subtitle)
+  if (id !== undefined && same && same.id !== id) return 'That lower third is already saved.'
+  const target = id ?? same?.id
+  if (target !== undefined) return saved.map(s => s.id === target ? { id: target, ...content } : s)
+  const number = 1 + Math.max(0, ...saved.map(s => Number(/^lower-third-(\d+)$/.exec(s.id)?.[1] ?? 0)))
+  return [...saved, { id: 'lower-third-' + number, ...content }]
+}
+
 export function graphicFor(action: GraphicAction, service: Service, now: number): Graphic | string {
   const opacity = action.opacity ?? service.layers.find(l => l.kind === action.layer)?.opacity ?? 1
   if (action.layer === 'lowerThird') {
-    const title = action.content.title.trim()
-    if (!title && !action.content.subtitle.trim()) return 'Add a title.'
-    return { kind: 'lowerThird', content: { title, subtitle: action.content.subtitle.trim() }, opacity, cleared: false }
+    const content = lowerThird(action.content)
+    return typeof content === 'string' ? content : { kind: 'lowerThird', content, opacity, cleared: false }
   }
   const content = overlay(action.content, service, now)
   return typeof content === 'string' ? content : { kind: 'overlay', content, opacity, cleared: false }

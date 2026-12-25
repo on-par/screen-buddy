@@ -79,7 +79,18 @@ export type Layer =
 export interface LowerThird {
   title: string
   subtitle: string
+  /** Hides itself this many seconds after it shows; absent, it stays until cleared. */
+  hideAfter?: number
 }
+
+/** A lower third kept on this Mac for any service. Saving one never puts it on screen. */
+export interface SavedLowerThird extends LowerThird {
+  id: string
+}
+
+export const MAX_HIDE_AFTER = 3600
+export const isHideAfter = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_HIDE_AFTER
 
 /** Overlay content (spec 13.7, 16). A countdown keeps when it ends, so every screen counts to the same moment. */
 export type Overlay =
@@ -147,6 +158,8 @@ export interface CueRef {
 export type Action =
   | { type: 'set_layer_content'; layer: 'lowerThird'; content: LowerThird; opacity?: number }
   | { type: 'set_layer_content'; layer: 'overlay'; content: OverlayInput; opacity?: number }
+  | { type: 'save_lower_third'; id?: string; content: LowerThird }
+  | { type: 'delete_lower_third'; id: string }
   | { type: 'set_countdown_paused'; paused: boolean }
   | { type: 'add_screen'; layout?: Screen['layout']; name: string; target: { type: 'display'; displayId: string } | { type: 'window' } }
   | { type: 'assign_display'; screenId: string; displayId: string | null }
