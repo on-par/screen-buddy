@@ -186,13 +186,13 @@ test('a proposal and a live card both fit in the smallest window, and each has i
   expect((await view(control)).layers.find((l) => l.kind === 'background')?.cleared).toBe(false)
 })
 
-test('the top bar holds the assistant beside Stage message and Go Live in the smallest window', async () => {
+test('the top bar holds the assistant beside Stage message, Watch and Go Live in the smallest window', async () => {
   const { control, app } = run
   await act(control, { type: 'add_screen', name: 'Band', layout: 'stage', target: { type: 'window' } })
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('/control/'))?.setSize(1280, 800))
   await expect.poll(() => control.evaluate(() => innerWidth)).toBeLessThanOrEqual(1280)
   const bar = control.getByRole('banner')
-  const names = ['Stage message', 'Assistant', 'Go Live']
+  const names = ['Stage message', 'Watch', 'MCP', 'Assistant', 'Go Live']
   for (const tab of ['Build', 'Show']) {
     await bar.getByRole('button', { name: tab, exact: true }).click()
     for (const name of names) await expect(bar.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })

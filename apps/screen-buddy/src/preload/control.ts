@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AssistantBridge, AssistantCommand, AssistantView, CommandResult } from '../shared/assistant'
 import type { MediaCheck } from '../shared/check-service'
 import type { McpCopyField, McpStatus } from '../shared/mcp'
+import type { WatchStatus } from '../shared/watch'
 import type { Action, ActionResult } from '../shared/model'
 import type { AudioView } from '../shared/audio'
 import type { ControlView } from '../shared/view'
@@ -73,6 +74,16 @@ contextBridge.exposeInMainWorld('mcp', {
   status: (): Promise<McpStatus> => ipcRenderer.invoke('mcp:status') as Promise<McpStatus>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   enable: (enabled: boolean, address?: string): Promise<McpStatus> => ipcRenderer.invoke('mcp:enable', enabled, address) as Promise<McpStatus>,
+})
+
+// Watching the screens from other devices: the switch, who is watching, and how to connect.
+contextBridge.exposeInMainWorld('watch', {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  status: (): Promise<WatchStatus> => ipcRenderer.invoke('watch:status') as Promise<WatchStatus>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  enable: (enabled: boolean, address?: string): Promise<WatchStatus> => ipcRenderer.invoke('watch:enable', enabled, address) as Promise<WatchStatus>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  shareStage: (share: boolean): Promise<WatchStatus> => ipcRenderer.invoke('watch:share-stage', share) as Promise<WatchStatus>,
 })
 
 // The in-app assistant. A key only ever travels in, inside a connect command; views hold its last four characters.

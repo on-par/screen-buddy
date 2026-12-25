@@ -34,6 +34,7 @@ The new service is a separate copy. **Save** asks where to put it, and editing i
 - Select a song and choose **Background → This song** to pick an image or muted looping video from the dock or disk. **Use default** removes that song’s override. **All songs** changes the default for songs without an override.
 - Preview **Dim** from 0% to 80% for **This song** or **All songs**, then choose **Apply dim**. To remove dimming, choose **No dim** and apply it.
 - Open **Layers → Opacity** to adjust Background, Slide, Lower third and Overlay independently. Changes appear immediately on live screens. Click a percentage to restore that layer to 100%.
+- Choose **Lower third** in the Layers dock to prepare names ahead of time. **Save for later** keeps one on this Mac for every service without showing it. Choose a saved name to show it, or replace the one on screen. Set **Hide after** to take it down by itself after that many seconds, counted from when it shows and again from **Go Live**. Restoring it starts the time again.
 - While off air, choose a sound output and start with the master volume low. In **Check Service** or **Sound output**, choose **Play test tone** to hear a 440 Hz tone for 1.5 seconds. Going live stops the tone.
 - Choose a sound output before playing audio. Taking an audio cue replaces the slide and keeps the background and overlays. Audio waits off air at the queued position until **Go Live**. Use **Unqueue** to prevent that start. Taking another cue stops the previous track. Clearing the Slide layer pauses it.
 - Drag the video or audio timeline to preview the destination time. Release to seek or press Escape to cancel. With the timeline focused, use the left and right arrows for one second or hold Shift for five seconds. K toggles playback or queuing, R restarts and M toggles sound.
@@ -49,6 +50,15 @@ A Stage screen shows the current words large, plus the parts you choose. Open th
 - Turn single parts on or off below the two views. Each Stage screen keeps its own choice on this Mac.
 
 Speaker notes come from **Import notes**. While there is a Stage screen, **Stage message** on the toolbar sends a private line to one or all of them, until you dismiss it or for a set time. Notes and stage messages never appear on Full screens.
+
+## Watch from a phone or laptop
+
+A producer can see what every screen is showing from any device on the same network. Choose **Watch** on the toolbar, then **Turn on**. Scan the QR code with a phone's camera, or open the address shown and enter the 6-digit code. Tap a screen to make it larger.
+
+- Watching can't change the show, and it is off each time Screen Buddy starts. Turning it off disconnects everyone, and turning it on again makes a new code.
+- Stage screens stay private unless you tick **Include Stage screens**, because they can show speaker notes and private messages.
+- Pictures update about four times a second, without sound. A picture that stops arriving is dimmed and marked.
+- The device must be on the same network as the Mac. Guest Wi-Fi is often kept separate. The connection is not encrypted, so use a network you trust.
 
 ## Assistant
 
@@ -94,6 +104,7 @@ The adapter trusts the supplied certificate and forwards commands in order. Turn
 - Use `go_to_cue` with `itemId` and `cueIndex`, or step with `next` and `prev`.
 - Use `control_media` with a `command` of `play`, `pause` or `restart`. Use `seek_media` with the active `itemId` and whole `seconds`. Read the playhead and timer with `get_show`.
 - Use `start_service_timer` with a countdown `itemId` or `set_countdown_paused` with a boolean `paused` for a duration timer.
+- Use `list_lower_thirds` and pass a `lowerThirdId` to `show_saved_lower_third` to show a name saved in the Layers dock.
 - Use `set_lower_third`, `set_message`, `set_clock` or `start_countdown`. The operator can also choose **Lower third** or **Overlay** in the Layers dock.
 - Use `set_stage_message` with `text` and `seconds` (0 keeps it up) for a private line on Stage screens, and `clear_stage_message` to remove it.
 - Use `clear_layer` and `restore_layer` with a `layer` of `background`, `slide`, `lowerThird` or `overlay`. `clear_all` hides every layer while leaving the show running.
