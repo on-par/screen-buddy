@@ -67,7 +67,7 @@ function start(): void {
     .some((name) => existsSync(join(folder, name)))
   const files = workspaceFiles(folder)
   const sample = { ...amazingGraceService(), transition: { kind: 'fade' as const, seconds: 0.4 } }
-  const show = runShow(displays, outputs, control, firstRun ? sample : emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile)
+  const show = runShow(displays, outputs, control, firstRun ? sample : emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile, files.lowerThirds)
   const media = startMedia(control, show)
   const spelling = startSpelling(control, show, media.check)
   const mcp = controlMcp(show, spelling.check)
