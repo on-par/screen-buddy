@@ -1,6 +1,6 @@
 // The right-click menu on a slide, and Edit text: a small editor beside the slide. Both sit in the top layer.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { isChanged, likeOf, linesToSave, replaceSlide, draftOf, changesIn } from '../../shared/slide-draft'
+import { copyOfSlide, isChanged, linesToSave, replaceSlide, draftOf, changesIn } from '../../shared/slide-draft'
 import type { ControlView, ItemView } from '../../shared/view'
 import { act } from './parts'
 import { SpellTextarea } from './spelling/SpellField'
@@ -70,7 +70,7 @@ function SlideMenu({ item, slideId, live, x, y, open, onClose, say }: { item: It
         <button type="button" role="menuitem" onClick={() => open({ kind: 'themes', itemId: item.id, slideIds: [slideId] })}>Use a theme…</button>
         <hr />
         <button type="button" role="menuitem" onClick={() => open({ kind: 'editor', itemId: item.id, slideId, addAfter: true })}>New slide after</button>
-        <button type="button" role="menuitem" onClick={() => change('Slide duplicated', (slide) => [slide, { key: 'copy', text: slide.text, ...likeOf(slide) }])}>Duplicate</button>
+        <button type="button" role="menuitem" onClick={() => change('Slide duplicated', (slide) => [slide, copyOfSlide(slide, 'copy')])}>Duplicate</button>
         <button type="button" role="menuitem" className="danger" disabled={live || only}
           onClick={() => change('Slide deleted', () => [])}>
           Delete{live ? <small>On screen now</small> : only && <small>Only slide</small>}

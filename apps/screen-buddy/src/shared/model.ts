@@ -2,6 +2,7 @@ import type { LyricStyle, ResolvedStyle } from './style'
 import type { Hold } from './hold'
 import type { StageFields } from './stage'
 import type { DesignElement, SlideDesign } from './design'
+import type { Macro, MacroInput } from './macro'
 import type { Band, StreamFields } from './stream'
 import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
 import type { SpellingFix } from './check-service'
@@ -138,6 +139,8 @@ export interface Service {
   defaultBackground?: BackgroundSpec
   /** "Ignore in this service" (spec 12.2): words spell check leaves alone for anyone who opens this service. */
   ignoredWords?: string[]
+  /** Actions to run together (issue 20). */
+  macros?: Macro[]
   /** Media kept ready for this service, whether or not anything uses it yet. */
   mediaBin?: BinMedia[]
 }
@@ -182,8 +185,8 @@ export interface CueRef {
 /** The slides a section should have, in order (`edit_slides`). */
 export interface SectionEdit {
   id: string
-  /** A new slide may be `like` one of the section's slides: it takes that one's design and media. */
-  slides: { id?: string; like?: string; lines: string[] }[]
+  /** `copyOf`: the slide in this section that a new slide was made from. It starts with the same design and media. */
+  slides: { id?: string; copyOf?: string; lines: string[] }[]
 }
 
 /** One song to import, as reviewed. */
@@ -275,6 +278,14 @@ export type Action =
   | { type: 'create_service'; name: string; discard?: boolean; sample?: boolean }
   /** `template` starts a new, unsaved service from the file and leaves the file alone. */
   | { type: 'open_service'; path: string; discard?: boolean; template?: boolean }
+  /** Adds a macro, or changes the one with `macroId`. Saving never runs it. */
+  | { type: 'save_macro'; macroId?: string; macro: MacroInput }
+  | { type: 'delete_macro'; macroId: string }
+  | { type: 'run_macro'; macroId: string }
+  /** Drops the steps a waiting macro has left. */
+  | { type: 'stop_macro' }
+  /** Lets macros start by themselves, or stops them all. */
+  | { type: 'arm_macros'; armed: boolean }
   | MediaAction
 
 /** Where a style edit is written (A1 5, Q-V): a song, the service, or all songs on this Mac. */

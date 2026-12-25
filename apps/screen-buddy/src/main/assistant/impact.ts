@@ -3,7 +3,7 @@
 import type { Item } from '../../shared/model'
 import { stepCue } from '../cues'
 import { backgroundFor, endOfCue } from '../media/media-show'
-import { joinNames, statusOf, type ShowState } from '../show'
+import { joinNames, rehearseMacro, statusOf, type ShowState } from '../show'
 import { snapshotOf } from '../snapshot'
 import { screenSnapshot } from '../stage'
 
@@ -29,9 +29,17 @@ function screensChanged(before: ShowState, after: ShowState): string[] {
   return [...new Set([...before.screens, ...after.screens].filter((s) => was.get(s.id) !== is.get(s.id)).map((s) => s.name))]
 }
 
-/** The cue that goes on screen by itself when the playing video ends, with the background it brings. */
+/** What goes on screen by itself when the playing video ends: the next cue with its background, or an armed macro's picture. */
 function upNext(state: ShowState): string | null {
-  if (!state.onAir || !state.video || endOfCue(state.service, state.video) !== 'advance') return null
+  if (!state.onAir || !state.video) return null
+  const { itemId } = state.video
+  const end = endOfCue(state.service, state.video)
+  const macro = end !== 'loop' && state.macros.armed && state.service.macros?.find((m) => m.trigger?.on === 'media_ended' && m.trigger.itemId === itemId)
+  if (macro) {
+    const { ok, snapshot } = rehearseMacro(state, macro, 0)
+    if (ok) return JSON.stringify(snapshot.layers.filter((l) => l.kind !== 'lowerThird' && l.kind !== 'overlay'))
+  }
+  if (end !== 'advance') return null
   const cue = stepCue(state.service, state.selectedItemId, 1)
   if (!cue) return null
   const item = state.service.items.find((i) => i.id === cue.itemId)

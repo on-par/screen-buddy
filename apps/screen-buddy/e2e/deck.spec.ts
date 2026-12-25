@@ -38,6 +38,12 @@ test('a finished PDF deck: pages reviewed, reordered and added, then run on scre
   await expect(control.getByRole('status').filter({ hasText: 'Added Grace · 3 slides' })).toBeVisible()
   await expect(control.getByRole('button', { name: /^Cue / })).toHaveText([/Page 1/, /Page 3/, /Page 2/])
 
+  // The pages stay out of the media bin, where they would bury everything else.
+  await control.getByRole('button', { name: 'Media', exact: true }).click()
+  await expect(control.getByRole('button', { name: 'Add media…' })).toBeVisible()
+  await expect(control.locator('.media-tiles button')).toHaveCount(0)
+  await control.getByRole('button', { name: 'Close media bin' }).click()
+
   // Esc on a question over the review answers the question, and keeps the review.
   await openPdf(file('Second.pdf', pdf([['Another deck']])))
   await expect(sheet.getByRole('button', { name: 'Add 1 slide to service' })).toBeEnabled()

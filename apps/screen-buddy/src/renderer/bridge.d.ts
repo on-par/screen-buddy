@@ -10,6 +10,7 @@ import type { DeckRead } from '../shared/deck'
 import type { NotesDoc } from '../shared/notes'
 import type { SongFiles } from '../shared/song-import'
 import type { Passage } from '../shared/passage'
+import type { MacroInput, MacroRehearsal } from '../shared/macro'
 
 // What the preload scripts expose to the pages.
 declare global {
@@ -95,6 +96,8 @@ declare global {
     songs: { pick(): Promise<SongFiles | null> }
     /** Scripture (control window): the passage as slides, or why it could not be found. Changes nothing. */
     scripture: { find(reference: string): Promise<Passage | string> }
+    /** Macros (control window): what one would do now. Changes nothing. */
+    macros: { rehearse(macro: MacroInput): Promise<MacroRehearsal | null> }
     /** The service file (control window): ⌘S, Save as, ⌘O, ⌘N, the sample, and answers to the open question. */
     files: {
       command(command: 'save' | 'saveAs' | 'open' | 'create' | 'sample'): Promise<void>

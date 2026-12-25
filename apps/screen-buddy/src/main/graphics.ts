@@ -69,6 +69,9 @@ export function pauseCountdown(service: Service, now: number, paused: boolean): 
   return { ...layer, content: { ...timer, startedAt: (timer.startedAt ?? now) + shift, endsAt: timer.endsAt + shift } }
 }
 
+/** A lower third with no words at all. */
+export const isGraphicEmpty = (input: LowerThird): boolean => typeof lowerThird(input) === 'string'
+
 function lowerThird(input: LowerThird): LowerThird | string {
   const title = input.title.trim()
   const subtitle = input.subtitle.trim()

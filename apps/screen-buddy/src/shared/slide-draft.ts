@@ -6,8 +6,8 @@ export interface DraftSlide {
   key: string
   /** The slide it came from; a new slide has none yet. */
   id?: string
-  /** For a new slide: the saved slide whose design and media it takes. */
-  like?: string
+  /** The slide a new one was made from, whose design and media it keeps. */
+  copyOf?: string
   text: string
 }
 
@@ -45,10 +45,17 @@ export const allSlides = (draft: DraftSection[]): DraftSlide[] => draft.flatMap(
 export const replaceSlide = (draft: DraftSection[], key: string, slides: (slide: DraftSlide) => DraftSlide[]): DraftSection[] =>
   draft.map((section) => ({ ...section, slides: section.slides.flatMap((slide) => (slide.key === key ? slides(slide) : [slide])) }))
 
-/** The saved slide a new one made from `slide` looks like. */
-export const likeOf = (slide: DraftSlide | undefined): { like?: string } => {
-  const like = slide?.id ?? slide?.like
-  return like === undefined ? {} : { like }
+/** A new slide made from `slide`: its duplicate, or the second part of a split. */
+export function copyOfSlide(slide: DraftSlide, key: string, text = slide.text): DraftSlide {
+  const copyOf = slide.id ?? slide.copyOf
+  return { key, text, ...(copyOf !== undefined && { copyOf }) }
+}
+
+/** An empty slide after `slide`. After a designed slide it has the same look; otherwise it starts without media. */
+export function newSlide(sections: { slides: { id: string; design?: unknown }[] }[], slide: DraftSlide, key: string): DraftSlide {
+  const from = slide.id ?? slide.copyOf
+  const designed = sections.some((s) => s.slides.some((one) => one.id === from && one.design !== undefined))
+  return designed ? copyOfSlide(slide, key, '') : { key, text: '' }
 }
 
 /** Splits a slide's text at the cursor; the first part stays the slide it was. Null when a part would be empty. */
@@ -70,6 +77,6 @@ export function changesIn(sections: Source[], draft: DraftSection[]): SectionEdi
     const before = sections.find((s) => s.id === id)?.slides ?? []
     const same = before.length === slides.length &&
       slides.every((s, i) => s.id === before[i]?.id && !isChanged(s.text, before[i]?.lines))
-    return same ? [] : [{ id, slides: slides.map((s) => ({ ...(s.id === undefined ? s.like !== undefined && { like: s.like } : { id: s.id }), lines: linesToSave(s.text, before.find((b) => b.id === s.id)?.lines) })) }]
+    return same ? [] : [{ id, slides: slides.map((s) => ({ ...(s.id !== undefined ? { id: s.id } : s.copyOf !== undefined && { copyOf: s.copyOf }), lines: linesToSave(s.text, before.find((b) => b.id === s.id)?.lines) })) }]
   })
 }

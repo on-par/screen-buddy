@@ -152,7 +152,8 @@ export function withSlides<T extends SongItem | TextItem>(item: T, edits: Sectio
       continue
     }
     const kept = edit.slides.flatMap((slide) => slide.id ?? [])
-    if (new Set(kept).size !== kept.length || !kept.every((id) => section.slides.some((slide) => slide.id === id))) return 'No such slide.'
+    const named = [...kept, ...edit.slides.flatMap((slide) => slide.copyOf ?? [])]
+    if (new Set(kept).size !== kept.length || !named.every((id) => section.slides.some((slide) => slide.id === id))) return 'No such slide.'
     let last = Math.max(0, ...section.slides.map((slide) => slideNumber(slide.id)))
     const slides = edit.slides.map((slide) => {
       const old = section.slides.find((s) => s.id === slide.id)
@@ -160,7 +161,7 @@ export function withSlides<T extends SongItem | TextItem>(item: T, edits: Sectio
       // Words the operator typed are read. A copy of a slide still to be read is not.
       const unread = !old && section.slides.some((s) => s.unverified && keepsLines(s.content.lines, slide.lines))
       return {
-        ...lookOf(section.slides.find((s) => s.id === slide.like)), ...(old && verified(old)), id: old?.id ?? `${section.id}-${++last}`, content: { type: 'text' as const, lines: slideText(slide.lines) }, edited: true,
+        ...(old && verified(old)), ...lookOf(old ?? section.slides.find((s) => s.id === slide.copyOf)), id: old?.id ?? `${section.id}-${++last}`, content: { type: 'text' as const, lines: slideText(slide.lines) }, edited: true,
         ...(unread && { unverified: true as const }),
       }
     })

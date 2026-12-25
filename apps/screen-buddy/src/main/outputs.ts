@@ -1,14 +1,16 @@
 import { STARTER_THEMES } from '../shared/design'
 import type { Author } from './unverified'
 import { FADE_OUT_MS } from '../shared/audio'
-import type { ActionResult, Rect, Service, Snapshot } from '../shared/model'
+import type { ActionResult, Overlay, Rect, Service, Snapshot } from '../shared/model'
 import type { LyricStyle } from '../shared/style'
 import type { ControlView } from '../shared/view'
 import { warn } from '../shared/warn'
 import { stepCue } from './cues'
 import { endOfCue } from './media/media-show'
+import { isMacroInput, type MacroRehearsal } from '../shared/macro'
+import { MacroDue, MediaEnded, TimerFinished } from './macros'
 import type { DisplayProvider } from './displays'
-import { apply, HideLowerThird, initialState, statusOf, syncWorld, withNotice, type OpenFile, type ShowState, type World } from './show'
+import { apply, HideLowerThird, initialState, rehearseMacro, statusOf, syncWorld, withNotice, type OpenFile, type ShowState, type World } from './show'
 import { snapshotOf } from './snapshot'
 import { screenSnapshot } from './stage'
 import { withHold } from './hold'
@@ -47,6 +49,8 @@ export interface Show {
   view(): ControlView
   /** The show as it is now, for main's own media and audio doors. */
   state(): ShowState
+  /** What a macro, saved or not, would do now, without doing it. Null when it is not a macro. */
+  rehearse(macro: unknown): MacroRehearsal | null
   /**
    * Call on the control window's 'moved' event. A drag onto a live output's display snaps the window back
    * to where it last was; any other move makes its new display the operator display.
@@ -168,12 +172,13 @@ export function runShow(
 
   // One deadline for the whole show. Pausing, seeking, clearing or replacing the cue cancels it.
   let deadline: ReturnType<typeof setTimeout> | undefined
+  // The playback whose end has been dealt with: it stays on its last frame, and ends only once.
+  let ended: ShowState['video'] = null
   const scheduleEnd = () => {
     clearTimeout(deadline)
     const { video } = state
-    if (!video?.playing || !video.duration || state.service.layers.some(layer => layer.kind === 'slide' && layer.cleared)) return
-    const mode = endOfCue(state.service, video)
-    if (mode !== 'clear' && mode !== 'advance') return
+    if (!video?.playing || !video.duration || video === ended || state.service.layers.some(layer => layer.kind === 'slide' && layer.cleared)) return
+    if (endOfCue(state.service, video) === 'loop') return
     const remaining = video.startAt + video.duration * 1000 - now()
     deadline = setTimeout(() => {
       if (state.video !== video) return
@@ -181,9 +186,8 @@ export function runShow(
         scheduleEnd()
         return
       }
-      if (mode === 'clear') act({ type: 'clear_layer', layer: 'slide' })
-      else if (stepCue(state.service, state.selectedItemId, 1)) act({ type: 'next' })
-      else act({ type: 'pause_video' }) // Last cue: hold the last frame.
+      ended = video
+      act(new MediaEnded(video))
     }, Math.min(Math.ceil(remaining), 2_147_483_647))
   }
 
@@ -230,8 +234,41 @@ export function runShow(
     }, Math.min(Math.max(0, Math.ceil(until - now())), 2_147_483_647))
   }
 
+  // A countdown says so once when it reaches zero, hidden or not. One already past zero when it appears says nothing.
+  let counting: Overlay | null = null
+  let zero: ReturnType<typeof setTimeout> | undefined
+  const scheduleZero = () => {
+    const overlay = state.service.layers.find(l => l.kind === 'overlay')?.content ?? null
+    if (overlay === counting) return
+    clearTimeout(zero)
+    counting = overlay
+    if (overlay?.type !== 'countdown' || overlay.pausedAt !== undefined || overlay.endsAt <= now()) return
+    const { endsAt } = overlay
+    const wait = () => {
+      zero = setTimeout(() => {
+        if (now() < endsAt) wait()
+        else act(new TimerFinished(overlay))
+      }, Math.min(Math.ceil(endsAt - now()), 2_147_483_647))
+    }
+    wait()
+  }
+
+  // A macro goes on when its wait is over. Stopping it, or taking a slide, cancels that.
+  let macroWait: ReturnType<typeof setTimeout> | undefined
+  const scheduleMacro = () => {
+    clearTimeout(macroWait)
+    const { run } = state.macros
+    if (!run) return
+    macroWait = setTimeout(() => {
+      if (now() < run.resumeAt) scheduleMacro()
+      else act(new MacroDue(run))
+    }, Math.max(0, Math.ceil(run.resumeAt - now())))
+  }
+
   const render = (): void => {
     scheduleEnd()
+    scheduleZero()
+    scheduleMacro()
     scheduleFadeEnd()
     scheduleHide()
     scheduleMessageEnd()
@@ -266,10 +303,13 @@ export function runShow(
 
   function act(action: unknown, by?: Author): ActionResult {
     state = syncWorld(state, world(), now()) // a Reconnect looks at the displays as they are now
+    const last = state.macros.log[0]?.id
     const result = apply(state, action, now(), openFile, by)
-    if (result.ok) state = result.state
+    if (result.state) state = result.state
+    const [run] = state.macros.log
+    if (run && run.id !== last && run.status === 'failed') console.warn(`[screen-buddy] macro run ${run.id} failed code=MACRO_FAILED`)
     render()
-    return result.ok ? { ok: true } : result
+    return result.ok ? { ok: true } : { ok: false, error: result.error, ...(result.detail !== undefined && { detail: result.detail }) }
   }
 
   const unsubscribe = displays.onChange(sync)
@@ -281,6 +321,7 @@ export function runShow(
     },
     view: () => buildView(state, clockOffset),
     state: () => state,
+    rehearse: (macro) => (isMacroInput(macro) ? rehearseMacro(state, macro, now()) : null),
     controlMoved() {
       const bounds = control.getBounds()
       const displayId = displays.displayAt(bounds)
@@ -304,6 +345,8 @@ export function runShow(
     },
     stop() {
       clearTimeout(deadline)
+      clearTimeout(zero)
+      clearTimeout(macroWait)
       clearTimeout(fadeEnd)
       clearTimeout(hideTimer)
       clearTimeout(messageEnd)

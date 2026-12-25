@@ -2,7 +2,7 @@
 // reaches the audience; Save does. The service can keep running from its Back and Next while it is open.
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { ActionResult, Snapshot } from '../../shared/model'
-import { allSlides, changesIn, draftOf, isChanged, likeOf, linesOf, neighbour, replaceSlide, splitText, type DraftSection, type DraftSlide } from '../../shared/slide-draft'
+import { allSlides, changesIn, copyOfSlide, draftOf, isChanged, linesOf, neighbour, newSlide, replaceSlide, splitText, type DraftSection } from '../../shared/slide-draft'
 import type { ControlView, ItemView } from '../../shared/view'
 import { useDesignProblems } from './design-problems'
 import { act } from './parts'
@@ -76,7 +76,7 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild, onD
   const [first] = useState(() => {
     const sections = draftOf(item.sections)
     const key = start ?? allSlides(sections)[0]?.key ?? ''
-    return addAfter ? { sections: replaceSlide(sections, key, (s) => [s, { key: 'new-0', text: '', ...likeOf(s) }]), key: 'new-0' } : { sections, key }
+    return addAfter ? { sections: replaceSlide(sections, key, (s) => [s, newSlide(item.sections, s, 'new-0')]), key: 'new-0' } : { sections, key }
   })
   const [draft, setDraft] = useState<DraftSection[]>(first.sections)
   const [selected, setSelected] = useState(first.key)
@@ -95,8 +95,8 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild, onD
   const section = draft.find((s) => s.slides.some((one) => one.key === selected))
   const changes = useMemo(() => changesIn(item.sections, draft), [item.sections, draft])
   const before = useMemo(() => new Map(item.sections.flatMap((s) => s.slides.map((one) => [one.id, one]))), [item.sections])
-  /** A new slide looks like the one it was made from. */
-  const lookOf = (one: DraftSlide | undefined) => (before.get(one?.id ?? one?.like ?? '') ?? item.sections[0]?.slides[0])?.thumb
+  /** A copy looks like its source, and any other new slide like the first one, until it is saved. */
+  const lookOf = (one: { id?: string; copyOf?: string } | undefined) => (before.get(one?.id ?? one?.copyOf ?? '') ?? item.sections[0]?.slides[0])?.thumb
   const edited = (one: { id?: string; text: string }) => isChanged(one.text, before.get(one.id ?? '')?.lines)
   const onScreen = view.onAir ? view.onScreen?.slideId : null
   const liveSlide = slides.find((s) => s.id !== undefined && s.id === onScreen)
@@ -110,9 +110,9 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild, onD
     setDraft(next)
     setSelected(select)
   }
-  const insert = (text: string) => {
+  const insert = (copy: boolean) => {
     const key = newKey()
-    edit(replaceSlide(draft, selected, (s) => [s, { key, text, ...likeOf(s) }]), key)
+    edit(replaceSlide(draft, selected, (s) => [s, copy ? copyOfSlide(s, key) : newSlide(item.sections, s, key)]), key)
   }
   const split = () => {
     const parts = slide && splitText(slide.text, words.current?.selectionStart ?? 0)
@@ -122,7 +122,7 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild, onD
       return
     }
     const key = newKey()
-    edit(replaceSlide(draft, selected, (s) => [{ ...s, text: parts[0] }, { key, text: parts[1], ...likeOf(s) }]), key)
+    edit(replaceSlide(draft, selected, (s) => [{ ...s, text: parts[0] }, copyOfSlide(s, key, parts[1])]), key)
   }
   const remove = () => edit(replaceSlide(draft, selected, () => []), neighbour(draft, selected) ?? '')
   const leave = (go: () => void) => {
@@ -189,8 +189,8 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild, onD
           <SpellTextarea key={selected} ref={words} autoFocus aria-label="Slide text" placeholder="Type the words for this slide" value={slide?.text ?? ''}
             onChange={(event) => edit(replaceSlide(draft, selected, (s) => [{ ...s, text: event.target.value }]))} />
           <div className="editor-tools">
-            <button type="button" className="btn" onClick={() => insert('')}>New slide</button>
-            <button type="button" className="btn" onClick={() => insert(slide?.text ?? '')}>Duplicate</button>
+            <button type="button" className="btn" onClick={() => insert(false)}>New slide</button>
+            <button type="button" className="btn" onClick={() => insert(true)}>Duplicate</button>
             <button type="button" className="btn" onClick={split}>Split at cursor</button>
             <button type="button" className="btn destructive" disabled={isLive || slides.length === 1}
               title={isLive ? 'This slide is on screen. Take another slide first.' : undefined} onClick={remove}>Delete</button>

@@ -204,10 +204,10 @@ it('keeps the design and the media on copies, splits and edited words, and never
   const { show, ok, slides, itemId, ids, looks } = start()
   ok({ type: 'apply_theme', itemId, slideIds: [ids[0]], themeId: 'theme-1' })
   const section = show.view().items[0]?.sections[0]?.id
-  ok({ type: 'edit_slides', itemId, sections: [{ id: section, slides: [{ id: ids[0], lines: ['Hope!'] }, { like: ids[0], lines: ['More hope'] }, { lines: ['Plain'] }, { like: 'gone', lines: ['Plain too'] }] }] })
-  expect(looks()).toEqual([['theme-1', ''], ['theme-1', ''], undefined, undefined])
-  expect(slides().map((s) => s.background)).toEqual([DARK, DARK, null, null])
-  expect(new Set(slides().map((s) => s.id)).size).toBe(4)
+  ok({ type: 'edit_slides', itemId, sections: [{ id: section, slides: [{ id: ids[0], lines: ['Hope!'] }, { copyOf: ids[0], lines: ['More hope'] }, { lines: ['Plain'] }] }] })
+  expect(looks()).toEqual([['theme-1', ''], ['theme-1', ''], undefined])
+  expect(slides().map((s) => s.background)).toEqual([DARK, DARK, null])
+  expect(new Set(slides().map((s) => s.id)).size).toBe(3)
 
   ok({ type: 'add_song_from_lyrics', title: 'Grace', lyrics: 'One\nTwo\n\nThree\nFour', linesPerSlide: 2 })
   const song = show.view().items.find((i) => i.kind === 'song')

@@ -6,6 +6,7 @@ import type { StageFields } from './stage'
 import type { StreamFields } from './stream'
 import type { LyricStyle } from './style'
 import type { NotesDoc } from './notes'
+import type { Macro, MacroRecord } from './macro'
 
 // What the main process sends the control window: everything it renders, already worked out.
 
@@ -102,13 +103,29 @@ export interface AskView {
   answers: { id: string; label: string; tone: 'primary' | 'destructive' | 'plain' }[]
 }
 
+/** A macro as the control window lists it. */
+export interface MacroView extends Macro {
+  /** Its steps in words, each with why it can't run now, if so. */
+  lines: { text: string; problem?: string }[]
+  /** Its trigger in words. */
+  when?: string
+  triggerProblem?: string
+}
+
 /** One file in the media bin. `used`: something in the service shows or plays it. */
 export interface MediaView extends BinMedia {
   used: boolean
 }
 
 export interface ControlView {
-  /** Every media file the service has: its bin, then files used without being in the bin. */
+  macros: MacroView[]
+  /** The macro waiting to go on, and its next step. */
+  macroRun: { macroId: string; name: string; resumeAt: number; next: string } | null
+  /** Whether macros may start by themselves. */
+  macrosArmed: boolean
+  /** The latest runs, newest first. */
+  macroLog: MacroRecord[]
+  /** Every media file the service has: its bin, then files used without being in the bin, except PDF deck pages. */
   media: MediaView[]
   ask: AskView | null
   songBackground: { name: string; spec: BackgroundSpec } | null

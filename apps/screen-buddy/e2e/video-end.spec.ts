@@ -48,6 +48,23 @@ const colors = () => launched.app.evaluate(async ({ BrowserWindow }) => {
   }))
 })
 
+/** Every picture the outputs draw from now on, not just the ones a screenshot happens to catch. A string, as above. */
+const watchFrames = `(() => {
+  const gl = document.querySelector('canvas').getContext('webgl2')
+  const pixel = new Uint8Array(4)
+  window.blackFrames = 0
+  const look = () => {
+    gl.readPixels(gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+    if (pixel[0] + pixel[1] + pixel[2] < 30) window.blackFrames++
+    requestAnimationFrame(look)
+  }
+  requestAnimationFrame(look)
+})()`
+
+const inOutputs = (script: string) => launched.app.evaluate(({ BrowserWindow }, code) => Promise.all(
+  BrowserWindow.getAllWindows().filter((w) => w.webContents.getURL().includes('/output/')).map((w) => w.webContents.executeJavaScript(code) as Promise<unknown>),
+), script)
+
 const showing = async () => (await launched.outputs()).map((o) => o.frame?.layers.map((l) => l.media ?? l.kind).join())
 
 test('a real video on two screens follows a seek, then holds, loops, clears or advances at its end (A3)', async () => {
@@ -90,9 +107,12 @@ test('a real video on two screens follows a seek, then holds, loops, clears or a
   expect(await colors()).toEqual(['blue', 'blue'])
   expect(await showing()).toEqual(['clip.mp4', 'clip.mp4'])
 
+  await inOutputs(watchFrames)
   await nearTheEnd('Loop')
   await expect.poll(colors).toEqual(['red', 'red'])
   await expect.poll(colors, { timeout: SECONDS * 1000 }).toEqual(['blue', 'blue'])
+  // Seeking and looping keep the last picture up until the next one is ready.
+  expect(await inOutputs('window.blackFrames')).toEqual([0, 0])
 
   await nearTheEnd('Clear slide')
   await expect.poll(showing).toEqual(['', ''])

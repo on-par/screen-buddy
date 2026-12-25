@@ -6,9 +6,10 @@ import { joinNames, statusOf, type ShowState } from './show'
 import { layersFor, slideLayer, snapshotOf, visibleLayers } from './snapshot'
 import { fieldsOf, screenSnapshot } from './stage'
 import { streamOf } from './stream'
-import { backgroundFor, mediaLayer, mediaOf, slideLines, THEME_BACKGROUND } from './media/media-show'
+import { backgroundFor, binOf, mediaLayer, slideLines, THEME_BACKGROUND } from './media/media-show'
 import { backgroundText, mediaLayerText, videoView } from './media/media-view'
 import { musicView } from './media/music'
+import { macroViews } from './macros'
 import { styleOf } from './styling'
 import { withHold } from './hold'
 import { overlayPuck } from './overlays'
@@ -152,9 +153,10 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const nextItem = service.items.find((i) => i.id === next?.itemId)
   const onScreen = service.layers.find(l => l.kind === 'slide')?.content
   return {
+    ...macroViews(state),
     documentId: state.documentId,
     ask: state.ask,
-    media: mediaOf(service),
+    media: binOf(service),
     onScreen: onScreen ? { itemId: onScreen.itemId, slideId: onScreen.slideId } : null,
     songBackground: own ? { spec: own, name: backgroundText(own, false).name } : null,
     defaultBackground: { spec: standard, name: backgroundText(standard, true).name },

@@ -1,0 +1,83 @@
+import { expect, test } from '@playwright/test'
+import { addScreen, addSong, launch, slides, type Launched } from './app'
+
+let launched: Launched
+test.afterEach(async () => {
+  await launched.close()
+})
+
+test('issue 20: make a macro, preview it, run it by button and key, stop it, and let a countdown start it', async () => {
+  test.slow() // Several animated previews without a GPU take most of the usual minute.
+  launched = await launch()
+  const { control } = launched
+  const button = (name: string) => control.getByRole('button', { name, exact: true })
+  await addScreen(control, 'Main', 'Projector')
+  await addSong(control, 'Welcome', 'Good morning')
+  await addSong(control, 'Grace', 'Amazing grace\n\nHow sweet')
+  await button('Timers').click()
+  await button('+ New timer').click()
+  await control.getByLabel('Name').fill('Starting soon')
+  await control.getByLabel('Minutes').fill('0')
+  await control.getByLabel('Seconds').fill('3')
+  await button('Add to service').click()
+  await control.keyboard.press('Escape')
+
+  await button('Macros').click()
+  const editor = control.getByRole('dialog', { name: 'Edit macros' })
+  await editor.getByLabel('Name', { exact: true }).fill('Start worship')
+  const add = editor.getByLabel('Add a step')
+  await add.selectOption('clear')
+  await add.selectOption('show_item')
+  await editor.getByRole('listitem', { name: 'Step 2' }).getByLabel('Item').selectOption('Grace')
+  await add.selectOption('wait')
+  await editor.getByLabel('Seconds').fill('600')
+  await add.selectOption('next')
+  await editor.getByLabel('Start it').selectOption('When a countdown reaches zero')
+  await editor.getByRole('button', { name: 'Preview' }).click()
+  await expect(editor.getByRole('region', { name: 'Preview' })).toContainText('Next slide after 600 s')
+  await editor.getByRole('button', { name: 'Save macro' }).click()
+  await expect(editor.getByRole('button', { name: /Start worship/ })).toHaveAttribute('aria-pressed', 'true')
+  await control.keyboard.press('Escape')
+  await expect(editor).toHaveCount(0)
+
+  await control.getByRole('tab', { name: /Welcome/ }).click()
+  await button('Go Live').click()
+  await control.keyboard.press('Space')
+  await expect.poll(async () => (await slides(launched))['2']).toBe('Good morning')
+  await button('Run Start worship').click()
+  await expect.poll(async () => (await slides(launched))['2']).toBe('Amazing grace')
+  const status = control.getByRole('status', { name: 'Macro running' })
+  await expect(status).toContainText('Next slide in')
+  await status.getByRole('button', { name: 'Stop macro' }).click()
+  await expect(status).toHaveCount(0)
+
+  await control.keyboard.press('1')
+  await expect(status).toBeVisible()
+  // It can be stopped from the other views too, and the operator's own slide wins over the steps that are left.
+  await button('Build').click()
+  await expect(status).toBeVisible()
+  await control.keyboard.press('Space')
+  await expect(status).toHaveCount(0)
+  await expect.poll(async () => (await slides(launched))['2']).toBe('How sweet')
+  await button('Show').click()
+
+  await button('Auto off').click()
+  await expect(button('Auto on')).toBeVisible()
+  await button('Timers').click()
+  await control.getByRole('button', { name: /^Starting soon/ }).click()
+  await control.keyboard.press('Escape')
+  await expect(status).toBeVisible({ timeout: 10_000 })
+  await button('Auto on').click()
+  await expect(status).toHaveCount(0)
+  await button('Edit macros').click()
+  await editor.getByText('Recent runs').click()
+  await expect(editor).toContainText('Automatic macros were turned off.')
+  await expect(editor).toContainText('When Starting soon reaches zero')
+  await control.keyboard.press('Escape')
+  // A deleted target shows on the macro's button before anyone needs it.
+  await control.getByRole('tab', { name: /Welcome/ }).click()
+  await control.getByRole('button', { name: /^Cue 01/ }).click()
+  await control.getByRole('tab', { name: /Grace/ }).click()
+  await button('Delete').click()
+  await expect(button('Run Start worship, needs a fix')).toBeVisible()
+})
