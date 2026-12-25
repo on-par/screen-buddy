@@ -26,6 +26,7 @@ function wav(seconds: number): Buffer {
 interface Sound { src: string; time: number; volume: number; muted: boolean; paused: boolean }
 
 test('issue 16: a music bed plays on through slide changes, fades, and stops at once', async () => {
+  test.slow() // Several animated previews without a GPU take most of the usual minute.
   const file = join(mkdtempSync(join(tmpdir(), 'screen-buddy-music-')), 'bed.wav')
   writeFileSync(file, wav(60))
   launched = await launch()
