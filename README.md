@@ -2,7 +2,7 @@
 
 Lyrics and slides for worship, church and events. An Electron app for macOS that puts content on any number of screens.
 
-First launch previews Amazing Grace. Choose Use a window to rehearse, or add a detected display. Choose Full for the audience or Stage for current and upcoming words and a clock. Go Live opens the outputs. Screens lets you move or rename them. A disconnected display automatically rejoins the current cue when it can be identified safely.
+First launch previews Amazing Grace. Choose Use a window to rehearse, or add a detected display. Choose Full for the audience, Stage for current and upcoming words and a clock, or Stream for a livestream. Go Live opens the outputs. Screens lets you move or rename them. A disconnected display automatically rejoins the current cue when it can be identified safely.
 
 ## Run
 
@@ -50,6 +50,21 @@ A Stage screen shows the current words large, plus the parts you choose. Open th
 
 Speaker notes come from **Import notes**. While there is a Stage screen, **Stage message** on the toolbar sends a private line to one or all of them, until you dismiss it or for a set time. Notes and stage messages never appear on Full screens.
 
+## Livestream output
+
+A Stream screen sends the livestream its own version of the live slide: small words at the bottom, over a flat color that your video switcher replaces with the camera. The room keeps its full lyrics and background.
+
+1. Connect the Mac to an HDMI input on the switcher or capture device. It appears as a display. Set it to 1920×1080 in macOS Display settings, at the frame rate your switcher uses.
+2. In Screen Buddy, choose **Add screen → Stream**, then that display. To rehearse without a switcher, choose **Window on this Mac**. OBS can capture that window.
+3. On the switcher, turn on a chroma key for green on that input. If it only has a luma key, open the screen's settings and set **Background** to **Black**.
+
+In the screen's settings, choose how large the words are, and whether the stream gets names, pictures and videos, and the clock, countdown and messages. That last one starts off, so a message meant for the room stays there. While live, each change is confirmed first.
+
+- **Stop** on the Stream screen's card closes only that output. The room and Stage screens carry on, and **Start** returns on the current slide. Stopping it, or ending the show, uncovers the Mac's desktop on that display, so turn off the key on the switcher first.
+- If the switcher is unplugged, the other screens keep going, and the stream returns by itself on the current slide.
+- Over green or black, changes always cut, layer opacity is ignored and words are white with a black edge, so the key color never shows through.
+- Speaker notes and stage messages never reach a Stream screen, and it has no sound. Send sound to the stream from your sound desk.
+
 ## MCP control
 
 MCP starts off. Choose **MCP** on the toolbar. For local use, keep **This Mac only** and choose **Enable MCP**. Copy the URL and token into a Streamable HTTP client with the header `Authorization: Bearer <token>`.
@@ -84,6 +99,7 @@ The adapter trusts the supplied certificate and forwards commands in order. Turn
 - Use `start_service_timer` with a countdown `itemId` or `set_countdown_paused` with a boolean `paused` for a duration timer.
 - Use `set_lower_third`, `set_message`, `set_clock` or `start_countdown`. The operator can also choose **Lower third** or **Overlay** in the Layers dock.
 - Use `set_stage_message` with `text` and `seconds` (0 keeps it up) for a private line on Stage screens, and `clear_stage_message` to remove it.
+- Use `set_stream_running` with a Stream screen's `screenId` from `list_screens` and a boolean `running` to stop or start only the livestream output.
 - Use `clear_layer` and `restore_layer` with a `layer` of `background`, `slide`, `lowerThird` or `overlay`. `clear_all` hides every layer while leaving the show running.
 
 **Cue and graphic commands affect live screens immediately.** Rehearse with a window first. Only the operator can start and end the show.

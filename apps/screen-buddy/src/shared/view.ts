@@ -1,6 +1,7 @@
 import type { BackgroundSpec, VideoEnd, VideoClock } from './media'
-import type { Item, CueRef, LayerKind, LowerThird, Overlay, ScreenStatus, Snapshot } from './model'
+import type { Item, CueRef, LayerKind, LowerThird, Overlay, Screen, ScreenStatus, Snapshot } from './model'
 import type { StageFields } from './stage'
+import type { StreamFields } from './stream'
 import type { LyricStyle } from './style'
 import type { NotesDoc } from './notes'
 
@@ -35,10 +36,12 @@ export interface ScreenView {
   id: string
   name: string
   kind: 'display' | 'window'
-  layout: 'full' | 'stage'
+  layout: Screen['layout']
   /** What it shows, or would show, as a Stage screen. */
   stage: StageFields
-  /** The layers this screen carries, bottom to top: a Stage screen takes only Slide and Overlay (AC 17). */
+  /** What it sends, or would send, as a Stream screen. */
+  stream: StreamFields
+  /** The layers this screen carries, bottom to top: a Stage screen takes only Slide and Overlay (AC 17), a Stream screen what it is set to. */
   carries: LayerKind[]
   status: ScreenStatus
   subtitle: string

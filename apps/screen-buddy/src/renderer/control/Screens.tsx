@@ -4,11 +4,13 @@ import { screenNameError, type Action } from '../../shared/model'
 import type { ControlView, ScreenView } from '../../shared/view'
 import { MonitorIcon } from './icons'
 import { StageSettings } from './StageSettings'
+import { StreamSettings } from './StreamSettings'
 import { Preview } from './Preview'
 import { act, DisplayRows, Popover } from './parts'
 
 const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
+const LAYOUT_NAMES = { full: 'Full', stage: 'Stage', stream: 'Stream' } as const
 const CHIP_NAMES = { background: 'Background', slide: 'Slide', lowerThird: 'Lower third', overlay: 'Overlay' } as const
 
 function ScreenCard({ view, screen }: { view: ControlView; screen: ScreenView }) {
@@ -40,13 +42,18 @@ function ScreenCard({ view, screen }: { view: ControlView; screen: ScreenView })
         )}
       </div>
       <div className="chips">
-        <span className="chip">{screen.layout === 'stage' ? 'Stage' : 'Full'}</span>
+        <span className="chip">{LAYOUT_NAMES[screen.layout]}</span>
         {screen.carries.map((kind) => (
           <span key={kind} className={`chip layer-${kind}${lost ? ' dim' : ''}`}>
             <span className="swatch" />
             {CHIP_NAMES[kind]}
           </span>
         ))}
+        {screen.layout === 'stream' && view.onAir && (
+          <button type="button" className="btn" onClick={() => void act({ type: 'set_stream_running', screenId: screen.id, running: screen.status === 'stopped' })}>
+            {screen.status === 'stopped' ? 'Start' : 'Stop'} {screen.name}
+          </button>
+        )}
         {lost && <span className="chip warn">Resumes when it returns</span>}
       </div>
     </article>
@@ -123,16 +130,17 @@ export function ScreenMenu({ view, screen, retry, displayOnly, onClose }: MenuPr
               </div>
             ) : !displayOnly && (
               <div className="media-row" role="group" aria-label="Layout">
-                {(['full', 'stage'] as const).map(option => (
+                {(['full', 'stage', 'stream'] as const).map(option => (
                   <button key={option} type="button" className="btn" aria-pressed={layout === option} onClick={() => {
                     if (!screen) setLayout(option)
                     else if (layout !== option) change({ type: 'set_screen_layout', screenId: screen.id, layout: option },
-                      `Switch ${name} to ${option === 'stage' ? 'Stage' : 'Full'} while live?`)
-                  }}>{option === 'stage' ? 'Stage' : 'Full'}</button>
+                      `Switch ${name} to ${LAYOUT_NAMES[option]} while live?`)
+                  }}>{LAYOUT_NAMES[option]}</button>
                 ))}
               </div>
             )}
             {!renaming && !displayOnly && screen?.layout === 'stage' && <StageSettings screen={screen} />}
+            {!renaming && !displayOnly && screen?.layout === 'stream' && <StreamSettings screen={screen} change={change} />}
             {(nameError || error) && <div className="error" role="alert">{nameError || error}</div>}
             {!renaming && <>
               <DisplayRows displays={view.displays} onPick={pick} />

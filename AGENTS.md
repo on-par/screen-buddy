@@ -8,6 +8,7 @@ How to work in this repo, for coding agents and people.
 - Lyrics and styling are pure modules: `src/shared/lyrics.ts` (spec 8 split), `src/shared/style.ts` (lyric style shape, validation, resolution, layout), `src/main/songs.ts` (songs from lyrics, the empty service) and `src/main/styling.ts` (style actions). `src/main/amazing-grace.fixture.ts` is the Amazing Grace test fixture.
 - Saving: the service is a `.screenbuddy` file (`src/main/service-file.ts`: format, relative media paths, checks). `src/main/service-session.ts` does ⌘S, the recovery file (`recovery/session.json`, 2 s after a change, gone after a clean quit), "Restore last session?" and the quit questions. The data folder keeps `songs.json` (library) and `workspace.json` (screens, all-songs style, recent services) (`src/main/saved.ts`). Service templates are the same files in the data folder's `templates/`, named by file name; `open_service` with `template: true` starts an unsaved copy. At start the app reopens the last service file. e2e runs pass `--user-data-dir` so they never touch the real one, and stub the native Save and Open dialogs (`pickNext` in `e2e/app.ts`).
 - Stage screens: `src/main/stage.ts` (what each screen shows, the private message) and `src/shared/stage.ts` (views and where the parts go).
+- Stream screens: `src/main/stream.ts` (the livestream's picture, made only from the Full one) and `src/shared/stream.ts` (choices, key colors, where small words go). ADR-008.
 - `examples/`: example `.screenbuddy` files, checked by the `schema` stage.
 - `src/main/media/`: media cues, the default background, the `sb-media` door, the audio window and the sound output port (ADR-005). `src/renderer/audio/` is the hidden audio window; `src/renderer/media-pool.ts` holds each page's muted media elements.
 - `packages/`: shared packages (`@buddy/*`), pure data and functions only. Empty in M0.
@@ -43,7 +44,7 @@ CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck,
 
 - A separate `build` stage in verify (today the e2e stage builds).
 - Matching a display by label plus pixel size when its id changes (spec 14.2). Today only the same display id brings a lost screen back.
-- Screens view (its tab is inert), Looks and the routing UI (dragging layers, wires). Stage screens: freeform layout, typing speaker notes, changing view at a section change.
+- Screens view (its tab is inert), Looks and the routing UI (dragging layers, wires). Stream screens: NDI or SDI, frame-rate and dropped-frame readings. Stage screens: freeform layout, typing speaker notes, changing view at a section change.
 - Build: Edit lyrics (8.7), changing lines per slide of a song already in the service (8.6, AC 11), dragging sections and undo for non-item edits. `list_fonts` as a catalog action (the control window lists fonts itself until the API door exists). The Lyric style panel's Background tab (A2), the bright-background hint and the font-missing warning.
 - Lower third and Overlay content (their pucks are empty), the Timers card, the Fade transition (Cut only).
 - Media: drag and drop, thumbnails and the Media dock, Find file ("Media not found"), audio cues; video end modes other than hold the last frame, scrubbing, the test tone, Check service rows, per-song background overrides in the UI, dim and opacity controls.

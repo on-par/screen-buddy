@@ -1,10 +1,11 @@
 import { clockText } from '../shared/media'
-import type { Item, Layer, LayerKind, Snapshot, SnapshotLayer, SongItem, TextItem } from '../shared/model'
+import type { Item, Layer, LayerKind, Screen, Snapshot, SnapshotLayer, SongItem, TextItem } from '../shared/model'
 import type { ControlView, ItemView, LayerView, ScreenView } from '../shared/view'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { joinNames, statusOf, type ShowState } from './show'
 import { snapshotOf, visibleLayers } from './snapshot'
 import { fieldsOf, screenSnapshot } from './stage'
+import { streamOf } from './stream'
 import { backgroundFor, mediaLayer, slideLines, THEME_BACKGROUND } from './media/media-show'
 import { backgroundText, mediaLayerText, videoView } from './media/media-view'
 import { styleOf } from './styling'
@@ -55,6 +56,16 @@ function layerView(state: ShowState, layer: Layer, clockOffset: number): LayerVi
   return { ...base, name, detail, empty: false, thumb: shown.length ? still(shown) : null }
 }
 
+function carriedBy(screen: Screen): LayerKind[] {
+  if (screen.layout === 'full') return ['background', 'slide', 'lowerThird', 'overlay']
+  if (screen.layout === 'stage') return ['slide', 'overlay']
+  const { words, background, lowerThird, media, overlay } = streamOf(screen)
+  const kinds: [LayerKind, boolean][] = [
+    ['background', background === 'room'], ['slide', words !== 'off' || media], ['lowerThird', lowerThird], ['overlay', overlay],
+  ]
+  return kinds.flatMap(([kind, on]) => (on ? [kind] : []))
+}
+
 function screenView(state: ShowState, snapshot: Snapshot, screen: ShowState['screens'][number]): ScreenView {
   const status = statusOf(screen, state)
   const { target } = screen
@@ -71,9 +82,10 @@ function screenView(state: ShowState, snapshot: Snapshot, screen: ShowState['scr
     kind: target.type,
     layout: screen.layout,
     stage: fieldsOf(screen),
-    carries: screen.layout === 'stage' ? ['slide', 'overlay'] : ['background', 'slide', 'lowerThird', 'overlay'],
+    stream: streamOf(screen),
+    carries: carriedBy(screen),
     status,
-    subtitle: { opening: 'Opening…', error: "Couldn't open output", missing: 'Display not found', ready: 'Ready', live: 'Live', lost: 'Display unplugged' }[status],
+    subtitle: { stopped: 'Stopped', opening: 'Opening…', error: "Couldn't open output", missing: 'Display not found', ready: 'Ready', live: 'Live', lost: 'Display unplugged' }[status],
     port,
     lastSeenAt: state.lostSince[screen.id] ?? null,
     snapshot,

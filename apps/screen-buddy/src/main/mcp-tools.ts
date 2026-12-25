@@ -50,7 +50,7 @@ export const tools = [
   tool('add_song_from_lyrics', 'Save a song in the library and insert it after the selection without taking it live. Use blank lines or section labels to split lyrics.', false, {
     title: requiredLine, lyrics: { type: 'string', minLength: 1, maxLength: MAX_LYRICS }, linesPerSlide: { type: 'integer', minimum: 1, maximum: 4 },
   }),
-  tool('set_lower_third', 'Show a lower third immediately on live full screens. Use an empty subtitle for title only.', false, {
+  tool('set_lower_third', 'Show a lower third immediately on live full and stream screens. Use an empty subtitle for title only.', false, {
     title: requiredLine, subtitle: line,
   }),
   tool('set_message', 'Replace the live overlay with a one-line message on full screens immediately.', false, {
@@ -58,6 +58,9 @@ export const tools = [
   }),
   tool('set_clock', 'Replace the live overlay with the presentation Mac’s clock on full screens immediately.', false, {
     hour24: { type: 'boolean' },
+  }),
+  tool('set_stream_running', 'Stop or start one Stream screen’s output to the livestream. The room and Stage screens carry on. Read screen IDs with list_screens.', false, {
+    screenId: { type: 'string', minLength: 1, description: 'ID of a Stream screen from list_screens.' }, running: { type: 'boolean' },
   }),
   tool('set_stage_message', 'Show a private one-line message on every Stage screen. It never reaches Full screens. Use 0 seconds to keep it until cleared.', false, {
     text: requiredLine, seconds: { type: 'integer', minimum: 0, maximum: 86_400 },
@@ -175,6 +178,7 @@ export function callTool(show: Show, toolName: string, args: Record<string, unkn
     }
     case 'set_stage_message':
       return act({ type: toolName, text: args.text, screenId: null, ...(args.seconds !== 0 && { seconds: args.seconds }) })
+    case 'set_stream_running':
     case 'clear_stage_message':
     case 'set_countdown_paused':
     case 'go_to_cue':
