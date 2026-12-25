@@ -5,6 +5,8 @@ import { basename } from 'node:path'
 import { portableFilter, presentationFiles } from './file-menu'
 import { findPassage } from './bible'
 import { controlMcp } from './mcp'
+import { dispatch } from './dispatch'
+import { TOKEN_SCOPES } from '../shared/control-api'
 import { startAssistant } from './assistant/assistant-main'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type WebContents } from 'electron'
 import type { DisplayProvider } from './displays'
@@ -215,12 +217,12 @@ function start(): void {
     settle = setTimeout(() => show.controlMoved(), 250)
   })
 
-  // The control window's door to the action layer. A later API door calls the same `show.act`.
+  // The control window's door to the action layer (ADR-012).
   ipcMain.handle('show:view', () => show.view())
   ipcMain.handle('show:act', (_event, action: unknown) => {
     // The page opens files only through the native picker (file:command), never by naming a path.
     if (typeof action === 'object' && action !== null && 'type' in action && action.type === 'open_service') return { ok: false, error: 'Open a service with Open.' }
-    return pageMayAct(action, show.state().service) && pageMayDesign(action, show.state()) ? assistant.operatorDoor.act(action) : { ok: false, error: 'Add media with Add media.' }
+    return pageMayAct(action, show.state().service) && pageMayDesign(action, show.state()) ? dispatch(assistant.operatorDoor, { door: 'ipc', scopes: TOKEN_SCOPES }, action) : { ok: false, error: 'Add media with Add media.' }
   })
   // Notes import (spec 9.1): the native picker or a dropped file's bytes; main reads, the page reviews, only Add changes the show.
   let picked: string | null = null

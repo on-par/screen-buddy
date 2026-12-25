@@ -331,7 +331,7 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   go_live: () => true,
   end_show: () => true,
   select_item: (a) => isText(a['itemId']),
-  go_to_cue: (a) => isText(a['itemId']) && Number.isInteger(a['cueIndex']),
+  go_to_cue: (a) => isText(a['itemId']) && Number.isInteger(a['cueIndex']) && (a['slideId'] === undefined || isText(a['slideId'])),
   next: () => true,
   prev: () => true,
   set_layer_content: isGraphicAction,
@@ -733,7 +733,9 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       return addItem(state, { kind: 'slot', id: nextId(state, 'slot'), title: action.title.trim() || 'Empty slot' }, action.after)
     case 'go_to_cue': {
       const cue = findCue(state.service, action)
-      return cue ? { ok: true, state: goToCue(state, cue, now) } : fail('No such cue.')
+      if (!cue) return fail('No such cue.')
+      if (action.slideId !== undefined && action.slideId !== cue.slide.id) return fail('That slide has moved. Choose it again.')
+      return { ok: true, state: goToCue(state, cue, now) }
     }
     case 'next':
     case 'prev': {

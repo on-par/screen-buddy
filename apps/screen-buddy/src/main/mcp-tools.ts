@@ -12,6 +12,11 @@ import { musicStatus } from './media/music'
 import { slideLines } from './media/media-show'
 import type { DesignElement } from '../shared/design'
 import type { Show } from './outputs'
+import { TOKEN_SCOPES } from '../shared/control-api'
+import { dispatch, type Caller } from './dispatch'
+
+/** An MCP client has every scope: which tools exist decides what it can do. */
+const MCP: Caller = { door: 'mcp', scopes: TOKEN_SCOPES }
 
 type Field =
   | { type: 'boolean' }
@@ -164,7 +169,7 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
 
   const { itemId } = args
   function act(action: unknown): ToolResult {
-    const result = show.act(action, 'assistant')
+    const result = dispatch(show, MCP, action)
     return result.ok ? success(result) : failure(result.error)
   }
 
@@ -229,15 +234,15 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
     case 'add_scripture':
     case 'add_library_song':
     case 'add_song_from_lyrics': {
-      const result = show.act({ ...args, type: toolName }, 'assistant')
+      const result = dispatch(show, MCP, { ...args, type: toolName })
       return result.ok ? success({ itemId: show.state().selectedItemId }) : failure(result.error)
     }
     case 'add_section': {
-      const result = show.act({ type: 'add_group', name: args.name }, 'assistant')
+      const result = dispatch(show, MCP, { type: 'add_group', name: args.name })
       return result.ok ? success({ sectionId: show.view().selectedGroupId }) : failure(result.error)
     }
     case 'add_empty_slot': {
-      const result = show.act({ type: 'add_slot', title: args.title }, 'assistant')
+      const result = dispatch(show, MCP, { type: 'add_slot', title: args.title })
       return result.ok ? success({ itemId: show.state().selectedItemId }) : failure(result.error)
     }
     case 'move_to_section':
@@ -247,7 +252,7 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
         themeId: id, name, fields: textFields(elements).map(e => e.name), pictures: elements.flatMap(e => (e.kind === 'picture' && !e.fixed ? [e.name] : [])),
       })))
     case 'add_slide_from_theme': {
-      const result = show.act({ type: toolName, themeId: args.themeId, words: args.words }, 'assistant')
+      const result = dispatch(show, MCP, { type: toolName, themeId: args.themeId, words: args.words })
       return result.ok ? success({ itemId: show.state().selectedItemId }) : failure(result.error)
     }
     case 'apply_theme':

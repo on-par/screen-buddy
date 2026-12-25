@@ -21,7 +21,10 @@ export const CONTROL_SERVICE_TYPE = '_screenbuddy._tcp'
 export const TOKEN_SCOPES = ['read', 'live', 'edit'] as const
 export type TokenScope = (typeof TOKEN_SCOPES)[number]
 
-/** What this version of the app can do for a device. Each one is true once every action it needs exists (catalog.ts). */
+/**
+ * What this version of the app can do for a device. Each one is true once every action it needs exists (catalog.ts).
+ * `stream` is always false: only the Mac starts and stops the livestream. Its status is in `screens`.
+ */
 export const CAPABILITIES = [
   'cues', 'layers', 'hold', 'graphics', 'countdownPause', 'video', 'music', 'stageMessage', 'stream', 'macros', 'slideText',
 ] as const
