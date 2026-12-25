@@ -1,0 +1,82 @@
+{
+  "v": 1,
+  "revision": 1798389600042,
+  "ts": 1798390800000,
+  "type": "state",
+  "data": {
+    "revision": 1798389600042,
+    "liveRevision": 1798389600041,
+    "serviceRevision": 1798389600036,
+    "now": 1798390800000,
+    "documentId": 1,
+    "serviceName": "Sunday 10 AM",
+    "onAir": false,
+    "hold": "logo",
+    "hasLogo": true,
+    "live": {
+      "itemId": "media-5",
+      "cueIndex": 0
+    },
+    "onScreen": {
+      "itemId": "media-5",
+      "slideId": "media-5-1"
+    },
+    "next": null,
+    "layers": [
+      {
+        "kind": "background",
+        "name": null,
+        "cleared": false,
+        "opacity": 1
+      },
+      {
+        "kind": "slide",
+        "name": "Baptism story",
+        "cleared": false,
+        "opacity": 1
+      },
+      {
+        "kind": "lowerThird",
+        "content": null,
+        "cleared": false,
+        "opacity": 1
+      },
+      {
+        "kind": "overlay",
+        "content": {
+          "type": "message",
+          "text": "Please move the blue car",
+          "placement": "banner"
+        },
+        "cleared": false,
+        "opacity": 1
+      }
+    ],
+    "screens": [
+      {
+        "id": "screen-1",
+        "name": "Main",
+        "layout": "full",
+        "status": "ready",
+        "preview": "off",
+        "label": "Logo"
+      }
+    ],
+    "video": {
+      "itemId": "media-5",
+      "slideId": "media-5-1",
+      "title": "Baptism story",
+      "kind": "video",
+      "duration": 92.4,
+      "queued": false,
+      "clock": {
+        "playing": false,
+        "position": 12.5
+      },
+      "end": "advance"
+    },
+    "music": null,
+    "stageMessage": null,
+    "macroRun": null
+  }
+}

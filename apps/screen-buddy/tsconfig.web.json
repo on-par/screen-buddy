@@ -15,5 +15,7 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/renderer", "src/shared"]
+  "include": ["src/renderer", "src/shared"],
+  // These check shared code against main and files on disk. tsconfig.node.json covers them.
+  "exclude": ["src/shared/catalog.spec.ts", "src/shared/control-api.spec.ts"]
 }
