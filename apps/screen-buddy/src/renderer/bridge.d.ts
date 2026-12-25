@@ -6,6 +6,8 @@ import type { Action, ActionResult, FrameReport, Snapshot } from '../shared/mode
 import type { ControlView } from '../shared/view'
 import type { DeckRead } from '../shared/deck'
 import type { NotesDoc } from '../shared/notes'
+import type { SongFiles } from '../shared/song-import'
+import type { Passage } from '../shared/passage'
 
 // What the preload scripts expose to the pages.
 declare global {
@@ -57,6 +59,10 @@ declare global {
       page(number: number, picture: Uint8Array): Promise<ActionResult>
       add(title: string, after: string | null): Promise<ActionResult>
     }
+    /** Song import (control window): opens the native picker; the songs read from the chosen files, or null. */
+    songs: { pick(): Promise<SongFiles | null> }
+    /** Scripture (control window): the passage as slides, or why it could not be found. Changes nothing. */
+    scripture: { find(reference: string): Promise<Passage | string> }
     /** The service file (control window): ⌘S, Save as, ⌘O, ⌘N, and answers to the open question. */
     files: {
       command(command: 'save' | 'saveAs' | 'open' | 'create'): Promise<void>

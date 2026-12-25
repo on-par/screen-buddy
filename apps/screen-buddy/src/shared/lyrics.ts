@@ -16,7 +16,7 @@ export type SplitResult =
 
 const TOO_LONG = "That's longer than a song. Split it into more than one item."
 /** A line longer than this wraps on screen, so it counts as 2 lines for the budget. */
-const WRAP_AT = 50
+export const WRAP_AT = 50
 
 /** Label words (lower case, spaces and hyphens removed) and their canonical names (spec 8.2). */
 const WORDS: Record<string, string> = {
@@ -30,6 +30,10 @@ const WORDS: Record<string, string> = {
   interlude: 'Interlude',
   refrain: 'Refrain',
   ending: 'Ending',
+  vamp: 'Vamp',
+  turnaround: 'Turnaround',
+  instrumental: 'Instrumental',
+  misc: 'Misc',
   v: 'Verse',
   c: 'Chorus',
   pc: 'Pre-Chorus',

@@ -40,12 +40,20 @@ export interface Section {
   slides: Slide[]
 }
 
+/** Who wrote a song and its CCLI song number, as its import file gave them. */
+export interface SongCredits {
+  authors?: string | undefined
+  copyright?: string | undefined
+  ccli?: string | undefined
+}
+
 export interface SongItem {
   kind: 'song'
   libraryId?: string
   id: string
   title: string
   credit?: { title: string; subtitle: string }
+  credits?: SongCredits
   linesPerSlide: 1 | 2 | 3 | 4
   sections: Section[]
   /** Section ids in the order they are sung; repeats allowed. */
@@ -56,7 +64,7 @@ export interface SongItem {
   style?: LyricStyle
 }
 
-export interface TextItem extends Omit<SongItem, 'kind' | 'linesPerSlide' | 'credit'> {
+export interface TextItem extends Omit<SongItem, 'kind' | 'linesPerSlide' | 'credit' | 'credits'> {
   kind: 'text'
   /** Speaker notes from notes import: shown in Build, never on screens (spec 9.3). */
   notes?: string[]
@@ -79,7 +87,18 @@ export type Layer =
 export interface LowerThird {
   title: string
   subtitle: string
+  /** Hides itself this many seconds after it shows; absent, it stays until cleared. */
+  hideAfter?: number
 }
+
+/** A lower third kept on this Mac for any service. Saving one never puts it on screen. */
+export interface SavedLowerThird extends LowerThird {
+  id: string
+}
+
+export const MAX_HIDE_AFTER = 3600
+export const isHideAfter = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_HIDE_AFTER
 
 /** Overlay content (spec 13.7, 16). A countdown keeps when it ends, so every screen counts to the same moment. */
 export type Overlay =
@@ -143,10 +162,20 @@ export interface CueRef {
   cueIndex: number
 }
 
+/** One song to import, as reviewed. */
+export interface SongInput {
+  title: string
+  lyrics: string
+  linesPerSlide: 1 | 2 | 3 | 4
+  credits?: SongCredits
+}
+
 /** Everything the operator (or a later API) can ask the show to do. Names follow spec 10.6. */
 export type Action =
   | { type: 'set_layer_content'; layer: 'lowerThird'; content: LowerThird; opacity?: number }
   | { type: 'set_layer_content'; layer: 'overlay'; content: OverlayInput; opacity?: number }
+  | { type: 'save_lower_third'; id?: string; content: LowerThird }
+  | { type: 'delete_lower_third'; id: string }
   | { type: 'set_countdown_paused'; paused: boolean }
   | { type: 'add_screen'; layout?: Screen['layout']; name: string; target: { type: 'display'; displayId: string } | { type: 'window' } }
   | { type: 'assign_display'; screenId: string; displayId: string | null }
@@ -171,11 +200,15 @@ export type Action =
   | { type: 'clear_all' }
   | { type: 'add_library_song'; libraryId: string }
   | { type: 'add_song_from_lyrics'; title: string; lyrics: string; linesPerSlide?: 1 | 2 | 3 | 4; after?: string }
+  /** Adds songs to the library only; the service stays as it is. A song already there word for word is left alone. */
+  | { type: 'import_songs'; songs: SongInput[] }
   | { type: 'add_countdown'; title: string; seconds?: number; until?: string; after?: string }
   | { type: 'add_text_item'; title: string; text: string; after?: string }
   | { type: 'import_notes'; name: string; text?: string; format?: 'txt' | 'md' | 'pdf' | 'paste'; paragraphs?: DocxParagraph[]; skipped?: Partial<Skipped> }
   | { type: 'close_notes' }
   | { type: 'add_notes'; items: NotesItemInput[]; after?: string }
+  /** Adds a Bible passage, found and split in main (passage.ts), as a text item. Never changes what is live. */
+  | { type: 'add_scripture'; reference: string; after?: string }
   | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4 }
   | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[] }
   | { type: 'set_arrangement'; scope?: 'service' | 'library'; itemId: string; sectionIds: string[] }

@@ -5,6 +5,8 @@ import type { ControlView } from '../../shared/view'
 import { Templates } from './Templates'
 import { SongScope, type SongEdit } from './SongScope'
 import { OwnStyle } from './Build'
+import { useSongImport } from './SongImport'
+import { ScripturePicker } from './ScripturePicker'
 import { act, Popover } from './parts'
 import { warn } from '../../shared/warn'
 
@@ -14,12 +16,14 @@ type Editor = 'library' | 'add' | 'rename' | 'text' | 'countdown'
 
 export function ServiceOrder({ view, build }: { view: ControlView; build: (mode: 'new' | 'item') => void }) {
   const [rename, setRename] = useState<SongEdit | null>(null)
+  const songImport = useSongImport()
   const [templates, setTemplates] = useState(false)
   const [query, setQuery] = useState('')
   const search = query.trim().toLowerCase()
   const results = view.library.filter(song => [song.title, song.firstLine].some(value => value.toLowerCase().includes(search)))
   const [editor, setEditor] = useState<Editor | null>(null)
   const [error, setError] = useState('')
+  const [scripture, setScripture] = useState(false)
   const [until, setUntil] = useState(false)
   const item = view.items.find(i => i.id === view.selectedItemId)
   const open = (mode: Editor | null) => {
@@ -63,6 +67,7 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
         <button className="btn" type="button" onClick={() => setTemplates(true)}>Templates</button>
       </div>
       {templates && <Templates names={view.templates} onClose={() => setTemplates(false)} />}
+      {songImport.review}
       {rename && <SongScope title={item?.title ?? ''} onChoose={scope => {
         setRename(null)
         if (scope) void send({ ...rename, scope })
@@ -88,7 +93,7 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
             <small data-kind={i.kind} />
           </button>
         ))}
-        {!view.items.length && <span className="mute">Add a song, text, media or countdown.</span>}
+        {!view.items.length && <span className="mute">Add a song, text, scripture, media or countdown.</span>}
       </div>
       {item && <div className="order-buttons">
         <button className="btn" type="button" onClick={() => open('rename')}>Rename</button>
@@ -98,6 +103,7 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
         <button className="btn" type="button" disabled={!view.canUndo} title="Undo (⌘Z)" onClick={() => void send({ type: 'undo' })}>Undo</button>
         <button className="btn" type="button" disabled={!view.canRedo} title="Redo (⇧⌘Z)" onClick={() => void send({ type: 'redo' })}>Redo</button>
       </div>
+      {scripture && <ScripturePicker view={view} onClose={() => setScripture(false)} />}
       {error && !editor && <span role="alert" className="warn-text">{error}</span>}
       {editor && <Popover label={editor === 'library' ? 'Song library' : editor === 'rename' ? 'Rename item' : 'Add item'} onClose={() => open(null)}>
         {editor === 'library' ? <>
@@ -111,10 +117,18 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
             </button>)}
             {!results.length && <span className="mute">{view.library.length ? 'No matching songs.' : 'Add a song to save it here.'}</span>}
           </div>
+          <button type="button" className="btn" onClick={() => {
+            open(null)
+            songImport.pick()
+          }}>Import songs…</button>
         </> : editor === 'add' ? <>
           <h3>Add item</h3>
           <button type="button" className="row" onClick={() => build('new')}>Song</button>
           <button type="button" className="row" onClick={() => open('text')}>Text</button>
+          <button type="button" className="row" onClick={() => {
+            open(null)
+            setScripture(true)
+          }}>Scripture</button>
           <button type="button" className="row" onClick={() => {
             open(null)
             void window.media.add().then(result => { if (!result.ok) setError(result.error) }, (reason: unknown) => warn('media-add', reason))

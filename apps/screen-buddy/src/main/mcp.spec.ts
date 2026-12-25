@@ -91,4 +91,28 @@ describe('local MCP', () => {
     expect(mcp.credential('token')).toBeUndefined()
     await expect(send(headers, { jsonrpc: '2.0', id: 5, method: 'ping' })).rejects.toThrow()
   })
+
+  it('previews scripture without changing the service, adds it, and answers a wrong reference', async () => {
+    const { show, mcp } = setUp()
+    stop = mcp.stop
+    await mcp.enable(true)
+    const headers = { Host: '127.0.0.1:7412', Authorization: `Bearer ${String(mcp.credential('token'))}`, 'Content-Type': 'application/json' }
+
+    const preview = await send(headers, call(1, 'preview_scripture', { reference: 'John 3:16' }))
+    expect(preview.body).toContain('For God so loved the world')
+    expect(preview.body).toContain('John 3:16 (BSB)')
+    expect(show.state().service.items).toHaveLength(0)
+
+    const added = await send(headers, call(2, 'add_scripture', { reference: 'John 3:16' }))
+    expect(added.body).not.toContain('isError')
+    expect(show.view().items.map((i) => i.title)).toEqual(['John 3:16 (BSB)'])
+    expect(show.view().live).toBeNull()
+
+    for (const name of ['preview_scripture', 'add_scripture']) {
+      expect(JSON.parse((await send(headers, call(3, name, { reference: 'John 3:99' }))).body)).toMatchObject({
+        result: { isError: true, content: [{ text: 'John 3 has 36 verses.' }] },
+      })
+    }
+    expect(show.state().service.items).toHaveLength(1)
+  })
 })

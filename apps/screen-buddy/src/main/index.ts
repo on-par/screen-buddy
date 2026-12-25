@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { portableFilter, presentationFiles } from './file-menu'
+import { findPassage } from './bible'
 import { controlMcp } from './mcp'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type WebContents } from 'electron'
 import { amazingGraceService } from './amazing-grace.fixture'
@@ -25,6 +26,8 @@ import { pageMayAct } from './media/media-show'
 import { readNotes, type NotesRead } from './notes-read'
 import { DECK_MESSAGE, isPdf, MAX_DECK_BYTES } from '../shared/deck'
 import { checkNotesFile, NOTES_MESSAGE } from '../shared/notes'
+import { readSongFiles } from './song-files'
+import { SONG_EXTENSIONS, type SongFiles } from '../shared/song-import'
 
 const seam = testSeam(process.env, app.isPackaged)
 // Electron shows a native dialog for an uncaught main-process error (often a test quitting mid-IPC); headless runs log it instead.
@@ -68,7 +71,7 @@ function start(): void {
     .some((name) => existsSync(join(folder, name)))
   const files = workspaceFiles(folder)
   const sample = { ...amazingGraceService(), transition: { kind: 'fade' as const, seconds: 0.4 } }
-  const show = runShow(displays, outputs, control, firstRun ? sample : emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile)
+  const show = runShow(displays, outputs, control, firstRun ? sample : emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile, files.lowerThirds)
   const mcp = controlMcp(show)
   const isControl = (event: Electron.IpcMainInvokeEvent) =>
     event.sender === controlContents && event.senderFrame === event.sender.mainFrame
@@ -228,6 +231,18 @@ function start(): void {
   ipcMain.handle('deck:start', (event) => isControl(event) ? deck.start() : undefined)
   ipcMain.handle('deck:page', (event, number: unknown, picture: unknown) => isControl(event) ? deck.page(number, picture) : notControl)
   ipcMain.handle('deck:add', (event, name: unknown, after: unknown) => isControl(event) ? deck.add(name, after) : notControl)
+  // Song import: the native picker; main reads, the page reviews, only `import_songs` changes the library.
+  ipcMain.handle('songs:pick', async (event): Promise<SongFiles | null> => {
+    if (!isControl(event)) return null
+    const result = await dialog.showOpenDialog(control, {
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'ProPresenter text or SongSelect', extensions: SONG_EXTENSIONS }],
+    })
+    return result.canceled ? null : readSongFiles(result.filePaths, show.state().library)
+  })
+  // Scripture preview: reads the bundled text and changes nothing; Add sends `add_scripture`.
+  ipcMain.handle('scripture:find', (event, reference: unknown) =>
+    isControl(event) && typeof reference === 'string' ? findPassage(reference) : 'Use the control window.')
   const stopMedia = startMedia(control, show)
   if (seam.outputHook) {
     Object.assign(globalThis, { screenBuddyE2E: { outputs: () => outputs.reports() } })
