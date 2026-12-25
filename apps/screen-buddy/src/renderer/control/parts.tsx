@@ -15,6 +15,17 @@ export const act = (action: Action): Promise<ActionResult | null> =>
     return null
   })
 
+/** Ticks while media is live so the time remaining counts down. */
+export function useNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!active) return undefined
+    const timer = setInterval(() => setNow(Date.now()), 250)
+    return () => clearInterval(timer)
+  }, [active])
+  return now
+}
+
 /** A small popover that closes on Esc or a click outside it. */
 export function Popover({ onClose, className = '', label, children }: { onClose: () => void; className?: string; label: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)

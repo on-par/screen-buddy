@@ -36,6 +36,8 @@ export const isVideoEnd = (value: unknown): value is VideoEnd =>
 
 /** Older videos default to holding their last frame. */
 export interface VideoSettings {
+  /** Audio only: a music bed, which keeps playing while other cues are taken. */
+  music?: boolean
   end?: VideoEnd
   sound: boolean
   volume: number
@@ -46,6 +48,8 @@ export interface MediaSlide {
   id: string
   content: { type: 'media'; media: FileRef }
   edited: boolean
+  /** The page of a finished PDF deck this slide shows (issue 15). */
+  page?: number
   /** Timed media only. */
   video?: VideoSettings
   /** Seconds, from the import probe. Timed media only. */
@@ -71,6 +75,9 @@ export type VideoPlayback = {
   duration: number
 } & ({ playing: true; startAt: number } | { playing: false; position: number; queued?: boolean })
 
+/** The music bed's clock. `fadeAt` is when its fade out began (ms since epoch). */
+export type MusicPlayback = VideoPlayback & { fadeAt?: number }
+
 /** What a renderer needs to play the live video cue in step with the others. */
 export type VideoClock = { playing: true; startAt: number; loop?: boolean } | { playing: false; position: number }
 
@@ -82,13 +89,18 @@ export type MediaAction =
   /** Adds media the service already has as a cue, before the item `before` (null or absent: at the end). */
   | { type: 'add_bin_cue'; path: string; before?: string | null }
   | { type: 'set_slide_background'; itemId: string; slideId: string; spec: BackgroundSpec | null }
+  /** A finished PDF deck, one picture per page. `after` null: the end of the service. */
+  | { type: 'add_deck'; title: string; pages: { page: number; file: FileRef }[]; after: string | null }
   | { type: 'set_default_background'; spec: BackgroundSpec | null }
   | { type: 'set_item_background'; itemId: string; spec: BackgroundSpec | null }
   | { type: 'play_video' }
   | { type: 'pause_video' }
   | { type: 'seek_video'; seconds: number; itemId?: string; slideId?: string }
   | { type: 'restart_video' }
-  | { type: 'set_cue_video'; itemId: string; slideId: string; end?: VideoEnd; sound?: boolean; volume?: number; fit?: 'fit' | 'fill' }
+  | { type: 'set_cue_video'; itemId: string; slideId: string; end?: VideoEnd; sound?: boolean; volume?: number; fit?: 'fit' | 'fill'; music?: boolean }
+  | { type: 'fade_out_music' }
+  | { type: 'keep_music' }
+  | { type: 'stop_music' }
 
 /** The live media cue on the Slide layer, as an output draws it. */
 export interface MediaSnapshotLayer {

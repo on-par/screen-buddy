@@ -1,5 +1,7 @@
-import type { Item, Section, Service, SongItem, TextItem } from '../shared/model'
+import type { Item, Section, SectionEdit, Service, SongItem, TextItem } from '../shared/model'
+import { slideText } from '../shared/slide-draft'
 import { splitLyrics, type LinesPerSlide } from '../shared/lyrics'
+import type { ParsedSong, SongMatch } from '../shared/song-import'
 
 /** A new service has no items (spec 14.4) and four empty layers. */
 export function emptyService(): Service {
@@ -90,6 +92,76 @@ export function withSlideLines<T extends SongItem | TextItem>(item: T, slideId: 
   }
 }
 
+const sameLines = (a: string[], b: string[]): boolean => a.length === b.length && a.every((line, i) => line === b[i])
+
+/** Does saving `lines` leave a slide that holds `old` as it is? Imported text may hold indents; those alone are no edit. */
+export const keepsLines = (old: string[], lines: string[]): boolean => sameLines(old, lines) || sameLines(old, slideText(lines))
+
+const slideNumber = (id: string): number => Number(/-(\d+)$/.exec(id)?.[1] ?? 0)
+
+/**
+ * The numbers a section's slide ids end in. A copy keeps them, so a song and its library entry can be matched slide by
+ * slide after slides come and go in one of them. Ids without their own numbers are counted instead.
+ */
+function slideNumbers(slides: { id: string }[]): number[] {
+  const numbers = slides.map((slide) => slideNumber(slide.id))
+  return numbers.every(Boolean) && new Set(numbers).size === numbers.length ? numbers : slides.map((_, i) => i + 1)
+}
+
+/** Do two songs hold the same slides at the same places? True for the same numbers, or the same words throughout. */
+export const sameSplit = (a: SongItem, b: SongItem): boolean => numbersIn(a) === numbersIn(b) || wordsIn(a) === wordsIn(b)
+
+const numbersIn = (song: SongItem) => JSON.stringify(song.sections.map((s) => slideNumbers(s.slides)))
+const wordsIn = (song: SongItem) => JSON.stringify(song.sections.map((s) => s.slides.map((slide) => slide.content.lines)))
+
+/**
+ * The item with new slides in the sections `edits` names, or why not. Untouched slides stay the same objects and
+ * keep their ids, so the live slide can be followed. A section with no slides left is dropped, with its places in the
+ * arrangement. Answers the item itself when nothing changed.
+ */
+export function withSlides<T extends SongItem | TextItem>(item: T, edits: SectionEdit[]): T | string {
+  if (!edits.every((edit) => item.sections.some((s) => s.id === edit.id))) return 'No such section.'
+  if (new Set(edits.map((edit) => edit.id)).size !== edits.length) return 'Name each section once.'
+  let changed = false
+  const sections: T['sections'] = []
+  for (const section of item.sections) {
+    const edit = edits.find((e) => e.id === section.id)
+    if (!edit) {
+      sections.push(section)
+      continue
+    }
+    const kept = edit.slides.flatMap((slide) => slide.id ?? [])
+    if (new Set(kept).size !== kept.length || !kept.every((id) => section.slides.some((slide) => slide.id === id))) return 'No such slide.'
+    let last = Math.max(0, ...section.slides.map((slide) => slideNumber(slide.id)))
+    const slides = edit.slides.map((slide) => {
+      const old = section.slides.find((s) => s.id === slide.id)
+      if (old && keepsLines(old.content.lines, slide.lines)) return old
+      return { ...old, id: old?.id ?? `${section.id}-${++last}`, content: { type: 'text' as const, lines: slideText(slide.lines) }, edited: true }
+    })
+    if (slides.some((slide) => !slide.content.lines.length)) return 'A slide needs at least one line.'
+    changed ||= slides.length !== section.slides.length || slides.some((slide, i) => slide !== section.slides[i])
+    if (slides.length) sections.push({ ...section, slides })
+  }
+  if (!sections.length) return 'Keep at least one slide.'
+  return changed ? { ...item, sections, arrangement: item.arrangement.filter((id) => sections.some((s) => s.id === id)) } : item
+}
+
+/** The library song after `before` became `after`: only the slides that changed, so edits kept to this service stay out. */
+export function librarySlides(song: SongItem, before: SongItem, after: SongItem): SongItem {
+  const sections = before.sections.flatMap((old, i) => {
+    const own = song.sections[i]
+    const now = after.sections.find((s) => s.id === old.id)
+    if (!own || !now) return []
+    const numbers = slideNumbers(now.slides)
+    const slides = now.slides.map((slide, n) => ({ ...(own.slides[old.slides.indexOf(slide)] ?? slide), id: `${own.id}-${numbers[n]}` }))
+    return [{ ...own, slides }]
+  })
+  const arrangement = song.arrangement.filter((id) => sections.some((s) => s.id === id))
+  // Library sections are numbered by place, so they are numbered again after one goes.
+  const renumbered = copySong({ ...song, sections, arrangement }, song.id)
+  return { ...song, sections: renumbered.sections, arrangement: renumbered.arrangement }
+}
+
 export function countdownTime(seconds: unknown, until: unknown) {
   if (until === undefined && typeof seconds === 'number' && Number.isSafeInteger(seconds) && seconds > 0) {
     return { mode: 'duration' as const, seconds }
@@ -105,17 +177,20 @@ export function copySong(song: SongItem, id: string): SongItem {
   const sectionIds = new Map(song.sections.map((section, i) => [section.id, id + '-s' + (i + 1)]))
   const sections = song.sections.map(section => {
     const sectionId = sectionIds.get(section.id) ?? section.id
+    const numbers = slideNumbers(section.slides)
     return {
       id: sectionId, name: section.name,
-      slides: section.slides.map(({ background: _media, ...slide }, i) => ({ ...slide, id: sectionId + '-' + (i + 1) })),
+      slides: section.slides.map(({ background: _media, ...slide }, i) => ({ ...slide, id: sectionId + '-' + numbers[i] })),
     }
   })
   const arrangement = song.arrangement.flatMap(key => sectionIds.get(key) ?? [])
-  return { kind: 'song', id, title: song.title, linesPerSlide: song.linesPerSlide, themeId: song.themeId, sections, arrangement }
+  return { kind: 'song', id, title: song.title, linesPerSlide: song.linesPerSlide, themeId: song.themeId, sections, arrangement,
+    ...(song.credits && { credits: song.credits }) }
 }
 
-export const songIdentity = (item: SongItem) => JSON.stringify([item.title.trim().toLowerCase(),
-    item.sections.map(section => section.slides.flatMap(slide => slide.content.lines))])
+const wordsOf = (item: SongItem) => item.sections.map(section => section.slides.flatMap(slide => slide.content.lines))
+
+export const songIdentity = (item: SongItem) => JSON.stringify([item.title.trim().toLowerCase(), wordsOf(item)])
 
 export function catalogSong(library: SongItem[], song: SongItem) {
   const key = songIdentity(song)
@@ -125,4 +200,17 @@ export function catalogSong(library: SongItem[], song: SongItem) {
     library: match ? library : [...library, copySong(song, libraryId)],
     song: { ...song, libraryId },
   }
+}
+
+/** Finds an imported song in the library: the same title and words, else the same CCLI number, title or words. */
+export function matchSong(library: SongItem[], { title, lyrics, linesPerSlide, credits }: ParsedSong): SongMatch {
+  const song = songFromLyrics('import', title, lyrics, linesPerSlide)
+  if (typeof song === 'string') return { kind: 'new' }
+  const same = library.find(entry => songIdentity(entry) === songIdentity(song))
+  if (same) return { kind: 'same', title: same.title }
+  const name = song.title.trim().toLowerCase()
+  const other = library.find(entry => credits.ccli && entry.credits?.ccli === credits.ccli) ??
+    library.find(entry => entry.title.trim().toLowerCase() === name) ??
+    library.find(entry => JSON.stringify(wordsOf(entry)) === JSON.stringify(wordsOf(song)))
+  return other ? { kind: 'different', title: other.title } : { kind: 'new' }
 }

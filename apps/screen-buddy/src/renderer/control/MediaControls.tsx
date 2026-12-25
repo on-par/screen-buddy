@@ -2,13 +2,14 @@
 // Thin: it renders views from main and sends actions.
 import { useEffect, useState, type PointerEvent } from 'react'
 import type { AudioView } from '../../shared/audio'
+import { MusicToggle } from './MusicBar'
 import { VideoEndPicker } from './VideoEndPicker'
 import { clockText, positionAt } from '../../shared/media'
 import type { ActionResult } from '../../shared/model'
 import type { ControlView, VideoView } from '../../shared/view'
 import { warn } from '../../shared/warn'
 import { ToneButton } from './ToneButton'
-import { act, type RequestChange } from './parts'
+import { act, useNow, type RequestChange } from './parts'
 import { media, mediaUsers } from './Preview'
 import './media.css'
 
@@ -25,17 +26,6 @@ export function useAudioView(): AudioView | null {
     void window.media.audioView().then(setView, (error: unknown) => warn('audio-view', error))
   }, [])
   return view
-}
-
-/** Ticks while a media cue is live so the time remaining counts down. */
-function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!active) return undefined
-    const timer = setInterval(() => setNow(Date.now()), 250)
-    return () => clearInterval(timer)
-  }, [active])
-  return now
 }
 
 function Volume({ label, value, change, disabled = false }: {
@@ -180,6 +170,7 @@ function Transport({ video, audio, onAir, cleared }: { video: VideoView; audio: 
         </div>
       )}
       {!video.audioOnly && <VideoEndPicker itemId={video.itemId} slideId={video.slideId} end={video.end ?? 'hold'} />}
+      {video.audioOnly && <MusicToggle itemId={video.itemId} slideId={video.slideId} on={video.music === true} />}
       <Volume label="Volume" value={video.volume} change={volume =>
         void act({ type: 'set_cue_video', itemId: video.itemId, slideId: video.slideId, volume })} />
       {standby && <span className="small mute">{video.queued ? 'Audio starts at this position when you go live.' : 'Queue to start audio when you go live.'}</span>}

@@ -16,7 +16,18 @@ npm run dev --workspace screen-buddy
 
 Drag images, videos or audio from Finder onto the control window. Screen Buddy checks each file and appends playable cues in drop order, unless you drop on a slide or the media bin. Supported formats include PNG, JPEG, WebP, GIF, MP4, MOV, M4V, WebM, MP3, WAV, M4A, AAC, FLAC, OGG and Opus. Playback depends on the codec.
 
-Select a song in Show, then choose **Edit slides → Edit lyrics**. Change the words or choose one to four lines per slide. Review the new slide breaks before saving to this service or updating the library song. Take another cue before editing the song currently on air.
+Right-click a slide in Show to edit its text, add a slide after it, duplicate it or delete it. **Edit slides** opens every slide of the song or text item: change words, add, duplicate, split at the cursor or delete, then save them together. Both work during a service. Typing never reaches the audience. When the slide on screen has changes, the button turns red and reads **Update screen** or **Save and update screen**, and the audience sees them when you press it. Use **Back** and **Next** at the top of the editor to keep the service moving. The slide on screen can't be deleted until you take another. Edits stay in this service unless you tick **Also update the song library**.
+
+To paste a new version of a song's words or change its lines per slide (one to four), choose **Edit slides → Lyrics and order… → Edit lyrics**. Review the new slide breaks before saving to this service or updating the library song. This rebuilds every slide, so take another cue first if the song is on air.
+
+To bring songs over, choose **Import songs** in Build, or **Song library → Import songs…** in Show, and pick one or more files:
+
+- **ProPresenter**: export songs as text (`.txt`). Group labels such as Verse 1 become sections, and blank lines stay slide breaks, up to four lines a slide. A `Title:` line starts a song, so one file can hold many. Without one, the file name is the title. Native `.pro` files, backgrounds and formatting do not import.
+- **SongSelect**: download the lyrics as `.txt` or `.usr`. Authors, copyright and the CCLI song number are saved with the song.
+
+Review the songs before adding them. Importing never overwrites a library song: identical songs are skipped, and one with the same CCLI number, title or words is left out unless you tick it.
+
+In Show, choose **Add item → Scripture** and type a reference such as `John 3:16-18`, `1 cor 13` or `Psalm 23`. **Preview** shows the passage as slides, each with its verses and translation. **Add to service** puts them after the selected item without changing what is live. The text is the [Berean Standard Bible](apps/screen-buddy/resources/bible/README.md), which is in the public domain and works offline.
 
 Use **File → Save** (⌘S) or **Save As** (⇧⌘S) to create a portable `.screenbuddy` file with the service order, songs, text, countdown items, styles, transitions, media and backgrounds. Finish applying edits before saving. Fonts must be available on the destination Mac.
 
@@ -36,8 +47,10 @@ The new service is a separate copy. **Save** asks where to put it, and editing i
 - Select a song and choose **Background… → This song** in the bin to pick an image or muted looping video from disk. **Use default** removes that song’s override. **All songs** changes the default for songs without an override.
 - Preview **Dim** from 0% to 80% for **This song** or **All songs**, then choose **Apply dim**. To remove dimming, choose **No dim** and apply it.
 - Open **Layers → Opacity** to adjust Background, Slide, Lower third and Overlay independently. Changes appear immediately on live screens. Click a percentage to restore that layer to 100%.
+- Choose **Lower third** in the Layers dock to prepare names ahead of time. **Save for later** keeps one on this Mac for every service without showing it. Choose a saved name to show it, or replace the one on screen. Set **Hide after** to take it down by itself after that many seconds, counted from when it shows and again from **Go Live**. Restoring it starts the time again.
 - While off air, choose a sound output and start with the master volume low. In **Check Service** or **Settings** (⌘,), choose **Play test tone** to hear a 440 Hz tone for 1.5 seconds. Going live stops the tone.
 - Choose a sound output before playing audio. Taking an audio cue replaces the slide and keeps the background and overlays. Audio waits off air at the queued position until **Go Live**. Use **Unqueue** to prevent that start. Taking another cue stops the previous track. Clearing the Slide layer pauses it.
+- For background music, take or select an audio cue and turn on **Keep playing across slides**. The track repeats while you change slides, clear layers or switch views. Use **Fade out** (five seconds) or **Stop** (immediate) in the toolbar. **Keep playing** cancels a fade. Music goes quiet under a video or audio cue with its own sound, even while that cue is paused, and returns when it ends or you take another cue. End show stops the music. To turn the setting off while the music plays under another slide, stop the music first.
 - Drag the video or audio timeline to preview the destination time. Release to seek or press Escape to cancel. With the timeline focused, use the left and right arrows for one second or hold Shift for five seconds. K toggles playback or queuing, R restarts and M toggles sound.
 - Select a video and set **At end** to **Hold last frame** (the default), **Loop**, **Clear slide** or **Next cue**. The setting applies in rehearsal and live. **Next cue** holds the last frame if the video ends the service.
 - Open **Timers** to start a preset or save a duration or local deadline in the service. One timer at a time occupies the overlay on Full and Stage screens. **Hide** keeps it counting. Duration timers can pause and resume. A deadline counts down to the next occurrence of the chosen local time.
@@ -50,7 +63,7 @@ A Stage screen shows the current words large, plus the parts you choose. Open th
 - **Sermon** shows the next slide, the item's speaker notes, the clock and a running countdown.
 - Turn single parts on or off below the two views. Each Stage screen keeps its own choice on this Mac.
 
-Speaker notes come from **Import notes**. While there is a Stage screen, **Stage message** on the toolbar sends a private line to one or all of them, until you dismiss it or for a set time. Notes and stage messages never appear on Full screens.
+Speaker notes come from **Import sermon** in Build. While there is a Stage screen, **Stage message** on the toolbar sends a private line to one or all of them, until you dismiss it or for a set time. Notes and stage messages never appear on Full screens.
 
 ## Watch from a phone or laptop
 
@@ -90,9 +103,12 @@ The adapter trusts the supplied certificate and forwards commands in order. Turn
 
 - Inspect the service with `get_show`, then pass an `itemId` to `list_cues` for slide text and zero-based cue indices.
 - Use `search_library`, `add_library_song` or `add_song_from_lyrics` to prepare the service. Added songs are saved without going live.
+- Use `preview_scripture` with a `reference` such as `John 3:16-18` to read a passage as slides, then `add_scripture` to add it without going live.
 - Use `go_to_cue` with `itemId` and `cueIndex`, or step with `next` and `prev`.
 - Use `control_media` with a `command` of `play`, `pause` or `restart`. Use `seek_media` with the active `itemId` and whole `seconds`. Read the playhead and timer with `get_show`.
+- Use `control_music` with a `command` of `fade_out`, `keep` or `stop` for music that plays across slides. `get_show` reports it as `music`.
 - Use `start_service_timer` with a countdown `itemId` or `set_countdown_paused` with a boolean `paused` for a duration timer.
+- Use `list_lower_thirds` and pass a `lowerThirdId` to `show_saved_lower_third` to show a name saved in the Layers dock.
 - Use `set_lower_third`, `set_message`, `set_clock` or `start_countdown`. The operator can also choose **Lower third** or **Overlay** in the Layers dock.
 - Use `set_stage_message` with `text` and `seconds` (0 keeps it up) for a private line on Stage screens, and `clear_stage_message` to remove it.
 - Use `clear_layer` and `restore_layer` with a `layer` of `background`, `slide`, `lowerThird` or `overlay`. `clear_all` hides every layer while leaving the show running.
@@ -109,4 +125,4 @@ Runs typecheck, lint (oxlint), unit tests with an 80% line-coverage gate, the El
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The bundled Berean Standard Bible text is in the public domain. See its [source and licence](apps/screen-buddy/resources/bible/README.md).

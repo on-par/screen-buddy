@@ -82,6 +82,9 @@ export class RelinkMedia {
     replace(service)
     // The replacement may already be in the bin: keep it once.
     if (service.mediaBin) service.mediaBin = service.mediaBin.filter((entry, i, bin) => bin.findIndex(b => b.file.path === entry.file.path) === i)
+    // A lower third holds no media. Keeping the same one means relinking never starts or restarts its hide time.
+    const lowerThird = state.service.layers.find(layer => layer.kind === 'lowerThird')
+    service.layers = service.layers.map(layer => layer.kind === 'lowerThird' ? lowerThird ?? layer : layer)
     return { ok: true, state: { ...state, service, video, changedAt: now, undo: [], redo: [] } }
   }
 }

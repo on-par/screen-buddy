@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Helpers for the sharded mutation stage in .github/workflows/ci.yml.
+#   scripts/mutation-shards shard <i> <n>   print the --mutate list for shard i of n
+#   scripts/mutation-shards gate <n> <dir>  merge the n shard JSON reports and enforce thresholds.break
+# Shards split the "mutate" list by file size (largest first, each file to the lightest shard),
+# so every mutated file lands in exactly one shard and new files are picked up automatically.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+case "${1:-}" in
+  shard)
+    node -e '
+      const fs = require("fs");
+      const path = require("path");
+      const app = "apps/screen-buddy";
+      const mutate = JSON.parse(fs.readFileSync(path.join(app, "stryker.config.json"), "utf8")).mutate;
+      const i = Number(process.argv[1]);
+      const n = Number(process.argv[2]);
+      const die = (m) => { console.error("mutation-shards: " + m); process.exit(1); };
+      if (!Array.isArray(mutate) || mutate.some((f) => /[*?{}[\]!]|:\d/.test(f))) die("stryker.config.json \"mutate\" must be a list of plain file paths");
+      if (!(n >= 1 && i >= 1 && i <= n)) die("bad shard " + i + "/" + n);
+      const shards = Array.from({ length: n }, () => ({ size: 0, files: [] }));
+      const sized = mutate.map((file) => ({ file, size: fs.statSync(path.join(app, file)).size }));
+      sized.sort((a, b) => b.size - a.size || a.file.localeCompare(b.file));
+      for (const { file, size } of sized) {
+        const lightest = shards.reduce((best, s) => (s.size < best.size ? s : best));
+        lightest.files.push(file);
+        lightest.size += size;
+      }
+      const files = shards[i - 1].files;
+      if (files.length === 0) die("shard " + i + "/" + n + " has no files");
+      console.log(files.join(","));
+    ' "$2" "$3"
+    ;;
+  gate)
+    node -e '
+      const fs = require("fs");
+      const path = require("path");
+      const config = JSON.parse(fs.readFileSync("apps/screen-buddy/stryker.config.json", "utf8"));
+      const mutate = config.mutate;
+      const n = Number(process.argv[1]);
+      const dir = process.argv[2];
+      const die = (m) => { console.error("mutation-shards: " + m); process.exit(1); };
+      const reports = fs.readdirSync(dir, { recursive: true }).filter((p) => p.endsWith(".json")).map((p) => path.join(dir, p));
+      if (reports.length !== n) die("expected " + n + " shard reports in " + dir + ", found " + reports.length);
+      const seen = new Set();
+      const count = { Killed: 0, Timeout: 0, Survived: 0, NoCoverage: 0 };
+      for (const report of reports) {
+        const files = JSON.parse(fs.readFileSync(report, "utf8")).files;
+        for (const file of Object.keys(files)) {
+          if (seen.has(file)) die(file + " appears in two shard reports");
+          seen.add(file);
+          for (const mutant of files[file].mutants) {
+            if (mutant.status === "Pending") die(file + " has a mutant that was not tested");
+            if (mutant.status in count) count[mutant.status]++;
+          }
+        }
+      }
+      const missing = mutate.filter((f) => !seen.has(f));
+      const extra = [...seen].filter((f) => !mutate.includes(f));
+      if (missing.length || extra.length) die("shard reports do not match \"mutate\" (missing: " + (missing.join(", ") || "none") + "; unexpected: " + (extra.join(", ") || "none") + ")");
+      // Same formula as Stryker: detected = killed + timeout, valid = detected + survived + no coverage.
+      const detected = count.Killed + count.Timeout;
+      const valid = detected + count.Survived + count.NoCoverage;
+      const score = valid > 0 ? (detected / valid) * 100 : 100;
+      const breaking = config.thresholds ? config.thresholds.break : null;
+      console.log("Merged " + n + " shards, " + seen.size + " files: killed " + count.Killed + ", timeout " + count.Timeout + ", survived " + count.Survived + ", no coverage " + count.NoCoverage);
+      if (typeof breaking !== "number") {
+        console.log("Mutation score " + score.toFixed(2) + "; no break threshold configured");
+      } else if (score < breaking) {
+        die("mutation score " + score.toFixed(2) + " is under the break threshold " + breaking);
+      } else {
+        console.log("Mutation score " + score.toFixed(2) + " is greater than or equal to break threshold " + breaking);
+      }
+    ' "$2" "$3"
+    ;;
+  *)
+    echo "usage: scripts/mutation-shards shard <i> <n> | gate <n> <dir>" >&2
+    exit 2
+    ;;
+esac

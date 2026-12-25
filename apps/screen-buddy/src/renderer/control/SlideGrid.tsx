@@ -1,3 +1,4 @@
+import { MusicToggle } from './MusicBar'
 import { useEffect, useRef, useState } from 'react'
 import { AUDIO_ON_SLIDE } from '../../shared/media'
 import type { ControlView, CueView, ItemView } from '../../shared/view'
@@ -13,10 +14,11 @@ const PILLS = { live: 'LIVE', selected: 'PREVIEW', next: 'NEXT', '': '' }
 type PutMedia = (cue: { itemId: string; slideId: string }, path: string) => void
 
 /** One slide: click it to take it, drop a picture or video on it to put that behind its words. */
-function SlideTile({ item, cue, state, putMedia, clearMedia, onError }: {
+function SlideTile({ item, cue, state, onSlideMenu, putMedia, clearMedia, onError }: {
   item: ItemView
   cue: CueView
   state: TileState
+  onSlideMenu: (cue: { itemId: string; slideId: string }, x: number, y: number) => void
   putMedia: PutMedia
   clearMedia: (cue: { itemId: string; slideId: string }) => void
   onError: (message: string) => void
@@ -63,6 +65,11 @@ function SlideTile({ item, cue, state, putMedia, clearMedia, onError }: {
         className={`cue ${state}`}
         aria-label={`Cue ${cue.number} ${cue.section}`}
         aria-current={current ? 'true' : undefined}
+        onContextMenu={(event) => {
+          if (cue.media) return
+          event.preventDefault()
+          onSlideMenu({ itemId: item.id, slideId: cue.slideId }, event.clientX, event.clientY)
+        }}
         onClick={() => void act({ type: 'go_to_cue', itemId: item.id, cueIndex: cue.cueIndex })}
       >
         <div className="thumb">
@@ -90,13 +97,15 @@ export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onPas
   nextShaking: boolean
   mediaOpen: boolean
   onMedia: () => void
-  onEdit: () => void
+  onEdit: (itemId: string) => void
   onPaste: () => void
+  onSlideMenu: (cue: { itemId: string; slideId: string }, x: number, y: number) => void
   putMedia: PutMedia
   clearMedia: (cue: { itemId: string; slideId: string }) => void
   onError: (message: string) => void
 }) {
   const item = view.items.find((i) => i.id === view.selectedItemId)
+  const selectedMusic = item?.cues.length === 1 ? item.cues[0]?.music : undefined
   const selectedVideo = item?.cues.length === 1 ? item.cues[0]?.video : undefined
   const liveHere = view.live?.itemId === item?.id ? view.live?.cueIndex : undefined
   const nextHere = view.next?.itemId === item?.id ? view.next?.cueIndex : undefined
@@ -110,7 +119,8 @@ export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onPas
           {item ? `${liveHere === undefined ? '–' : liveHere + 1} / ${item.cues.length}` : `${view.items.length} items`}
         </span>
         {(item?.kind === 'song' || item?.kind === 'text') &&
-          <button type="button" className="btn" onClick={onEdit}>Edit slides</button>}
+          <button type="button" className="btn" onClick={() => onEdit(item.id)}>Edit slides</button>}
+        {item && selectedMusic && view.video?.itemId !== item.id && <MusicToggle itemId={item.id} {...selectedMusic} />}
         {item && selectedVideo && liveHere === undefined && <VideoEndPicker itemId={item.id} {...selectedVideo} />}
         <div className={`next-up${nextShaking ? ' shake' : ''}`} aria-label="Next">
           <span className="kbd">Space</span>

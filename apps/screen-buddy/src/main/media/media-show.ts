@@ -18,9 +18,11 @@ import {
   type VideoClock,
   type VideoPlayback,
 } from '../../shared/media'
+import { isPageNumber } from '../../shared/deck'
 import { START_AHEAD_MS } from '../../shared/playback'
 import type { Cue } from '../cues'
 import type { Applied, ShowState } from '../show'
+import { applyMusic } from './music'
 
 /** A media item's cues: one per slide, each one file. */
 export const mediaCues = (item: MediaItem): Cue[] =>
@@ -28,13 +30,13 @@ export const mediaCues = (item: MediaItem): Cue[] =>
     itemId: item.id,
     cueIndex,
     slide,
-    sectionName: slide.content.media.kind === 'audio' ? 'Audio' : slide.content.media.kind === 'video' ? 'Video' : 'Image',
+    sectionName: slide.page ? `Page ${slide.page}` : slide.content.media.kind === 'audio' ? 'Audio' : slide.content.media.kind === 'video' ? 'Video' : 'Image',
   }))
 
 /** The words of a cue's slide; a media slide has none. */
 export const slideLines = (slide: Cue['slide']): string[] => (slide.content.type === 'text' ? slide.content.lines : [])
 
-const mediaSlide = (item: Item | undefined, slideId: string): MediaSlide | undefined =>
+export const mediaSlide = (item: Item | undefined, slideId: string): MediaSlide | undefined =>
   item?.kind === 'media' ? item.slides.find((s) => s.id === slideId) : undefined
 
 const textSlide = (item: Item, slideId: string): Slide | undefined =>
@@ -100,11 +102,11 @@ export const clockOf = (video: VideoPlayback, end?: VideoEnd): VideoClock =>
   video.playing ? { playing: true, startAt: video.startAt, ...(end === 'loop' && { loop: true }) }
     : { playing: false, position: video.position }
 
-/** Gives the live media layer its clock and lists the next cue's video to load ahead (Q-X 5). */
+/** Gives the live media layer its clock and lists the next cue's picture or video to load ahead (Q-X 5). */
 export function withMedia(layers: SnapshotLayer[], video: VideoPlayback | null, next: Cue | null, end?: VideoEnd): { layers: SnapshotLayer[]; preload?: string[] } {
   const timed = layers.map((l) => (l.kind === 'media' && video && l.media.kind === 'video' ? { ...l, clock: clockOf(video, end) } : l))
   const media = next?.slide.content.type === 'media' ? next.slide.content.media : null
-  return media?.kind === 'video' ? { layers: timed, preload: [mediaUrl(media.path)] } : { layers: timed }
+  return media && media.kind !== 'audio' ? { layers: timed, preload: [mediaUrl(media.path)] } : { layers: timed }
 }
 
 const fromSpec = (spec: BackgroundSpec | null | undefined): FileRef | undefined =>
@@ -170,6 +172,9 @@ export function isSpec(value: unknown): value is BackgroundSpec {
   return ok && typeof dim === 'number' && dim >= 0 && dim <= 0.8
 }
 
+const isDeckPage = (value: unknown): boolean =>
+  isRecord(value) && isPageNumber(value['page']) && isFile(value['file']) && value['file'].kind === 'image'
+
 /** The fields each media action needs; actions arrive over IPC, so none is trusted before it is checked. */
 export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, unknown>) => boolean> = {
   add_media: isBinMedia,
@@ -177,6 +182,7 @@ export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, u
   remove_from_bin: (a) => isText(a['path']),
   add_bin_cue: (a) => isText(a['path']) && (a['before'] === undefined || a['before'] === null || isText(a['before'])),
   set_slide_background: (a) => isText(a['itemId']) && isText(a['slideId']) && (a['spec'] === null || isSpec(a['spec'])),
+  add_deck: (a) => isText(a['title']) && (a['after'] === null || isText(a['after'])) && Array.isArray(a['pages']) && a['pages'].every(isDeckPage),
   set_item_background: (a) => isText(a['itemId']) && (a['spec'] === null || isSpec(a['spec'])),
   set_default_background: (a) => a['spec'] === null || isSpec(a['spec']),
   play_video: () => true,
@@ -189,8 +195,12 @@ export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, u
     isText(a['slideId']) &&
     (a['end'] === undefined || isVideoEnd(a['end'])) &&
     (a['fit'] === undefined || a['fit'] === 'fit' || a['fit'] === 'fill') &&
+    (a['music'] === undefined || typeof a['music'] === 'boolean') &&
     (a['sound'] === undefined || typeof a['sound'] === 'boolean') &&
     (a['volume'] === undefined || isUnit(a['volume'])),
+  fade_out_music: () => true,
+  keep_music: () => true,
+  stop_music: () => true,
 }
 
 /**
@@ -199,7 +209,7 @@ export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, u
  */
 export function pageMayAct(action: unknown, service: Service): boolean {
   if (!isRecord(action)) return true
-  if (action['type'] === 'add_media' || action['type'] === 'add_to_bin') return false
+  if (action['type'] === 'add_media' || action['type'] === 'add_to_bin' || action['type'] === 'add_deck') return false
   const setsBackground = ['set_default_background', 'set_item_background', 'set_slide_background'].some((type) => type === action['type'])
   if (!setsBackground || !isSpec(action['spec'])) return true
   const { media } = action['spec']
@@ -270,7 +280,7 @@ export function slideDrop({ onAir, service }: ShowState, file: FileRef, itemId: 
 }
 
 /** Applies a media action (already shape-checked). */
-export function applyMedia(state: ShowState, action: MediaAction, now: number): Applied {
+export function applyMedia(state: ShowState, action: Exclude<MediaAction, { type: 'add_deck' }>, now: number): Applied {
   const { service } = state
   switch (action.type) {
     case 'add_media': {
@@ -349,11 +359,16 @@ export function applyMedia(state: ShowState, action: MediaAction, now: number): 
       const slide = mediaSlide(item, action.slideId)
       if (!item || item.kind !== 'media' || !slide || (!slide.video && (!action.fit || action.volume !== undefined || action.sound !== undefined))) return fail('No such video cue.')
       if (slide.content.media.kind === 'audio' && action.fit) return fail('Audio has no picture fit.')
+      if (action.music !== undefined && slide.content.media.kind !== 'audio') return fail('Only audio can keep playing across slides.')
       if (action.end && (slide.content.media.kind !== 'video' || !slide.video)) return fail('Choose a video for an end mode.')
-      const video = slide.video && { ...slide.video, ...(action.end && { end: action.end }), ...(action.sound !== undefined && { sound: action.sound }), ...(action.volume !== undefined && { volume: action.volume }) }
+      const video = slide.video && { ...slide.video, ...(action.music !== undefined && { music: action.music }), ...(action.end && { end: action.end }), ...(action.sound !== undefined && { sound: action.sound }), ...(action.volume !== undefined && { volume: action.volume }) }
       const slides = item.slides.map((s) => (s.id === slide.id ? { ...s, ...(video && { video }), ...(action.fit && { fit: action.fit }) } : s))
       const items = service.items.map((i) => (i.id === item.id ? { ...item, slides } : i))
       let playback = state.video
+      if (action.music && playback?.playing && playback.itemId === item.id && playback.slideId === slide.id && now >= playback.startAt + playback.duration * 1000) {
+        // A finished track must not start again just because it was marked as music.
+        playback = { itemId: item.id, slideId: slide.id, duration: playback.duration, playing: false, position: playback.duration }
+      }
       if (action.end && playback?.playing && playback.itemId === item.id && playback.slideId === slide.id) {
         const previous = slide.video?.end ?? 'hold'
         const position = positionAt(clockOf(playback, previous), playback.duration, now)
@@ -367,6 +382,10 @@ export function applyMedia(state: ShowState, action: MediaAction, now: number): 
       }
       return { ok: true, state: { ...state, service: { ...service, items }, video: playback } }
     }
+    case 'fade_out_music':
+    case 'keep_music':
+    case 'stop_music':
+      return applyMusic(state, action.type, now)
     default: {
       if (!state.video) return fail('No video or audio cue is live.')
       if (action.type === 'seek_video' && action.itemId !== undefined &&

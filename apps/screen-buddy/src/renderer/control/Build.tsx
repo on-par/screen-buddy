@@ -5,6 +5,7 @@ import { keepArrangement, splitLyrics, type LinesPerSlide } from '../../shared/l
 import type { Snapshot } from '../../shared/model'
 import type { ControlView, ItemView } from '../../shared/view'
 import { SongScope, type SongEdit } from './SongScope'
+import { useSongImport } from './SongImport'
 import { MusicIcon } from './icons'
 import { act, Popover } from './parts'
 import { Preview } from './Preview'
@@ -199,10 +200,11 @@ export function Build({
   mode: 'new' | 'item'
   setMode: (mode: 'new' | 'item') => void
   draftSlide: (lines: string[]) => Snapshot['layers'][number]
-  /** Opens Import notes (spec 9.1). */
+  /** Opens the import box (spec 9.1, issue 15). */
   onImport: () => void
 }) {
   const [error, setError] = useState<string | null>(null)
+  const songImport = useSongImport()
   const [editingSong, setEditingSong] = useState<ItemView | null>(null)
   const item = mode === 'item' ? (view.items.find((i) => i.id === view.selectedItemId) ?? null) : null
   const [pending, setPending] = useState<SongEdit | null>(null)
@@ -250,7 +252,8 @@ export function Build({
         <div className="paper" aria-label="Lyric paper">
           <div className="paper-head">
             <span className="mute">Pasted lyrics</span>
-            <button type="button" className="btn" onClick={onImport}>Import notes</button>
+            <button type="button" className="btn" onClick={onImport}>Import sermon</button>
+            <button type="button" className="btn" onClick={songImport.pick}>Import songs</button>
             <input
               aria-label="Song title"
               placeholder="Song title"
@@ -288,6 +291,7 @@ export function Build({
         </div>
       )}
 
+      {songImport.review}
       {editingSong && <LyricEditor item={editingSong} live={view.onAir && view.onScreen?.itemId === editingSong.id}
         close={() => setEditingSong(null)} />}
       {pending && <SongScope title={item?.title ?? ''} onChoose={scope => {

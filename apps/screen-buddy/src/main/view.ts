@@ -7,6 +7,7 @@ import { snapshotOf, visibleLayers } from './snapshot'
 import { fieldsOf, screenSnapshot } from './stage'
 import { backgroundFor, mediaLayer, mediaOf, slideLines, THEME_BACKGROUND } from './media/media-show'
 import { backgroundText, mediaLayerText, videoView } from './media/media-view'
+import { musicView } from './media/music'
 import { styleOf } from './styling'
 import { overlayPuck } from './overlays'
 
@@ -138,6 +139,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const nextItem = service.items.find((i) => i.id === next?.itemId)
   const onScreen = service.layers.find(l => l.kind === 'slide')?.content
   return {
+    documentId: state.documentId,
     ask: state.ask,
     media: mediaOf(service),
     onScreen: onScreen ? { itemId: onScreen.itemId, slideId: onScreen.slideId } : null,
@@ -166,6 +168,8 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
         ...(cue.slide.content.type === 'media' && { media: cue.slide.content.media.kind }),
         ...('video' in cue.slide && cue.slide.content.media.kind === 'video' &&
           { video: { slideId: cue.slide.id, end: cue.slide.video.end ?? 'hold' } }),
+        ...('video' in cue.slide && cue.slide.content.media.kind === 'audio' &&
+          { music: { slideId: cue.slide.id, on: cue.slide.video.music === true } }),
         ...('duration' in cue.slide && { duration: cue.slide.duration }),
       })),
       ...(item.kind === 'song' || item.kind === 'text' ? songParts(state, item) : { linesPerSlide: 1, sections: [], arrangement: [], style: null, notes: [] }),
@@ -204,10 +208,12 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
     lostChip: lostCount ? `${lostCount} screen${lostCount === 1 ? '' : 's'} lost` : null,
     banner: banner(screens),
     notice: state.notice,
+    lowerThirds: state.lowerThirds,
     review: state.review,
     serviceStyle: service.style ?? null,
     appStyle: state.appStyle,
     mediaCue: media && itemId ? { itemId, slideId: media.id, fit: media.fit ?? 'fit' } : null,
     video: videoView(state),
+    music: musicView(state),
   }
 }

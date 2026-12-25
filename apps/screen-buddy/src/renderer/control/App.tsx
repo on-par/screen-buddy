@@ -15,6 +15,7 @@ import { McpSettings } from './McpSettings'
 import { WatchSettings } from './WatchSettings'
 import { CheckService } from './CheckService'
 import { Timers } from './Timers'
+import { MusicBar } from './MusicBar'
 import { StageMessage } from './StageMessage'
 import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
@@ -26,6 +27,8 @@ import { Canvas, ScreenMenu, ScreenStrip } from './Screens'
 import { ImportBox, ReviewSheet, useNotesReader } from './NotesSheet'
 import { Ask } from './Ask'
 import './show.css'
+import { SlideTools, type SlideTool } from './SlideTools'
+import { DeckSheet } from './DeckSheet'
 
 type Tab = 'build' | 'show' | 'screens'
 function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio: ReturnType<typeof useAudioView>; view: ControlView; tab: Tab; setTab: (tab: Tab) => void; lines: LinesPerSlide | null; setLines: (n: LinesPerSlide) => void; onStyle: () => void }) {
@@ -57,6 +60,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
       </select>}
       <CheckService view={view} audio={audio} />
       <Timers view={view} />
+      <MusicBar music={view.music} audio={audio} />
       <StageMessage view={view} />
       <WatchSettings />
       <McpSettings />
@@ -176,14 +180,22 @@ export function App() {
   const [draft, setDraft] = useState<Draft>({ title: '', lyrics: '' })
   const [buildMode, setBuildMode] = useState<'new' | 'item'>('new')
   const [styling, setStyling] = useState(false)
+  // Another service may use the same ids: a slide draft belongs to the one it was opened in.
+  const [openTool, setOpenTool] = useState<{ tool: SlideTool; documentId: number } | null>(null)
+  const slideTool = openTool && openTool.documentId === view?.documentId ? openTool.tool : null
+  const setSlideTool = (tool: SlideTool | null) => setOpenTool(tool && view && { tool, documentId: view.documentId })
   // Notes import (spec 9.1): the Import notes box, then the review sheet once main has the notes.
   const [importing, setImporting] = useState(false)
   const showToast = useCallback((text: string) => setToast({ id: Date.now(), text }), [])
-  const reader = useNotesReader(showToast)
+  // A finished PDF deck under review (issue 15).
+  const [deck, setDeck] = useState<{ name: string; bytes: Uint8Array } | null>(null)
+  const openDeck = useCallback((name: string, bytes: Uint8Array) => setDeck({ name, bytes }), [])
+  const closeDeck = useCallback(() => setDeck(null), [])
+  const reader = useNotesReader(showToast, openDeck)
   const reviewing = useRef(false)
   useEffect(() => {
-    reviewing.current = Boolean(view?.review)
-  }, [view?.review])
+    reviewing.current = Boolean(view?.review ?? deck)
+  }, [view?.review, deck])
   // Drop a notes file anywhere on the window (spec 9.1). Outside a review, it opens the review sheet.
   useEffect(() => {
     const over = (event: DragEvent) => event.preventDefault()
@@ -270,7 +282,7 @@ export function App() {
       // ⌘⇧I opens Import notes anywhere (spec 9.1).
       if (event.metaKey && event.shiftKey && event.key.toLowerCase() === 'i') {
         event.preventDefault()
-        if (!view.review) setImporting(true)
+        if (!view.review && !deck) setImporting(true)
         return
       }
       if (document.querySelector('[role="dialog"], dialog[open]')) return
@@ -305,7 +317,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, shakeNext, styling, tab])
+  }, [view, deck, shakeNext, styling, tab])
 
   if (!view) return null
   // The song being styled: the selected one, except while a new song is being pasted in Build.
@@ -357,7 +369,8 @@ export function App() {
           </div>
           <main className={`show-main${view.banner || audio?.status === 'missing' ? ' with-banner' : ''}${view.banner && audio?.status === 'missing' ? ' two' : ''}`}>
             <SlideGrid view={view} nextShaking={nextShaking} mediaOpen={mediaOpen} onMedia={toggleMedia} putMedia={putMedia}
-              clearMedia={clearMedia} onError={showToast} onEdit={() => openBuild('item')} onPaste={() => openBuild('new')} />
+              clearMedia={clearMedia} onError={showToast} onEdit={(itemId) => setSlideTool({ kind: 'editor', itemId, slideId: view.onScreen?.itemId === itemId ? view.onScreen.slideId : null })}
+              onSlideMenu={({ itemId, slideId }, x, y) => setSlideTool({ kind: 'menu', itemId, slideId, x, y })} onPaste={() => openBuild('new')} />
             <NowPlaying view={view} audio={audio} request={request} />
             {mediaOpen && <MediaBin view={view} request={request} onError={showToast} putMedia={putMedia} onClose={toggleMedia} />}
             <footer className="status-line">
@@ -369,6 +382,16 @@ export function App() {
       )}
       {settings && <Settings audio={audio} live={view.onAir} onClose={() => setSettings(false)} />}
       {liveConfirm}
+      {slideTool && (
+        <SlideTools tool={slideTool} view={view} setTool={setSlideTool}
+          say={(text, undo) => setToast({ id: Date.now(), text, ...(undo && { undo }) })}
+          onBuild={() => {
+            // Next in the editor may have moved the selection to another item.
+            void act({ type: 'select_item', itemId: slideTool.itemId })
+            setSlideTool(null)
+            openBuild('item')
+          }} />
+      )}
       {styling && (
         <StylePanel
           view={view}
@@ -390,6 +413,7 @@ export function App() {
           }}
         />
       )}
+      {deck && <DeckSheet view={view} name={deck.name} bytes={deck.bytes} onClose={closeDeck} />}
       {toast && <Toast key={toast.id} text={toast.text} undo={toast.undo === true} />}
       {view.ask && <Ask key={view.ask.id} ask={view.ask} />}
     </>
