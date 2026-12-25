@@ -1,4 +1,4 @@
-# ADR-012: Updates, signing and notarization on macOS
+# ADR-013: Updates, signing and notarization on macOS
 
 Status: accepted
 
@@ -15,7 +15,7 @@ Volunteers will not watch a releases page, so the app has to offer new versions 
 - **"Ready" waits for Squirrel.Mac**, not for electron-updater's own `update-downloaded`. That event comes before macOS has checked the signature, so a refused update would have offered a restart that did nothing.
 - **During the restart, only the updater quits the app.** Quitting first would install the update but not reopen the app.
 - **Only the packaged app updates**, and never with `SCREEN_BUDDY_E2E=1` or `SCREEN_BUDDY_HEADLESS=1`.
-- **Builds are unsigned unless told otherwise.** `package.json` holds the hardened runtime and three entitlements; a release passes `-c.mac.identity="Name (TEAM)"` and `-c.mac.notarize=true`. electron-builder staples the app before it makes the `.dmg`, so `build/afterAllArtifactBuild.cjs` notarizes and staples the `.dmg` itself. The `.dmg` is left out of `latest-mac.yml`, since stapling changes its bytes.
+- **Builds are unsigned unless told otherwise.** `package.json` holds the hardened runtime and three entitlements; a release passes `-c.mac.identity="Name (TEAM)"`, `-c.mac.notarize=true` and `-c.forceCodeSigning=true` (without it, electron-builder only warns when it can't sign). electron-builder staples the app before it makes the `.dmg`, so `build/afterAllArtifactBuild.cjs` notarizes and staples the `.dmg` itself, and stops the build when it has no login for that. The `.dmg` is left out of `latest-mac.yml`, since stapling changes its bytes.
 
 ## Consequences
 

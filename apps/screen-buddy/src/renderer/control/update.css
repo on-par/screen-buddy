@@ -7,8 +7,7 @@
 .update-card :is(h2, h3, p, ul) { margin: 0; }
 .update-card h2 { font: var(--type-heading); }
 .update-card h3 { font: var(--type-small); color: var(--color-mute); }
-.update-card p { color: var(--color-mute); }
-.update-card .url { overflow-wrap: anywhere; user-select: text; }
+.update-card p { color: var(--color-mute); overflow-wrap: anywhere; user-select: text; }
 .update-card ul { max-height: 160px; overflow: auto; padding-left: var(--space-16); overflow-wrap: anywhere; }
 .update-card progress { width: 100%; accent-color: var(--color-accent); }
 .update-card .buttons { display: flex; justify-content: flex-end; gap: var(--space-8); margin-top: var(--space-4); }

@@ -3,10 +3,10 @@
 const { execFileSync } = require('node:child_process')
 const path = require('node:path')
 
-/** @param {{ artifactPaths: string[]; configuration: { mac?: { identity?: string | null } | null } }} result */
+/** @param {{ artifactPaths: string[]; configuration: { mac?: import('../src/release/dmg-notarization.ts').MacBuild | null } }} result */
 module.exports = async function afterAllArtifactBuild({ artifactPaths, configuration }) {
   const { planDmgNotarization, redact } = await import('../src/release/dmg-notarization.ts')
-  const plan = planDmgNotarization(artifactPaths, process.env, configuration.mac?.identity)
+  const plan = planDmgNotarization(artifactPaths, process.env, configuration.mac ?? {})
   if (!plan.notarize) {
     console.log(`  • skipped .dmg notarization  reason=${plan.reason}`)
     return []

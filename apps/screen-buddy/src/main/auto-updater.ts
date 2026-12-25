@@ -1,4 +1,4 @@
-// App updates (ADR-012): one check at launch, "Check for Updates…", the download and the restart. electron-updater reads
+// App updates (ADR-013): one check at launch, "Check for Updates…", the download and the restart. electron-updater reads
 // the GitHub release feed and checks its sha512; Squirrel.Mac then checks the signature and swaps the app. Both are
 // passed in, so index.ts is the only file that touches the real ones.
 import { noteLines, type UpdateEvent, type UpdateInfo } from '../shared/update'
@@ -51,10 +51,15 @@ export interface Updates {
 export const mayUpdate = (env: Record<string, string | undefined>, isPackaged: boolean): boolean =>
   isPackaged && env['SCREEN_BUDDY_E2E'] !== '1' && env['SCREEN_BUDDY_HEADLESS'] !== '1'
 
+/** Verifying: the file is here, and macOS is checking its signature. */
+type Phase = 'idle' | 'downloading' | 'verifying' | 'ready' | 'installing'
+
 export function autoUpdates({ updater, squirrel, currentVersion, send, installFailed }: UpdateDeps): Updates {
-  let phase: 'idle' | 'downloading' | 'ready' | 'installing' = 'idle'
+  let phase: Phase = 'idle'
+  /** Asked again after an await, when the phase may have moved on. */
+  const at = (now: Phase) => phase === now
   let found: UpdateInfo | null = null
-  let checking = false
+  let check: Promise<unknown> | null = null
   let silent = true
   let lastError: unknown
 
@@ -67,16 +72,22 @@ export function autoUpdates({ updater, squirrel, currentVersion, send, installFa
   const fail = (error: unknown) => {
     if (error === lastError) return
     lastError = error
-    if (phase === 'downloading' || phase === 'installing') {
-      const wasInstalling = phase === 'installing'
+    const failed = phase
+    if (failed === 'downloading') {
       phase = 'idle'
-      warn(wasInstalling ? 'update-install' : 'update-download', error)
+      warn('update-download', error)
       send({ type: 'download-failed' })
-      if (wasInstalling) installFailed()
+      return
+    }
+    if (failed === 'verifying' || failed === 'installing') {
+      phase = 'idle'
+      warn('update-install', error)
+      send({ type: 'install-failed' })
+      if (failed === 'installing') installFailed()
       return
     }
     warn('update-check', error)
-    if (checking && !silent) send({ type: 'check-failed' })
+    if (check && !silent) send({ type: 'check-failed' })
   }
 
   updater.on('update-available', ({ version, releaseNotes }) => {
@@ -92,7 +103,7 @@ export function autoUpdates({ updater, squirrel, currentVersion, send, installFa
   updater.on('error', fail)
   // Not electron-updater's own `update-downloaded`: that comes before Squirrel has checked the signature.
   squirrel.on('update-downloaded', () => {
-    if (phase !== 'downloading') return
+    if (phase !== 'downloading' && phase !== 'verifying') return
     phase = 'ready'
     send({ type: 'ready' })
   })
@@ -105,22 +116,34 @@ export function autoUpdates({ updater, squirrel, currentVersion, send, installFa
         return
       }
       // A manual check that joins the one at launch still gets its answer.
-      silent = quietly && (silent || !checking)
-      checking = true
+      silent = quietly && (silent || !check)
+      // A new attempt may fail with the same error object, and still needs its answer.
+      if (!check) lastError = undefined
       try {
-        await updater.checkForUpdates()
+        check = updater.checkForUpdates()
+        await check
       } catch (error) {
         fail(error)
       } finally {
-        checking = false
+        check = null
       }
     },
     async downloadUpdate() {
       if (phase !== 'idle' || !found) return
+      const starting: UpdateEvent = { type: 'downloading', receivedBytes: 0, totalBytes: 0, percent: 0 }
+      send(starting)
+      if (check) {
+        // Let a running check finish, so its failure or a newer version is not taken for this download's. It reports its own failure.
+        await Promise.allSettled([check])
+        if (!at('idle')) return
+        send(starting)
+      }
       phase = 'downloading'
-      send({ type: 'downloading', receivedBytes: 0, totalBytes: 0, percent: 0 })
+      lastError = undefined
       try {
         await updater.downloadUpdate()
+        // Squirrel may have answered already.
+        if (at('downloading')) phase = 'verifying'
       } catch (error) {
         fail(error)
       }

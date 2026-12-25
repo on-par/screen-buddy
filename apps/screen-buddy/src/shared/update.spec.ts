@@ -46,11 +46,22 @@ describe('the update card', () => {
     })
   })
 
+  it('offers another try, and the release page, after a failed install', () => {
+    const card = play(available, half, { type: 'install-failed' })
+    expect(card && cardView(card)).toEqual({
+      title: 'Screen Buddy 0.2.0 is available',
+      text: "Couldn't install the update. Try again, or download it from https://example.test/v0.2.0.",
+      action: { label: 'Try again', does: 'download' },
+      bar: null,
+    })
+  })
+
   it('put away with Later, stays away during the download and comes back at the end', () => {
     const away = put(play(available, half))
     expect(nextCard(away, half)?.open).toBe(false)
     expect(nextCard(away, { type: 'ready' })?.open).toBe(true)
     expect(nextCard(away, { type: 'download-failed' })?.open).toBe(true)
+    expect(nextCard(away, { type: 'install-failed' })?.open).toBe(true)
   })
 
   it('found again, comes back as it was; a newer version starts over', () => {
@@ -88,7 +99,7 @@ describe('release notes', () => {
   })
 
   it('keeps escaped tags and unknown entities as words', () => {
-    expect(noteLines('Use &lt;b&gt; &amp;lt; &quot;x&quot; &apos;y&apos; a&nbsp;b &copy; 1 < 2')).toEqual(['Use <b> &lt; "x" \'y\' a b &copy; 1 < 2'])
+    expect(noteLines('Use &lt;b&gt; &amp;lt; &quot;x&quot; &apos;y&apos; a&nbsp;b &copy; &toString; 1 < 2')).toEqual(['Use <b> &lt; "x" \'y\' a b &copy; &toString; 1 < 2'])
   })
 
   it('has no lines when there are no notes', () => {

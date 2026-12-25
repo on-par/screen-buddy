@@ -141,7 +141,7 @@ function start(): void {
   const openInPage = (what: 'media' | 'settings') => () => {
     if (!control.isDestroyed()) control.webContents.send('menu:open', what)
   }
-  // Updates (ADR-012). Reading `electronUpdater.autoUpdater` builds the real updater, so only the packaged app does.
+  // Updates (ADR-013). Reading `electronUpdater.autoUpdater` builds the real updater, so only the packaged app does.
   const updates = mayUpdate(process.env, app.isPackaged) ? autoUpdates({
     updater: electronUpdater.autoUpdater,
     squirrel,

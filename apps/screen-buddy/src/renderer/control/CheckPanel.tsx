@@ -20,8 +20,8 @@ const things = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'}`
 
 const Badge = ({ count }: { count: number }) => count > 0 && <span className="check-badge" data-testid="check-count">{count}</span>
 
-/** A mouse click leaves no Check control focused, so Space goes on taking cues. A key press (detail 0) keeps the focus. */
-function releaseClicked({ detail, target }: MouseEvent) {
+/** A mouse click leaves no Check or update control focused, so Space goes on taking cues. A key press (detail 0) keeps the focus. */
+export function releaseClicked({ detail, target }: MouseEvent) {
   const button = target instanceof Element ? target.closest<HTMLElement>('button') : null
   if (detail > 0 && button === document.activeElement && !button?.closest('[role="dialog"]')) button?.blur()
 }

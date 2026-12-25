@@ -1,4 +1,4 @@
-// The update card (ADR-012). Test runs never reach the real updater: main's messages are sent by hand.
+// The update card (ADR-013). Test runs never reach the real updater: main's messages are sent by hand.
 import { expect, test } from '@playwright/test'
 import type { UpdateEvent } from '../src/shared/update'
 import { launch, type Launched } from './app'
@@ -29,7 +29,11 @@ test('offers an update, follows the download, and offers the restart', async () 
   await card.getByRole('button', { name: 'Later' }).click()
   await expect(card).toHaveCount(0)
   await say({ type: 'ready' })
-  await expect(card.getByRole('button', { name: 'Install & Restart' })).toBeVisible()
+  const restart = card.getByRole('button', { name: 'Install & Restart' })
+  await expect(restart).toBeVisible()
+  // A click leaves it unfocused, so Space goes on taking cues.
+  await restart.click()
+  await expect(restart).not.toBeFocused()
 })
 
 test('the show’s keys work while the card is open', async () => {

@@ -147,6 +147,17 @@ describe('checking', () => {
     expect(news()).toEqual([])
   })
 
+  it('answers again when a second check fails with the very same error', async () => {
+    const { updates, updater, news } = setUp()
+    const error = offline()
+    for (const silent of [true, false]) {
+      const check = updates.checkForUpdates(silent)
+      updater.fail(error)
+      await check
+    }
+    expect(news()).toEqual([{ type: 'check-failed' }])
+  })
+
   it('an error outside any check is logged, not shown', async () => {
     const { updates, updater, news } = setUp()
     const menu = updates.checkForUpdates(false)
@@ -205,7 +216,36 @@ describe('downloading', () => {
     expect(updater.downloads).toBe(2)
   })
 
-  it('a signature macOS refuses after the download is a failed download', async () => {
+  it.each([[true], [false]])('a check that fails after Download was chosen does not stop the download (emitted: %s)', async (emitted) => {
+    const { find, updates, updater, squirrel, news } = setUp()
+    await find()
+    news()
+    const check = updates.checkForUpdates(false)
+    const downloads = [updates.downloadUpdate(), updates.downloadUpdate()]
+    updater.fail(offline(), emitted)
+    await check
+    await vi.waitFor(() => expect(updater.downloads).toBe(1))
+    updater.succeed()
+    await Promise.all(downloads)
+    squirrel.emit('update-downloaded')
+    const events = news().map(({ type }) => type)
+    expect(events.filter((type) => type !== 'downloading')).toEqual(['check-failed', 'ready'])
+    // The card shows the start at once, and again after the check's own answer.
+    expect([events[0], events.at(-2)]).toEqual(['downloading', 'downloading'])
+    expect(updates.ready()).toBe(true)
+  })
+
+  it('is ready when macOS accepts the update before the download call returns', async () => {
+    const { find, updates, updater, squirrel } = setUp()
+    await find()
+    const downloaded = updates.downloadUpdate()
+    squirrel.emit('update-downloaded')
+    updater.succeed()
+    await downloaded
+    expect(updates.ready()).toBe(true)
+  })
+
+  it('a signature macOS refuses after the download is a failed install', async () => {
     const { find, updates, updater, squirrel, news, installFailed } = setUp()
     await find()
     const downloaded = updates.downloadUpdate()
@@ -214,7 +254,8 @@ describe('downloading', () => {
     news()
     updater.emit('error', offline())
     squirrel.emit('update-downloaded')
-    expect(news()).toEqual([{ type: 'download-failed' }])
+    expect(news()).toEqual([{ type: 'install-failed' }])
+    expect(warned.mock.calls).toEqual([['[screen-buddy] update-install failed code=ERR_OFFLINE']])
     expect(updates.ready()).toBe(false)
     expect(installFailed).not.toHaveBeenCalled()
   })
@@ -247,7 +288,7 @@ describe('installing', () => {
     await download()
     updates.installUpdate()
     updater.emit('error', offline())
-    expect(news()).toEqual([{ type: 'download-failed' }])
+    expect(news()).toEqual([{ type: 'install-failed' }])
     expect(warned.mock.calls).toEqual([['[screen-buddy] update-install failed code=ERR_OFFLINE']])
     expect(installFailed).toHaveBeenCalledOnce()
     expect(updates.installing()).toBe(false)

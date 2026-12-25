@@ -1,4 +1,4 @@
-// App updates (ADR-012): what main tells the control window, and what the update card shows for it.
+// App updates (ADR-013): what main tells the control window, and what the update card shows for it.
 
 export interface UpdateInfo {
   version: string
@@ -15,6 +15,8 @@ export type UpdateEvent =
   | { type: 'downloading'; receivedBytes: number; totalBytes: number; percent: number }
   | { type: 'ready' }
   | { type: 'download-failed' }
+  /** macOS refused the update, or the restart into it failed. */
+  | { type: 'install-failed' }
 
 type Progress = Exclude<UpdateEvent, { type: 'available' | 'up-to-date' | 'check-failed' }>
 
@@ -34,6 +36,7 @@ export function nextCard(card: UpdateCard | null, event: UpdateEvent): UpdateCar
       return card && { ...card, progress: event }
     case 'ready':
     case 'download-failed':
+    case 'install-failed':
       return card && { ...card, progress: event, open: true }
     default:
       return card
@@ -79,12 +82,14 @@ export function cardView({ info, progress }: UpdateCard): CardView {
       }
     case 'download-failed':
       return { title: available, text: "Couldn't download the update. Check your connection and try again.", action: { label: 'Try again', does: 'download' }, bar: null }
+    case 'install-failed':
+      return { title: available, text: `Couldn't install the update. Try again, or download it from ${info.url}.`, action: { label: 'Try again', does: 'download' }, bar: null }
     default:
       return { title: available, text: 'You can keep working while it downloads.', action: { label: 'Download', does: 'download' }, bar: null }
   }
 }
 
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'", nbsp: ' ' }
+const ENTITIES = new Map([['amp', '&'], ['lt', '<'], ['gt', '>'], ['quot', '"'], ['apos', "'"], ['#39', "'"], ['nbsp', ' ']])
 
 /** Release notes as plain lines. GitHub sends HTML; tags and Markdown marks go, the words stay. */
 export function noteLines(notes: unknown): string[] {
@@ -94,7 +99,7 @@ export function noteLines(notes: unknown): string[] {
     .replace(/<\/?(?:p|br|div|ul|ol|li|h[1-6])\b[^>]*>/gi, '\n')
     .replace(/<\/?[a-z][^>]*>/gi, '')
     // Entities last and once, so an escaped tag stays text.
-    .replace(/&(#39|\w+);/g, (whole, name: string) => ENTITIES[name] ?? whole)
+    .replace(/&(#39|\w+);/g, (whole, name: string) => ENTITIES.get(name) ?? whole)
     .split('\n')
     .map((line) => line.trim().replace(/^(?:#{1,6}|[-*]) +/, '').replace(/\*\*|`/g, ''))
     .filter((line) => line !== '')
