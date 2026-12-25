@@ -399,6 +399,9 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
 }
 const SHAPE_OF = new Map<unknown, (action: Record<string, unknown>) => boolean>(Object.entries(SHAPES))
 
+/** Whether the show has this action, whatever its fields say. */
+export const knowsAction = (type: string): boolean => SHAPE_OF.has(type)
+
 const isAction = (value: unknown): value is Action => isRecord(value) && SHAPE_OF.get(value['type'])?.(value) === true
 
 // Only a native import can supply file references. IPC cannot construct this action.

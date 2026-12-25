@@ -1,0 +1,15 @@
+{
+  "ok": false,
+  "code": "stale_slide",
+  "error": "Someone changed this slide. Look at the new words and try again.",
+  "revision": 1798389600043,
+  "current": {
+    "itemId": "amazing-grace",
+    "slideId": "amazing-grace-s1-1",
+    "lines": [
+      "Amazing grace, how sweet the sound",
+      "That saved a soul like me!"
+    ],
+    "stateRevision": "Wd8uE2pQm6hSy0Al"
+  }
+}

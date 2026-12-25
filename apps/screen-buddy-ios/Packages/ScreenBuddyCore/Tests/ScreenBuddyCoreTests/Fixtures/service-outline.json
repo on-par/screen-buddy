@@ -1,0 +1,115 @@
+{
+  "revision": 1798389600042,
+  "serviceRevision": 1798389600036,
+  "documentId": 1,
+  "name": "Sunday 10 AM",
+  "groups": [
+    {
+      "id": "group-1",
+      "name": "Worship"
+    }
+  ],
+  "items": [
+    {
+      "id": "countdown-1",
+      "kind": "countdown",
+      "title": "Service starts soon",
+      "groupId": null,
+      "countdown": "5:00",
+      "cues": []
+    },
+    {
+      "id": "amazing-grace",
+      "kind": "song",
+      "title": "Amazing Grace",
+      "groupId": "group-1",
+      "countdown": null,
+      "cues": [
+        {
+          "cueIndex": 0,
+          "slideId": "amazing-grace-s1-1",
+          "section": "Verse 1",
+          "media": null,
+          "duration": null,
+          "unverified": false,
+          "lines": [
+            "Amazing grace! How sweet the sound",
+            "That saved a wretch like me!"
+          ],
+          "edit": {
+            "lines": [
+              "Amazing grace! How sweet the sound",
+              "That saved a wretch like me!"
+            ],
+            "stateRevision": "q3Zr0mT1c9vLx7Pa"
+          }
+        },
+        {
+          "cueIndex": 1,
+          "slideId": "amazing-grace-s1-2",
+          "section": "Verse 1",
+          "media": null,
+          "duration": null,
+          "unverified": true,
+          "lines": [
+            "I once was lost, but now am found;",
+            "Was blind, but now I see."
+          ],
+          "edit": {
+            "lines": [
+              "I once was lost, but now am found;",
+              "Was blind, but now I see."
+            ],
+            "stateRevision": "Hn2bK8sYw4dUe6Jf"
+          }
+        }
+      ]
+    },
+    {
+      "id": "slot-3",
+      "kind": "slot",
+      "title": "Offering song",
+      "groupId": "group-1",
+      "countdown": null,
+      "cues": []
+    },
+    {
+      "id": "media-4",
+      "kind": "media",
+      "title": "Walk-in music",
+      "groupId": "group-1",
+      "countdown": null,
+      "cues": [
+        {
+          "cueIndex": 0,
+          "slideId": "media-4-1",
+          "section": "Walk-in music",
+          "lines": [],
+          "media": "audio",
+          "duration": 184.5,
+          "unverified": false
+        }
+      ]
+    }
+  ],
+  "macros": [
+    {
+      "id": "macro-1",
+      "name": "Start the sermon",
+      "problem": null
+    },
+    {
+      "id": "macro-2",
+      "name": "Band view",
+      "problem": "There is no Stage screen called Choir."
+    }
+  ],
+  "lowerThirds": [
+    {
+      "id": "lower-third-1",
+      "title": "Sam Rivera",
+      "subtitle": "Worship leader",
+      "hideAfter": 8
+    }
+  ]
+}

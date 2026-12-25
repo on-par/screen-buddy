@@ -1,0 +1,24 @@
+{
+  "app": "Screen Buddy",
+  "appVersion": "0.0.0",
+  "api": "1.1",
+  "host": {
+    "id": "b7c1f0de-5a34-4c1b-9b7e-2f6d1c0a8e55",
+    "name": "Studio Mac"
+  },
+  "pairing": true,
+  "capabilities": {
+    "onAir": true,
+    "cues": true,
+    "layers": true,
+    "hold": true,
+    "graphics": true,
+    "countdownPause": true,
+    "video": true,
+    "music": true,
+    "stageMessage": true,
+    "stream": true,
+    "macros": true,
+    "slideText": false
+  }
+}

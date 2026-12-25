@@ -1,0 +1,9 @@
+{
+  "code": "048213",
+  "deviceName": "Booth iPad",
+  "scopes": [
+    "read",
+    "live",
+    "edit"
+  ]
+}

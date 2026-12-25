@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "revision": 1798389600042,
+  "ts": 1798390800000,
+  "type": "service.changed",
+  "data": {
+    "serviceRevision": 1798389600036,
+    "documentId": 1
+  }
+}

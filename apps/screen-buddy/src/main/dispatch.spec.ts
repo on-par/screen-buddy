@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest'
+import { TOKEN_SCOPES } from '../shared/control-api'
+import { amazingGraceService } from './amazing-grace.fixture'
+import { dispatch, type Caller } from './dispatch'
+import { FakeDisplays } from './fake-displays'
+import { runShow } from './outputs'
+
+const bounds = { x: 0, y: 0, width: 1512, height: 982 }
+
+function setUp() {
+  const control = { getBounds: () => bounds, setBounds: () => undefined }
+  const windows = { open: () => ({ show: () => undefined, close: () => undefined }) }
+  return runShow(new FakeDisplays([{ id: '1', label: 'Built-in', bounds }]), windows, control, amazingGraceService(), () => 1000)
+}
+const operator: Caller = { door: 'ipc', scopes: TOKEN_SCOPES }
+const mcp: Caller = { door: 'mcp', scopes: TOKEN_SCOPES }
+const ipad: Caller = { door: 'lan', scopes: ['read', 'live'], clientId: 'ipad' }
+const editor: Caller = { ...ipad, scopes: TOKEN_SCOPES }
+const LYRICS = { type: 'add_song_from_lyrics', title: 'New song', lyrics: 'One line' }
+const slideEdit = { type: 'update_slide_text', itemId: 'amazing-grace', slideId: 'amazing-grace-s1-1', lines: ['Changed'], stateRevision: 'x' }
+/** Adds a song as `caller`, and says which of its slides are marked unverified. */
+const marks = (caller: Caller) => {
+  const show = setUp()
+  expect(dispatch(show, caller, LYRICS)).toEqual({ ok: true })
+  return show.view().items.find((item) => item.title === 'New song')?.cues.map((cue) => cue.unverified)
+}
+
+describe('dispatch', () => {
+  it.each([operator, mcp, ipad])('takes a cue for a caller at the $door door', (caller) => {
+    const show = setUp()
+    expect(dispatch(show, caller, { type: 'go_to_cue', itemId: 'amazing-grace', cueIndex: 2 })).toEqual({ ok: true })
+    expect(show.view().live).toEqual({ itemId: 'amazing-grace', cueIndex: 2 })
+  })
+
+  it('refuses a paired device everything that is not for devices, whatever its scopes', () => {
+    const show = setUp()
+    const before = show.state().service
+    for (const action of [
+      { type: 'delete_item', itemId: 'amazing-grace' }, { type: 'create_service', name: 'x', discard: true }, { type: 'undo' },
+      { type: 'update_slide', itemId: 'amazing-grace', slideId: 'amazing-grace-s1-1', lines: ['x'] },
+      { type: 'apply_edits', from: null, actions: [] }, { type: 'made_up' }, { type: 4 }, {}, null, 'next',
+    ]) {
+      expect(dispatch(show, editor, action), JSON.stringify(action)).toEqual({ ok: false, code: 'action_not_allowed', error: 'That can’t be done from here.' })
+    }
+    expect(show.state().service).toBe(before)
+  })
+
+  it('checks the scopes a device has now', () => {
+    const show = setUp()
+    expect(dispatch(show, { ...ipad, scopes: ['read'] }, { type: 'next' })).toMatchObject({ ok: false, code: 'missing_scope' })
+    expect(show.view().live).toBeNull()
+    expect(dispatch(show, ipad, slideEdit)).toMatchObject({ ok: false, code: 'missing_scope' })
+  })
+
+  it('says a reserved slide edit does not exist yet, and changes nothing', () => {
+    const show = setUp()
+    const before = show.state().service
+    expect(dispatch(show, editor, slideEdit)).toEqual({ ok: false, code: 'unknown_action', error: 'Unknown action.' })
+    expect(dispatch(show, operator, slideEdit)).toMatchObject({ code: 'action_not_allowed' })
+    expect(show.state().service).toBe(before)
+  })
+
+  it('passes on the show’s own reason, word for word', () => {
+    const show = setUp()
+    expect(dispatch(show, ipad, { type: 'go_live' })).toEqual({ ok: false, code: 'refused', error: 'Add a screen first' })
+    expect(dispatch(show, ipad, { type: 'prev' })).toEqual({ ok: false, code: 'refused', error: 'Start of service' })
+    expect(dispatch(show, ipad, { type: 'go_to_cue' })).toEqual({ ok: false, code: 'refused', error: 'Unknown action.' })
+    expect(dispatch(show, operator, { type: 'made_up' })).toEqual({ ok: false, code: 'unknown_action', error: 'Unknown action.' })
+    // The detail stays with the reason, for the control window's dialog.
+    expect(dispatch(show, operator, { type: 'open_service', path: '/missing.screenbuddy' })).toEqual({
+      ...show.act({ type: 'open_service', path: '/missing.screenbuddy' }), code: 'refused',
+    })
+  })
+
+  it('leaves an MCP client’s lyrics unverified, and the operator’s not', () => {
+    expect(marks(mcp)).toEqual([true])
+    expect(marks(operator)).toEqual([undefined])
+  })
+})
