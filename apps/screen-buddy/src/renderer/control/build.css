@@ -75,7 +75,7 @@ textarea.slide-card.editing {
 }
 .service-tab.new { color: var(--color-mute); }
 
-/* Toolbar lines control and the rail's empty state */
+/* Toolbar lines control and the empty state of Show's slides */
 .lines { display: flex; align-items: center; gap: 4px; color: var(--color-mute); font-weight: 600; }
 .lines button {
   width: 30px; height: 30px; border-radius: var(--radius-input); border: 0; background: none; color: var(--color-mute); font-weight: 700;

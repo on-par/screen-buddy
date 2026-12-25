@@ -29,13 +29,17 @@ declare global {
       act(action: Action): Promise<ActionResult>
       onView(listener: (view: ControlView) => void): void
     }
+    menu: {
+      onOpen(listener: (what: 'media' | 'settings') => void): void
+    }
     /** Media and sound doors (control window). */
     media: {
       check(decode: boolean): Promise<MediaCheck[]>
       relink(path: string): Promise<ActionResult>
-      /** Opens the native picker, checks the file, and adds it as a cue. */
-      add(): Promise<ActionResult>
-      drop(files: File[]): Promise<ActionResult>
+      /** Opens the native picker, checks the file, and adds it as a cue, or to the media bin. */
+      add(toBin?: boolean): Promise<ActionResult>
+      drop(files: File[], toBin?: boolean): Promise<ActionResult>
+      dropOnSlide(file: File, itemId: string, slideId: string, confirmed: boolean): Promise<ActionResult>
       /** Opens the native picker for a song override or the service default. */
       background(itemId: string | undefined, confirmed: boolean, dim: number): Promise<ActionResult>
       tone(play: boolean): Promise<ActionResult>

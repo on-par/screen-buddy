@@ -4,7 +4,7 @@ import type { Macro, MacroInput } from './macro'
 import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
 
 // Show data shared by the main process, the control window and the outputs (spec 16, the parts that exist so far).
-import type { BackgroundSpec, FileRef, MediaAction, MediaItem, MediaSnapshotLayer } from './media'
+import type { BackgroundSpec, BinMedia, FileRef, MediaAction, MediaItem, MediaSnapshotLayer } from './media'
 
 export interface Rect {
   x: number
@@ -33,6 +33,8 @@ export interface Slide {
   edited: boolean
   /** A scripture slide's canonical reference, shown as its last line (spec 9.4, 16). */
   reference?: string
+  /** Media put on this slide: it plays behind the words here instead of the item's own background. */
+  background?: BackgroundSpec
 }
 
 export interface Section {
@@ -129,6 +131,8 @@ export interface Service {
   defaultBackground?: BackgroundSpec
   /** Actions to run together (issue 20). */
   macros?: Macro[]
+  /** Media kept ready for this service, whether or not anything uses it yet. */
+  mediaBin?: BinMedia[]
 }
 
 export interface DisplayKey {
@@ -163,6 +167,12 @@ export type ScreenStatus = 'opening' | 'error' | 'missing' | 'ready' | 'live' | 
 export interface CueRef {
   itemId: string
   cueIndex: number
+}
+
+/** The slides a section should have, in order (`edit_slides`). */
+export interface SectionEdit {
+  id: string
+  slides: { id?: string; lines: string[] }[]
 }
 
 /** One song to import, as reviewed. */
@@ -214,6 +224,8 @@ export type Action =
   | { type: 'add_scripture'; reference: string; after?: string }
   | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4 }
   | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[] }
+  /** Replaces the slides of the sections named; other sections stay. A slide without an id is new; a section left empty goes. */
+  | { type: 'edit_slides'; scope?: 'service' | 'library'; itemId: string; sections: SectionEdit[] }
   | { type: 'set_arrangement'; scope?: 'service' | 'library'; itemId: string; sectionIds: string[] }
   | { type: 'rename_item'; scope?: 'service' | 'library'; itemId: string; title: string }
   | { type: 'move_item'; itemId: string; before: string | null }
