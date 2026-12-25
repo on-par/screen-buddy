@@ -1,0 +1,71 @@
+# The source of ScreenBuddy.xcodeproj. Change this file, then run `scripts/verify-ios generate` and commit both.
+name: ScreenBuddy
+options:
+  bundleIdPrefix: org.onpar
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+configFiles:
+  Debug: App/Config.xcconfig
+  Release: App/Config.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    TARGETED_DEVICE_FAMILY: "1,2"
+packages:
+  ScreenBuddyCore:
+    path: Packages/ScreenBuddyCore
+  ScreenBuddyKit:
+    path: Packages/ScreenBuddyKit
+targets:
+  ScreenBuddy:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes: [Info.plist]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.onpar.screenbuddy.ios
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Screen Buddy
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSLocalNetworkUsageDescription: Screen Buddy finds and controls the Mac that runs your screens on this network.
+        NSBonjourServices:
+          - _screenbuddy._tcp
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        CFBundleURLTypes:
+          - CFBundleURLName: org.onpar.screenbuddy.ios
+            CFBundleURLSchemes:
+              - screenbuddy
+    dependencies:
+      - package: ScreenBuddyCore
+      - package: ScreenBuddyKit
+        product: ScreenBuddyDesign
+schemes:
+  ScreenBuddy:
+    build:
+      targets:
+        ScreenBuddy: all
+    test:
+      targets:
+        - package: ScreenBuddyCore/ScreenBuddyCoreTests

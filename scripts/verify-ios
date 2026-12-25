@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# The checks for the iPad and iPhone app (apps/screen-buddy-ios). `scripts/verify` is the gate for everything else.
+# Stops at the first failing stage and names it. No arguments runs `core build`. Name stages to run only those:
+#   core      swift test on ScreenBuddyCore (no simulator; the only stage that also runs on Linux)
+#   generate  rewrites ScreenBuddy.xcodeproj from project.yml (needs xcodegen)
+#   build     builds the app for a simulator, unsigned
+#   test      runs the scheme's tests on a simulator
+# IOS_DESTINATION overrides the simulator, e.g. IOS_DESTINATION='platform=iOS Simulator,id=<udid>'.
+set -uo pipefail
+cd "$(dirname "$0")/../apps/screen-buddy-ios" || exit 1
+
+# An available iPad, or else any available iOS simulator. Prints nothing when there is none. It goes by device type,
+# because a simulator can have any name.
+simulator() {
+  local devices
+  if ! devices=$(xcrun simctl list devices available --json); then
+    echo "verify-ios: warn: simctl could not list simulators" >&2
+    return 0
+  fi
+  awk -F'"' '
+    $2 ~ /SimRuntime/ { ios = $2 ~ /SimRuntime\.iOS-/ }
+    $2 == "udid" { id = $4 }
+    $2 == "deviceTypeIdentifier" { ipad = $4 ~ /\.iPad/ }
+    /^ *}/ {
+      if (ios && id != "") {
+        if (ipad && first_ipad == "") first_ipad = id
+        if (first == "") first = id
+      }
+      id = ""; ipad = 0
+    }
+    END { print (first_ipad != "" ? first_ipad : first) }
+  ' <<<"$devices"
+}
+
+xcode() {
+  local action=$1 id destination=${IOS_DESTINATION:-}
+  if [ -z "$destination" ]; then
+    id=$(simulator)
+    if [ -n "$id" ]; then
+      destination="platform=iOS Simulator,id=$id"
+    elif [ "$action" = build ]; then
+      echo "verify-ios: no simulator available, building for any"
+      destination='generic/platform=iOS Simulator'
+    else
+      echo "verify-ios: no iOS simulator available to run tests on" >&2
+      return 1
+    fi
+  fi
+  echo "destination: $destination"
+  xcodebuild "$action" -quiet -project ScreenBuddy.xcodeproj -scheme ScreenBuddy -destination "$destination" \
+    -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO
+}
+
+run() {
+  local stage=$1
+  shift
+  echo "==> verify-ios: $stage"
+  if ! "$@"; then
+    echo "verify-ios FAILED at stage: $stage" >&2
+    exit 1
+  fi
+}
+
+stages=("$@")
+if [ ${#stages[@]} -eq 0 ]; then
+  stages=(core build)
+fi
+
+for stage in "${stages[@]}"; do
+  case $stage in
+    core) run core swift test --package-path Packages/ScreenBuddyCore ;;
+    generate) run generate xcodegen generate ;;
+    build | test) run "$stage" xcode "$stage" ;;
+    *)
+      echo "verify-ios: unknown stage '$stage' (core, generate, build, test)" >&2
+      exit 2
+      ;;
+  esac
+done
+echo "verify-ios passed: ${stages[*]}"
