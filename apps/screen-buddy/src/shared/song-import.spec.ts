@@ -181,6 +181,29 @@ describe('ProPresenter text', () => {
     expect(read('x.txt', 'Verse 1\nOne\n\nCCLI Song # 12\n\u00a9 2020 Example\n\nVerse 2\nTwo')[0]?.sections).toContainEqual(['Verse 2', 'Two'])
   })
 
+  it.each(['\n', '\n\n'])('reads a song number under an untagged title without losing any words (%j between)', (gap) => {
+    expect(read('x.txt', `Grace${gap}CCLI Song # 12\n\nOne\nTwo\n\nThree`)[0]).toMatchObject({
+      title: 'Grace', credits: { ccli: '12' }, sections: [['Verse 1', 'One / Two'], ['Verse 2', 'Three']],
+    })
+  })
+
+  it('reads a copyright header with no blank line between it and the words', () => {
+    expect(read('x.txt', 'Title: Grace\nArtist: Ann\nCopyright: Public Domain\nVerse 1\nOne\nTwo')[0]).toMatchObject({
+      title: 'Grace', credits: { authors: 'Ann', copyright: 'Public Domain' }, sections: [['Verse 1', 'One / Two']],
+    })
+  })
+
+  it('keeps a "written by" lyric in the section a copyright line closes, and still takes the credits right above that line', () => {
+    const verse = 'Title: Grace\n\nVerse 1\nOne\n\nVerse 2\nWritten in the book by grace\nMy name is there'
+    const sections = [['Verse 1', 'One'], ['Verse 2', 'Written in the book by grace / My name is there']]
+    const [song] = read('x.txt', `${verse}\n\u00a9 2001 Example`)
+    expect(song).toMatchObject({ sections })
+    expect(song?.credits).toEqual({ copyright: '\u00a9 2001 Example' })
+    expect(read('x.txt', `${verse}\nWords by Ann Example\nMusic by Ben Example\n\u00a9 2001 Example`)[0]).toMatchObject({
+      credits: { authors: 'Ann Example, Ben Example', copyright: '\u00a9 2001 Example' }, sections,
+    })
+  })
+
   it('gives a title with no words an empty song', () => {
     expect(read('x.txt', 'Title: Blank\nArtist: Nobody')).toMatchObject([{ title: 'Blank', lyrics: '', credits: { authors: 'Nobody' } }])
   })

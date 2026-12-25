@@ -101,20 +101,22 @@ function parseUsr(lines: string[]): ParsedSong[] {
 }
 
 /** Takes the credits off the end of a song: a SongSelect footer around its CCLI number, or a last block with a © line. */
-function takeFooter(lines: string[]): { lines: string[]; credits: SongCredits; songSelect: boolean } {
+function takeFooter(lines: string[], tagged: boolean): { lines: string[]; credits: SongCredits; songSelect: boolean } {
   const at = lines.findLastIndex((line) => CCLI_SONG.test(line))
   // A number above the words is a header: only one below them, with no section after it, starts a footer.
-  if (lines.slice(0, Math.max(0, at)).some((line) => line && !HEADER.test(line)) && !lines.slice(at).some(isLyricLabel)) {
+  // With no "Title:" line, a lone line above the number is the title, not words.
+  const above = lines.slice(0, Math.max(0, at)).filter((line) => line && !HEADER.test(line)).length
+  if (above > (tagged ? 0 : 1) && !lines.slice(at).some(isLyricLabel)) {
     const after = lines.slice(at + 1).filter(Boolean)
     const follows = after[0] !== undefined && !COPYRIGHT.test(after[0]) && !TERMS.test(after[0])
     // Files since 2023 name the authors just above the number, after a blank line; older ones just below it.
-    const above = follows || lines[at - 2] !== '' ? '' : (lines[at - 1] ?? '')
+    const names = follows || lines[at - 2] !== '' ? '' : (lines[at - 1] ?? '')
     const notice = after.slice(follows ? 1 : 0)
     const terms = notice.findIndex((line) => TERMS.test(line))
     return {
-      lines: lines.slice(0, above ? at - 1 : at),
+      lines: lines.slice(0, names ? at - 1 : at),
       credits: {
-        authors: (follows ? String(after[0]) : above).replaceAll(' | ', ', '),
+        authors: (follows ? String(after[0]) : names).replaceAll(' | ', ', '),
         copyright: (terms < 0 ? notice : notice.slice(0, terms)).join(' | '),
         ccli: CCLI_SONG.exec(lines[at] ?? '')?.[1],
       },
@@ -123,9 +125,12 @@ function takeFooter(lines: string[]): { lines: string[]; credits: SongCredits; s
   }
   const end = lines.findLastIndex(Boolean) + 1
   const block = lines.lastIndexOf('', end - 1) + 1
-  const notice = lines.findIndex((line, i) => i >= block && COPYRIGHT.test(line))
+  const section = lines.findLastIndex(isLyricLabel)
+  const notice = lines.findIndex((line, i) => i >= block && i > section && COPYRIGHT.test(line))
   if (notice < 0) return { lines, credits: {}, songSelect: false }
-  const by = lines.findIndex((line, i) => i >= block && i < notice && WRITTEN_BY.test(line))
+  // In a block with a section label, only the lines right above the notice can be credits: "Written in the book by grace" is a lyric.
+  const words = section < block ? block : lines.findLastIndex((line, i) => i < notice && !WRITTEN_BY.test(line)) + 1
+  const by = lines.findIndex((line, i) => i >= words && i < notice && WRITTEN_BY.test(line))
   return {
     lines: lines.slice(0, by < 0 ? notice : by),
     credits: {
@@ -139,12 +144,12 @@ function takeFooter(lines: string[]): { lines: string[]; credits: SongCredits; s
 /** One song's text. `tagged` is its "Title:" line, if it had one; otherwise a title line, else the file's name. */
 function parseText(all: string[], fileTitle: string, tagged: string | null): ParsedSong {
   let title = tagged
-  const footer = takeFooter(all)
+  const footer = takeFooter(all, tagged !== null)
   let lines = footer.lines.slice(Math.max(0, footer.lines.findIndex(Boolean)))
   const [first = ''] = lines
   if (title === null && first && !isLyricLabel(first) && !HEADER.test(first) && !CCLI_SONG.test(first)) {
     const next = lines.slice(1).find(Boolean)
-    const alone = lines[1] === '' && next !== undefined && isLyricLabel(next)
+    const alone = next !== undefined && (CCLI_SONG.test(next) || (lines[1] === '' && isLyricLabel(next)))
     if (footer.songSelect || alone || first.toLowerCase() === fileTitle.toLowerCase()) {
       title = first
       lines = lines.slice(1)
