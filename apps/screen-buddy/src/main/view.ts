@@ -139,11 +139,12 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const media = liveItem?.kind === 'media' && cueIndex !== null ? liveItem.slides[cueIndex] : null
   const nextItem = service.items.find((i) => i.id === next?.itemId)
   return {
+    documentId: state.documentId,
     ask: state.ask,
     onScreenItem: service.layers.find(l => l.kind === 'slide')?.content?.itemId ?? null,
+    onScreenSlide: service.layers.find(l => l.kind === 'slide')?.content?.slideId ?? null,
     songBackground: own ? { spec: own, name: backgroundText(own, false).name } : null,
     defaultBackground: { spec: standard, name: backgroundText(standard, true).name },
-    documentId: state.documentId,
     canUndo: state.undo.length > 0,
     canRedo: state.redo.length > 0,
     library: state.library.map(song => ({
@@ -158,6 +159,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
       ...(item.kind === 'countdown' && { countdown: item.mode === 'until' ? 'Until ' + item.until : clockText(item.seconds) }),
       cues: cuesOf(item).map((cue) => ({
         cueIndex: cue.cueIndex,
+        slideId: cue.slide.id,
         number: String(cue.cueIndex + 1).padStart(2, '0'),
         section: cue.sectionName,
         lines: slideLines(cue.slide),

@@ -8,6 +8,7 @@ import type { NotesDoc } from './notes'
 
 export interface CueView {
   cueIndex: number
+  slideId: string
   number: string
   section: string
   lines: string[]
@@ -91,12 +92,14 @@ export interface AskView {
 }
 
 export interface ControlView {
+  /** Changes when another service replaces this one; item ids start over. */
+  documentId: number
   ask: AskView | null
   songBackground: { name: string; spec: BackgroundSpec } | null
   defaultBackground: { name: string; spec: BackgroundSpec }
   onScreenItem: string | null
-  /** Changes when another service opens. */
-  documentId: number
+  /** The slide the Slide layer holds: what the audience sees while on air. */
+  onScreenSlide: string | null
   canUndo: boolean
   canRedo: boolean
   library: { id: string; title: string; firstLine: string }[]

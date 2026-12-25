@@ -167,6 +167,12 @@ export interface CueRef {
   cueIndex: number
 }
 
+/** The slides a section should have, in order (`edit_slides`). */
+export interface SectionEdit {
+  id: string
+  slides: { id?: string; lines: string[] }[]
+}
+
 /** One song to import, as reviewed. */
 export interface SongInput {
   title: string
@@ -221,6 +227,8 @@ export type Action =
   | { type: 'delete_slide'; itemId: string; slideId: string }
   | { type: 'fix_spelling'; fixes: SpellingFix[] }
   | { type: 'ignore_word'; word: string }
+  /** Replaces the slides of the sections named; other sections stay. A slide without an id is new; a section left empty goes. */
+  | { type: 'edit_slides'; scope?: 'service' | 'library'; itemId: string; sections: SectionEdit[] }
   | { type: 'set_arrangement'; scope?: 'service' | 'library'; itemId: string; sectionIds: string[] }
   | { type: 'rename_item'; scope?: 'service' | 'library'; itemId: string; title: string }
   | { type: 'move_item'; itemId: string; before: string | null }

@@ -239,3 +239,19 @@ test('titles, slides, text items, lower thirds, messages and notes are checked; 
   await notes.getByLabel('Notes').fill('Forgivness is free')
   await expectOnly('Forgivness')
 })
+
+test('the word menu corrects a draft in both slide editors before the operator saves it', async () => {
+  launched = await launch()
+  const { control } = launched
+  await addSong(control, 'Grace', 'How swet the sound')
+  for (const name of ['Edit text', 'Edit slides…']) {
+    await control.getByRole('button', { name: /^Cue 01/ }).click({ button: 'right' })
+    await control.getByRole('menuitem', { name }).click()
+    await menuOn(control, 'swet')
+    await control.getByRole('menuitem', { name: 'sweet', exact: true }).click()
+    await expect(control.getByLabel('Slide text')).toHaveValue('How sweet the sound')
+    await control.getByRole('button', { name: name === 'Edit text' ? 'Cancel' : 'Save', exact: true }).click()
+    await expect(control.getByRole('dialog')).toHaveCount(0)
+  }
+  await expect(control.getByRole('img', { name: 'How sweet the sound' }).first()).toBeVisible()
+})
