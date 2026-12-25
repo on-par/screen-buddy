@@ -4,6 +4,7 @@ import { AUDIO_ON_SLIDE } from '../../shared/media'
 import type { ControlView, CueView, ItemView } from '../../shared/view'
 import { carries, PICTURE_DRAG, SOUND_DRAG } from './media-drag'
 import { MediaThumbnail } from './MediaThumbnail'
+import { useDesignProblems } from './design-problems'
 import { act } from './parts'
 import { Preview } from './Preview'
 import { VideoEndPicker } from './VideoEndPicker'
@@ -38,6 +39,8 @@ function SlideTile({ item, cue, state, onSlideMenu, putMedia, clearMedia, onErro
     return () => window.removeEventListener('drop', end, true)
   }, [over])
   const words = item.kind === 'song' || item.kind === 'text'
+  const design = cue.thumb.layers.find((l) => l.kind === 'slide')?.design
+  const problems = useDesignProblems(design, cue.lines)
   const target = { itemId: item.id, slideId: cue.slideId }
   return (
     <div
@@ -78,6 +81,7 @@ function SlideTile({ item, cue, state, onSlideMenu, putMedia, clearMedia, onErro
         <div className="meta">
           <span className="mono">{cue.number}</span>
           <span className="section">{cue.section}</span>
+          {problems.length > 0 && <span className="pill problem" role="img" aria-label={problems.join(' ')} title={problems.join('\n')}>!</span>}
           {state && <span className={`pill ${state}`}>{PILLS[state]}</span>}
         </div>
       </button>
@@ -92,12 +96,13 @@ function SlideTile({ item, cue, state, onSlideMenu, putMedia, clearMedia, onErro
 }
 
 /** The main area of Show: every slide of the selected item, in play order. */
-export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onPaste, ...tile }: {
+export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onThemes, onPaste, ...tile }: {
   view: ControlView
   nextShaking: boolean
   mediaOpen: boolean
   onMedia: () => void
   onEdit: (itemId: string) => void
+  onThemes: (itemId: string) => void
   onPaste: () => void
   onSlideMenu: (cue: { itemId: string; slideId: string }, x: number, y: number) => void
   putMedia: PutMedia
@@ -120,6 +125,8 @@ export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onPas
         </span>
         {(item?.kind === 'song' || item?.kind === 'text') &&
           <button type="button" className="btn" onClick={() => onEdit(item.id)}>Edit slides</button>}
+        {(item?.kind === 'song' || item?.kind === 'text') &&
+          <button type="button" className="btn" onClick={() => onThemes(item.id)}>Themes</button>}
         {item && selectedMusic && view.video?.itemId !== item.id && <MusicToggle itemId={item.id} {...selectedMusic} />}
         {item && selectedVideo && liveHere === undefined && <VideoEndPicker itemId={item.id} {...selectedVideo} />}
         <div className={`next-up${nextShaking ? ' shake' : ''}`} aria-label="Next">

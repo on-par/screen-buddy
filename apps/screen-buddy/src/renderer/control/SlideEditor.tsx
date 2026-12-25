@@ -2,8 +2,9 @@
 // reaches the audience; Save does. The service can keep running from its Back and Next while it is open.
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { ActionResult, Snapshot } from '../../shared/model'
-import { allSlides, changesIn, draftOf, isChanged, linesOf, neighbour, replaceSlide, splitText, type DraftSection } from '../../shared/slide-draft'
+import { allSlides, changesIn, draftOf, isChanged, likeOf, linesOf, neighbour, replaceSlide, splitText, type DraftSection, type DraftSlide } from '../../shared/slide-draft'
 import type { ControlView, ItemView } from '../../shared/view'
+import { useDesignProblems } from './design-problems'
 import { act } from './parts'
 import { Preview } from './Preview'
 
@@ -48,7 +49,7 @@ const Tile = memo(function Tile({ look, text, number, selected, live, changed, s
 })
 
 /** What is on screen, with Back and Next, so an edit never stops the service. */
-function LiveStrip({ view }: { view: ControlView }) {
+export function LiveStrip({ view }: { view: ControlView }) {
   const [error, setError] = useState<string | null>(null)
   const live = view.live
   const item = view.items.find((i) => i.id === live?.itemId)
@@ -64,8 +65,8 @@ function LiveStrip({ view }: { view: ControlView }) {
   )
 }
 
-export function SlideEditor({ view, item, start, addAfter, onClose, onBuild }: {
-  view: ControlView; item: ItemView; start: string | null; addAfter: boolean; onClose: () => void; onBuild: () => void
+export function SlideEditor({ view, item, start, addAfter, onClose, onBuild, onDesign }: {
+  view: ControlView; item: ItemView; start: string | null; addAfter: boolean; onClose: () => void; onBuild: () => void; onDesign: (slideId: string) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const words = useRef<HTMLTextAreaElement>(null)
@@ -74,7 +75,7 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild }: {
   const [first] = useState(() => {
     const sections = draftOf(item.sections)
     const key = start ?? allSlides(sections)[0]?.key ?? ''
-    return addAfter ? { sections: replaceSlide(sections, key, (s) => [s, { key: 'new-0', text: '' }]), key: 'new-0' } : { sections, key }
+    return addAfter ? { sections: replaceSlide(sections, key, (s) => [s, { key: 'new-0', text: '', ...likeOf(s) }]), key: 'new-0' } : { sections, key }
   })
   const [draft, setDraft] = useState<DraftSection[]>(first.sections)
   const [selected, setSelected] = useState(first.key)
@@ -93,8 +94,8 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild }: {
   const section = draft.find((s) => s.slides.some((one) => one.key === selected))
   const changes = useMemo(() => changesIn(item.sections, draft), [item.sections, draft])
   const before = useMemo(() => new Map(item.sections.flatMap((s) => s.slides.map((one) => [one.id, one]))), [item.sections])
-  /** A new slide looks like the first one until it is saved. */
-  const lookOf = (one: { id?: string } | undefined) => (before.get(one?.id ?? '') ?? item.sections[0]?.slides[0])?.thumb
+  /** A new slide looks like the one it was made from. */
+  const lookOf = (one: DraftSlide | undefined) => (before.get(one?.id ?? one?.like ?? '') ?? item.sections[0]?.slides[0])?.thumb
   const edited = (one: { id?: string; text: string }) => isChanged(one.text, before.get(one.id ?? '')?.lines)
   const onScreen = view.onAir ? view.onScreen?.slideId : null
   const liveSlide = slides.find((s) => s.id !== undefined && s.id === onScreen)
@@ -110,7 +111,7 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild }: {
   }
   const insert = (text: string) => {
     const key = newKey()
-    edit(replaceSlide(draft, selected, (s) => [s, { key, text }]), key)
+    edit(replaceSlide(draft, selected, (s) => [s, { key, text, ...likeOf(s) }]), key)
   }
   const split = () => {
     const parts = slide && splitText(slide.text, words.current?.selectionStart ?? 0)
@@ -120,7 +121,7 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild }: {
       return
     }
     const key = newKey()
-    edit(replaceSlide(draft, selected, (s) => [{ ...s, text: parts[0] }, { key, text: parts[1] }]), key)
+    edit(replaceSlide(draft, selected, (s) => [{ ...s, text: parts[0] }, { key, text: parts[1], ...likeOf(s) }]), key)
   }
   const remove = () => edit(replaceSlide(draft, selected, () => []), neighbour(draft, selected) ?? '')
   const leave = (go: () => void) => {
@@ -151,6 +152,8 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild }: {
     else onClose()
   }
   const look = lookOf(slide)
+  const design = look?.layers.find((l) => l.kind === 'slide')?.design
+  const problems = useDesignProblems(design, linesOf(slide?.text ?? ''))
   if (!look) return null
   return (
     <dialog ref={dialog} className="slide-editor" aria-label="Edit slides"
@@ -193,6 +196,7 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild }: {
           </div>
           <div className="editor-notes">
             {error && <span role="alert" className="warn-text">{error}</span>}
+            {problems.map((problem) => <span key={problem} className="warn-text">{problem}</span>)}
             {isLive && <span className="on-screen-note">This slide is on screen. The audience sees your changes when you choose Save and update screen.</span>}
             {times > 1 && <span className="mute">{section?.name} comes up {times} times. Changes show in each one.</span>}
           </div>
@@ -208,6 +212,7 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild }: {
         ) : (
           <>
             <button type="button" className="btn" onClick={() => leave(onBuild)}>{item.kind === 'song' ? 'Lyrics and order…' : 'Open in Build'}</button>
+            {slide?.id !== undefined && <button type="button" className="btn" onClick={() => leave(() => onDesign(slide.id ?? ''))}>Design this slide…</button>}
             <span className="grow" />
             {item.kind === 'song' && <LibraryChoice checked={library} onChange={setLibrary} />}
             <button type="button" className="btn" onClick={() => leave(onClose)}>Cancel</button>

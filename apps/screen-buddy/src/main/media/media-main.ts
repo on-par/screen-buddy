@@ -15,6 +15,7 @@ import { loadPage, securePreferences } from '../pages'
 import { audioCue, audioMayUse, runAudio, type AudioOutputPort, type ChoiceStore } from './audio-output'
 import { importOutcome, parseProbe, type ProbeResult } from './media-import'
 import { slideDrop, referencedPaths } from './media-show'
+import { themePaths } from '../designs'
 import { musicCue } from './music'
 import { toneCue, toneResponse, toneUrl } from './tone'
 import { checkMedia, RelinkMedia } from './check-service'
@@ -67,7 +68,7 @@ const readable = async (path: string) => {
 
 export function startMedia(control: BrowserWindow, show: Show): () => void {
   const probing = new Set<string>()
-  const allowed = (path: string) => probing.has(path) || referencedPaths(show.state().service).has(path)
+  const allowed = (path: string) => probing.has(path) || referencedPaths(show.state().service).has(path) || themePaths(show.state().themes).has(path)
 
   protocol.handle(MEDIA_SCHEME, async (request) => {
     if (request.url === toneUrl) return toneResponse(request.headers.get('range'))

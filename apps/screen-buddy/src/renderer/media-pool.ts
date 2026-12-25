@@ -2,6 +2,7 @@
 // shared/playback.ts. Elements are always muted; sound plays only in the audio window (G10, Q-D).
 import { fileRef, mediaUrl, pathOfUrl, playbackTarget, positionAt, type FileRef, type VideoClock } from '../shared/media'
 import type { Snapshot } from '../shared/model'
+import { designFiles } from '../shared/design'
 import { isLastFrame, loadStep, syncStep } from '../shared/playback'
 
 export interface MediaFrame {
@@ -134,6 +135,12 @@ interface Still {
 }
 const drawable = ({ image }: Still): boolean => image.complete && image.naturalWidth > 0
 
+/** The still pictures a layer shows as cues. */
+const stillsOf = (layer: Snapshot['layers'][number]): string[] => {
+  const files = layer.kind === 'media' && layer.media.kind === 'image' ? [layer.media] : layer.kind === 'slide' ? designFiles(layer.design) : []
+  return files.map((file) => mediaUrl(file.path))
+}
+
 export function mediaPool(): MediaPool {
   const loops = new Map<string, Loop>()
   const cues = new Map<string, Cue>()
@@ -186,12 +193,16 @@ export function mediaPool(): MediaPool {
   }
 
   const stepOf: MediaPool['loadStep'] = (snapshot, now) => {
-    const layer = snapshot.layers.find((l) => l.kind === 'media')
-    if (layer?.kind !== 'media' || layer.media.kind === 'audio') return 'show'
-    if (layer.media.kind === 'image') {
-      const still = images.get(mediaUrl(layer.media.path))
-      return still ? loadStep(still.takenAt ?? now, now, drawable(still), still.failed) : 'hold'
+    const layer = snapshot.layers.find((l) => l.kind === 'media' || (l.kind === 'slide' && l.design))
+    if (!layer) return 'show'
+    if (layer.kind !== 'media' || layer.media.kind === 'image') {
+      const steps = stillsOf(layer).map((url) => {
+        const still = images.get(url)
+        return still ? loadStep(still.takenAt ?? now, now, drawable(still), still.failed) : 'hold'
+      })
+      return steps.find((step) => step === 'hold') ?? steps.find((step) => step === 'error') ?? 'show'
     }
+    if (layer.media.kind === 'audio') return 'show'
     const cue = cues.get(mediaUrl(layer.media.path))
     if (!cue) return 'hold'
     return loadStep(cue.takenAt ?? now, now, ready(cue.element), cue.failed)
@@ -208,13 +219,13 @@ export function mediaPool(): MediaPool {
           const url = mediaUrl(layer.media.ref.path)
           if (layer.media.ref.kind === 'video') wanted.loops.add(url)
           else wanted.images.add(url)
-        } else if (layer.kind === 'media' && layer.media.kind !== 'audio') {
-          const url = mediaUrl(layer.media.path)
-          if (layer.media.kind === 'image') {
+        } else if (layer.kind === 'slide' || (layer.kind === 'media' && layer.media.kind === 'image')) {
+          for (const url of stillsOf(layer)) {
             wanted.images.add(url)
             imageOf(url).takenAt ??= now
-            continue
           }
+        } else if (layer.kind === 'media' && layer.media.kind !== 'audio') {
+          const url = mediaUrl(layer.media.path)
           wanted.cues.add(url)
           const cue = cueOf(url)
           const restarted = JSON.stringify(cue.clock) !== JSON.stringify(layer.clock ?? null)
@@ -257,7 +268,7 @@ export function mediaPool(): MediaPool {
       for (const [url, still] of images) {
         if (!wanted.images.has(url)) {
           if (settled) images.delete(url)
-        } else if (!snapshot.layers.some((l) => l.kind === 'media' && mediaUrl(l.media.path) === url)) still.takenAt = null
+        } else if (!snapshot.layers.some((l) => stillsOf(l).includes(url))) still.takenAt = null
       }
     },
 

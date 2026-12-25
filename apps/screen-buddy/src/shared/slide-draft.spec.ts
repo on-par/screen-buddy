@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { allSlides, changesIn, draftOf, isChanged, neighbour, replaceSlide, splitText } from './slide-draft'
+import { allSlides, changesIn, draftOf, isChanged, likeOf, neighbour, replaceSlide, splitText } from './slide-draft'
 
 const sections = [
   { id: 'v', name: 'Verse 1', slides: [{ id: 'v-1', lines: ['a', 'b'] }, { id: 'v-2', lines: ['c'] }] },
@@ -18,6 +18,13 @@ it('saves only the sections that changed, with new slides carrying no id', () =>
     { id: 'v', slides: [{ id: 'v-1', lines: ['a'] }, { lines: ['b'] }, { id: 'v-2', lines: ['c'] }] },
   ])
   expect(changesIn(sections, replaceSlide(draftOf(sections), 'c-1', () => []))).toEqual([{ id: 'c', slides: [] }])
+})
+
+it('tells which saved slide a new one was made from, through a copy of a copy', () => {
+  const draft = replaceSlide(draftOf(sections), 'c-1', (s) => [s, { key: 'new-1', text: 'e', ...likeOf(s) }])
+  const again = replaceSlide(draft, 'new-1', (s) => [s, { key: 'new-2', text: 'f', ...likeOf(s) }])
+  expect(changesIn(sections, again)).toEqual([{ id: 'c', slides: [{ id: 'c-1', lines: ['d'] }, { like: 'c-1', lines: ['e'] }, { like: 'c-1', lines: ['f'] }] }])
+  expect(likeOf(undefined)).toEqual({})
 })
 
 it('splits at the cursor, unless one side would be empty', () => {
