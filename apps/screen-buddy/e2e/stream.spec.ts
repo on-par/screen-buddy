@@ -58,6 +58,7 @@ test('the livestream shows small words over green, and stops without touching th
   await button('Apply live').click()
   await expect.poll(async () => (await frame('3'))?.key).toBe('#000000')
 
+  await button('Screens').click()
   await button('Stop Online').click()
   await expect.poll(async () => (await launched.outputs()).map((o) => o.displayId)).toEqual(['2'])
   await control.keyboard.press('Space')

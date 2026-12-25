@@ -3,7 +3,8 @@ import type { BackgroundSpec, FileRef } from '../../shared/media'
 import type { Action, DisplayInfo, Rect, Service, Snapshot } from '../../shared/model'
 import { FakeDisplays } from '../fake-displays'
 import { runShow, type OutputWindows } from '../outputs'
-import { pageMayAct, referencedPaths } from './media-show'
+import { RelinkMedia } from './check-service'
+import { pageMayAct, referencedPaths, slideDrop } from './media-show'
 
 const laptop: DisplayInfo = { id: '1', label: 'Built-in', bounds: { x: 0, y: 0, width: 1512, height: 982 } }
 const projector: DisplayInfo = { id: '2', label: 'Projector', bounds: { x: 1512, y: 0, width: 1920, height: 1080 } }
@@ -333,4 +334,227 @@ it.each([PICTURE, CLIP])('A3 Fill crops $kind on the output and Fit restores the
     ok({ type: 'set_cue_video', itemId: 'media-3', slideId: 'media-3-1', fit })
     expect(last()?.layers).toContainEqual(expect.objectContaining({ kind: 'media', fit }))
   }
+})
+
+const backdrop = (snapshot: Snapshot | undefined) => {
+  const layer = snapshot?.layers.find((l) => l.kind === 'background')
+  return layer?.kind !== 'background' ? 'none' : layer.media.type === 'color' ? layer.media.value : layer.media.ref.type === 'file' ? layer.media.ref.name : layer.media.ref.id
+}
+
+const files = (show: ReturnType<typeof setUp>['show']) => show.view().media.map((m) => [m.file.name, m.duration, m.used])
+
+describe('media put on one slide', () => {
+  const picture: BackgroundSpec = { media: { type: 'media', ref: PICTURE }, dim: 0 }
+  const put = (itemId: string, slideId: string, spec: BackgroundSpec | null = picture): Action => ({ type: 'set_slide_background', itemId, slideId, spec })
+
+  it('restores the prior background when the editor removes the previewed slide', () => {
+    const { ok, last } = setUp()
+    ok({ type: 'end_show' }, { type: 'set_default_background', spec: loopSpec },
+      { type: 'add_text_item', title: 'Sermon', text: 'One\n\nTwo' }, put('text-3', 'text-3-1'),
+      { type: 'go_to_cue', itemId: 'text-3', cueIndex: 0 },
+      { type: 'edit_slides', itemId: 'text-3', sections: [{ id: 'text-3', slides: [{ id: 'text-3-2', lines: ['Two'] }] }] },
+      { type: 'go_live' })
+    expect(backdrop(last())).toBe('loop.mp4')
+  })
+
+  it('plays behind that slide only: the song background comes back on the next one', () => {
+    const { ok, last, show } = setUp()
+    ok({ type: 'set_default_background', spec: loopSpec }, put('hymn', 'hymn-2'), { type: 'go_to_cue', itemId: 'hymn', cueIndex: 0 })
+    expect(backdrop(last())).toBe('loop.mp4')
+    expect(show.view().items[0]?.cues.map((c) => [c.slideId, c.background, backdrop(c.thumb)])).toEqual([
+      ['hymn-1', undefined, 'loop.mp4'],
+      ['hymn-2', 'welcome.png', 'welcome.png'],
+    ])
+    ok({ type: 'next' })
+    expect(backdrop(last())).toBe('welcome.png')
+    ok({ type: 'prev' })
+    expect(backdrop(last())).toBe('loop.mp4')
+  })
+
+  it('reaches the screens at once on the shown slide, survives a new default, and leaves when removed or undone', () => {
+    const { ok, last } = setUp()
+    ok({ type: 'go_to_cue', itemId: 'hymn', cueIndex: 0 }, put('hymn', 'hymn-1'))
+    expect(backdrop(last())).toBe('welcome.png')
+    ok({ type: 'set_default_background', spec: loopSpec }, { type: 'set_item_background', itemId: 'hymn', spec: loopSpec })
+    expect(backdrop(last())).toBe('welcome.png')
+    ok(put('hymn', 'hymn-1', null))
+    expect(backdrop(last())).toBe('loop.mp4')
+    ok({ type: 'end_show' }, put('hymn', 'hymn-1'), { type: 'undo' }, { type: 'go_live' })
+    expect(backdrop(last())).toBe('loop.mp4')
+  })
+
+  it('a cleared background stays cleared between slides that share one', () => {
+    const { ok, last } = setUp()
+    ok({ type: 'go_to_cue', itemId: 'hymn', cueIndex: 0 }, { type: 'clear_layer', layer: 'background' }, { type: 'next' })
+    expect(backdrop(last())).toBe('none')
+  })
+
+  it('on a text item stays up until another slide brings its own, and goes when removed', () => {
+    const { ok, last } = setUp()
+    ok({ type: 'add_text_item', title: 'Sermon', text: 'One\n\nTwo' }, { type: 'go_to_cue', itemId: 'text-3', cueIndex: 0 })
+    expect(backdrop(last())).toBe('none')
+    ok(put('text-3', 'text-3-1'))
+    expect(backdrop(last())).toBe('welcome.png')
+    ok({ type: 'next' })
+    expect(backdrop(last())).toBe('welcome.png')
+    ok({ type: 'prev' }, put('text-3', 'text-3-1', null))
+    expect(backdrop(last())).toBe('none')
+  })
+
+  it('on the last slide of a song, gives way to the song background when a text item follows', () => {
+    const { ok, last } = setUp()
+    ok({ type: 'set_item_background', itemId: 'own', spec: loopSpec }, { type: 'go_to_cue', itemId: 'own', cueIndex: 0 },
+      { type: 'add_text_item', title: 'Sermon', text: 'One' }, put('own', 'own-2'), { type: 'go_to_cue', itemId: 'own', cueIndex: 1 })
+    expect(backdrop(last())).toBe('welcome.png')
+    ok({ type: 'next' })
+    expect(backdrop(last())).toBe('loop.mp4')
+  })
+
+  it('taken off a shown text slide, or undone, brings back the background that played before it', () => {
+    const { ok, last } = setUp()
+    ok({ type: 'set_item_background', itemId: 'own', spec: loopSpec }, { type: 'go_to_cue', itemId: 'own', cueIndex: 0 },
+      { type: 'add_text_item', title: 'Sermon', text: 'One\n\nTwo' }, { type: 'go_to_cue', itemId: 'own', cueIndex: 1 }, { type: 'next' })
+    ok(put('text-3', 'text-3-1'))
+    expect(backdrop(last())).toBe('welcome.png')
+    ok(put('text-3', 'text-3-1', null))
+    expect(backdrop(last())).toBe('loop.mp4')
+    ok(put('text-3', 'text-3-1'), { type: 'next' }, { type: 'prev' })
+    expect(backdrop(last())).toBe('welcome.png')
+    ok(put('text-3', 'text-3-1', null))
+    expect(backdrop(last())).toBe('loop.mp4')
+    ok({ type: 'end_show' }, put('text-3', 'text-3-1'), { type: 'undo' }, { type: 'go_live' })
+    expect(backdrop(last())).toBe('loop.mp4')
+  })
+
+  it('leaves the screens when an off-air lyrics edit changes the words of the shown slide', () => {
+    const { ok, last, show } = setUp()
+    ok({ type: 'end_show' }, { type: 'set_default_background', spec: loopSpec }, { type: 'add_song_from_lyrics', title: 'Grace', lyrics: 'One\nTwo' })
+    const id = String(show.view().selectedItemId)
+    ok({ type: 'go_to_cue', itemId: id, cueIndex: 0 }, put(id, String(show.view().items.find((i) => i.id === id)?.cues[0]?.slideId)),
+      { type: 'edit_lyrics', scope: 'service', itemId: id, lyrics: 'Zero\nTwo', linesPerSlide: 2 }, { type: 'go_live' })
+    expect(backdrop(last())).toBe('loop.mp4')
+  })
+
+  it('stays on one of two slides with the same words when the lyrics are edited', () => {
+    const { ok, show } = setUp()
+    ok({ type: 'add_song_from_lyrics', title: 'Praise', lyrics: '[Verse 1]\nHallelujah\n\n[Verse 2]\nHallelujah' })
+    const id = String(show.view().selectedItemId)
+    const backgrounds = () => show.view().items.find((i) => i.id === id)?.cues.map((c) => c.background)
+    ok(put(id, String(show.view().items.find((i) => i.id === id)?.cues[1]?.slideId)))
+    expect(backgrounds()).toEqual([undefined, 'welcome.png'])
+    ok({ type: 'edit_lyrics', scope: 'service', itemId: id, lyrics: '[Verse 1]\nHallelujah\n\n[Verse 2]\nHallelujah\n\n[Verse 3]\nAmen', linesPerSlide: 2 })
+    expect(backgrounds()).toEqual([undefined, 'welcome.png', undefined])
+  })
+
+  it('names the slide on screen even after its section leaves the arrangement', () => {
+    const { ok, show } = setUp()
+    ok({ type: 'go_to_cue', itemId: 'hymn', cueIndex: 0 }, { type: 'set_arrangement', scope: 'service', itemId: 'hymn', sectionIds: [] })
+    expect(show.view()).toMatchObject({ live: null, onScreen: { itemId: 'hymn', slideId: 'hymn-1' } })
+  })
+
+  it('dropped from Finder: refuses sound, and a slide that went live since, unless the operator said yes', () => {
+    const { ok, show } = setUp()
+    ok({ type: 'set_default_background', spec: loopSpec }, { type: 'go_to_cue', itemId: 'hymn', cueIndex: 0 })
+    const dimmed = { ...picture, dim: 0.2 }
+    const drop = (slideId: string, confirmed: boolean, file = PICTURE) => slideDrop(show.state(), file, 'hymn', slideId, confirmed)
+    expect(drop('hymn-1', false)).toBe('That slide went live. Drop the file again to change it.')
+    expect(drop('hymn-1', true)).toEqual(put('hymn', 'hymn-1', dimmed))
+    expect(drop('hymn-2', false)).toEqual(put('hymn', 'hymn-2', dimmed))
+    expect(drop('hymn-2', true, { type: 'file', path: '/media/song.mp3', kind: 'audio', name: 'song.mp3' })).toContain("Sound can't go on a slide")
+    ok({ type: 'end_show' })
+    expect(drop('hymn-1', false)).toEqual(put('hymn', 'hymn-1', dimmed))
+  })
+
+  it('is refused on a media cue or a slide that is not there', () => {
+    const { add, show } = setUp()
+    add(PICTURE, null)
+    for (const action of [put('media-3', 'media-3-1'), put('hymn', 'gone'), put('gone', 'hymn-1')]) {
+      expect(show.act(action)).toEqual({ ok: false, error: 'Choose a slide with words.' })
+    }
+  })
+
+  it('stays on slides whose words did not change when the lyrics are edited, and out of the song library', () => {
+    const { ok, show } = setUp()
+    ok({ type: 'add_song_from_lyrics', title: 'Grace', lyrics: 'One\nTwo\n\nThree\nFour' })
+    const id = String(show.view().selectedItemId)
+    const slideId = String(show.view().items.find((i) => i.id === id)?.cues[1]?.slideId)
+    ok(put(id, slideId), { type: 'edit_lyrics', scope: 'library', itemId: id, lyrics: 'Zero\nTwo\n\nNew\nSlide\n\nThree\nFour', linesPerSlide: 2 })
+    expect(show.view().items.find((i) => i.id === id)?.cues.map((c) => c.background)).toEqual([undefined, undefined, 'welcome.png'])
+    expect(JSON.stringify(show.state().library)).not.toContain('welcome.png')
+  })
+})
+
+describe('the media bin', () => {
+  it('keeps files without adding cues, once each, and the media door serves them', () => {
+    const { ok, show } = setUp()
+    ok({ type: 'add_to_bin', file: PICTURE, duration: null }, { type: 'add_to_bin', file: PICTURE, duration: null }, { type: 'add_to_bin', file: CLIP, duration: 9 })
+    expect(files(show)).toEqual([['welcome.png', null, false], ['announce.mp4', 9, false]])
+    expect(show.view().items).toHaveLength(2)
+    expect(referencedPaths(show.state().service)).toEqual(new Set([PICTURE.path, CLIP.path]))
+  })
+
+  it('also lists files in use, with the length their cue knows', () => {
+    const { add, ok, show } = setUp()
+    ok({ type: 'set_default_background', spec: { media: { type: 'media', ref: CLIP }, dim: 0 } })
+    add(CLIP, 12)
+    ok({ type: 'set_item_background', itemId: 'own', spec: loopSpec })
+    expect(files(show)).toEqual([['announce.mp4', 12, true], ['loop.mp4', null, true]])
+  })
+
+  it('adds a cue from the bin where it is dropped, or at the end', () => {
+    const { ok, show } = setUp()
+    ok({ type: 'add_to_bin', file: CLIP, duration: 9 }, { type: 'add_bin_cue', path: CLIP.path, before: 'own' }, { type: 'add_bin_cue', path: CLIP.path })
+    expect(show.view().items.map((i) => i.title)).toEqual(['hymn', 'announce', 'own', 'announce'])
+    expect(show.view().items[1]?.cues[0]?.duration).toBe(9)
+    expect(show.act({ type: 'add_bin_cue', path: '/etc/hosts' })).toEqual({ ok: false, error: 'That media is not in the bin.' })
+    // A video known only as a background has no length to play it by.
+    ok({ type: 'set_default_background', spec: loopSpec })
+    expect(show.act({ type: 'add_bin_cue', path: LOOP.path })).toEqual({ ok: false, error: 'Add this file again with Add media to use it as a cue.' })
+  })
+
+  it('removes a file only while nothing uses it', () => {
+    const { ok, show } = setUp()
+    ok({ type: 'add_to_bin', file: PICTURE, duration: null }, { type: 'add_to_bin', file: CLIP, duration: 9 },
+      { type: 'set_slide_background', itemId: 'hymn', slideId: 'hymn-1', spec: { media: { type: 'media', ref: PICTURE }, dim: 0 } })
+    expect(show.act({ type: 'remove_from_bin', path: PICTURE.path })).toEqual({ ok: false, error: 'The service uses that media. Take it off its slides and cues first.' })
+    expect(show.act({ type: 'remove_from_bin', path: '/gone.png' })).toMatchObject({ ok: false })
+    ok({ type: 'remove_from_bin', path: CLIP.path })
+    expect(files(show)).toEqual([['welcome.png', null, true]])
+    ok({ type: 'set_slide_background', itemId: 'hymn', slideId: 'hymn-1', spec: null }, { type: 'remove_from_bin', path: PICTURE.path })
+    expect(show.state().service).not.toHaveProperty('mediaBin')
+  })
+
+  it('lists a file once when another is relinked to it', () => {
+    const { ok, show } = setUp()
+    ok({ type: 'add_to_bin', file: CLIP, duration: 9 }, { type: 'add_to_bin', file: LOOP, duration: 5 }, { type: 'end_show' })
+    expect(show.act(new RelinkMedia(CLIP.path, LOOP, 5))).toEqual({ ok: true })
+    expect(files(show)).toEqual([['loop.mp4', 5, false]])
+  })
+
+  it('a page can put bin files on slides but never bring in a new one', () => {
+    const { ok, show } = setUp()
+    const slideAction = { type: 'set_slide_background', itemId: 'hymn', slideId: 'hymn-1', spec: { media: { type: 'media', ref: PICTURE }, dim: 0 } }
+    expect(pageMayAct({ type: 'add_to_bin', file: PICTURE, duration: null }, show.state().service)).toBe(false)
+    expect(pageMayAct(slideAction, show.state().service)).toBe(false)
+    ok({ type: 'add_to_bin', file: PICTURE, duration: null })
+    expect(pageMayAct(slideAction, show.state().service)).toBe(true)
+  })
+
+  it('refuses malformed bin and slide actions', () => {
+    const { ok, show } = setUp()
+    ok({ type: 'add_to_bin', file: CLIP, duration: 9 })
+    for (const action of [
+      { type: 'add_to_bin', file: PICTURE, duration: 'long' },
+      { type: 'add_to_bin', file: PICTURE, duration: -1 },
+      { type: 'add_to_bin', file: { ...PICTURE, path: 'relative.png' }, duration: null },
+      { type: 'remove_from_bin' },
+      { type: 'add_bin_cue' },
+      { type: 'add_bin_cue', path: CLIP.path, before: 3 },
+      { type: 'set_slide_background', itemId: 'hymn', spec: null },
+      { type: 'set_slide_background', slideId: 'hymn-1', spec: null },
+      { type: 'set_slide_background', itemId: 'hymn', slideId: 'hymn-1', spec: { media: 'loop' } },
+    ]) expect(show.act(action)).toEqual({ ok: false, error: 'Unknown action.' })
+    ok({ type: 'add_bin_cue', path: CLIP.path, before: null })
+    expect(show.view().items.at(-1)?.title).toBe('announce')
+  })
 })

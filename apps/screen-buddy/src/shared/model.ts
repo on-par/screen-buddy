@@ -4,7 +4,7 @@ import type { Band, StreamFields } from './stream'
 import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
 
 // Show data shared by the main process, the control window and the outputs (spec 16, the parts that exist so far).
-import type { BackgroundSpec, FileRef, MediaAction, MediaItem, MediaSnapshotLayer } from './media'
+import type { BackgroundSpec, BinMedia, FileRef, MediaAction, MediaItem, MediaSnapshotLayer } from './media'
 
 export interface Rect {
   x: number
@@ -33,6 +33,8 @@ export interface Slide {
   edited: boolean
   /** A scripture slide's canonical reference, shown as its last line (spec 9.4, 16). */
   reference?: string
+  /** Media put on this slide: it plays behind the words here instead of the item's own background. */
+  background?: BackgroundSpec
 }
 
 export interface Section {
@@ -41,12 +43,20 @@ export interface Section {
   slides: Slide[]
 }
 
+/** Who wrote a song and its CCLI song number, as its import file gave them. */
+export interface SongCredits {
+  authors?: string | undefined
+  copyright?: string | undefined
+  ccli?: string | undefined
+}
+
 export interface SongItem {
   kind: 'song'
   libraryId?: string
   id: string
   title: string
   credit?: { title: string; subtitle: string }
+  credits?: SongCredits
   linesPerSlide: 1 | 2 | 3 | 4
   sections: Section[]
   /** Section ids in the order they are sung; repeats allowed. */
@@ -57,7 +67,7 @@ export interface SongItem {
   style?: LyricStyle
 }
 
-export interface TextItem extends Omit<SongItem, 'kind' | 'linesPerSlide' | 'credit'> {
+export interface TextItem extends Omit<SongItem, 'kind' | 'linesPerSlide' | 'credit' | 'credits'> {
   kind: 'text'
   /** Speaker notes from notes import: shown in Build, never on screens (spec 9.3). */
   notes?: string[]
@@ -119,6 +129,8 @@ export interface Service {
   style?: LyricStyle
   /** Plays behind every song without its own background (A2). */
   defaultBackground?: BackgroundSpec
+  /** Media kept ready for this service, whether or not anything uses it yet. */
+  mediaBin?: BinMedia[]
 }
 
 export interface DisplayKey {
@@ -158,6 +170,20 @@ export interface CueRef {
   cueIndex: number
 }
 
+/** The slides a section should have, in order (`edit_slides`). */
+export interface SectionEdit {
+  id: string
+  slides: { id?: string; lines: string[] }[]
+}
+
+/** One song to import, as reviewed. */
+export interface SongInput {
+  title: string
+  lyrics: string
+  linesPerSlide: 1 | 2 | 3 | 4
+  credits?: SongCredits
+}
+
 /** Everything the operator (or a later API) can ask the show to do. Names follow spec 10.6. */
 export type Action =
   | { type: 'set_layer_content'; layer: 'lowerThird'; content: LowerThird; opacity?: number }
@@ -191,13 +217,19 @@ export type Action =
   | { type: 'clear_all' }
   | { type: 'add_library_song'; libraryId: string }
   | { type: 'add_song_from_lyrics'; title: string; lyrics: string; linesPerSlide?: 1 | 2 | 3 | 4; after?: string }
+  /** Adds songs to the library only; the service stays as it is. A song already there word for word is left alone. */
+  | { type: 'import_songs'; songs: SongInput[] }
   | { type: 'add_countdown'; title: string; seconds?: number; until?: string; after?: string }
   | { type: 'add_text_item'; title: string; text: string; after?: string }
   | { type: 'import_notes'; name: string; text?: string; format?: 'txt' | 'md' | 'pdf' | 'paste'; paragraphs?: DocxParagraph[]; skipped?: Partial<Skipped> }
   | { type: 'close_notes' }
   | { type: 'add_notes'; items: NotesItemInput[]; after?: string }
+  /** Adds a Bible passage, found and split in main (passage.ts), as a text item. Never changes what is live. */
+  | { type: 'add_scripture'; reference: string; after?: string }
   | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4 }
   | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[] }
+  /** Replaces the slides of the sections named; other sections stay. A slide without an id is new; a section left empty goes. */
+  | { type: 'edit_slides'; scope?: 'service' | 'library'; itemId: string; sections: SectionEdit[] }
   | { type: 'set_arrangement'; scope?: 'service' | 'library'; itemId: string; sectionIds: string[] }
   | { type: 'rename_item'; scope?: 'service' | 'library'; itemId: string; title: string }
   | { type: 'move_item'; itemId: string; before: string | null }
@@ -247,7 +279,7 @@ export interface Snapshot {
   transition: { kind: 'cut' } | { kind: 'fade'; seconds: number }
   /** When this content takes effect (ms since epoch). */
   at: number
-  /** Media URLs to load ahead: the next cue's video (Q-X 5). */
+  /** Media URLs to load ahead: the next cue's picture or video (Q-X 5). */
   preload?: string[]
 }
 

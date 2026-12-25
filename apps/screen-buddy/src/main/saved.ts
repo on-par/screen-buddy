@@ -5,11 +5,12 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isOpacity, type Item, type MediaRef, type SavedLowerThird, type Screen, type Service, type SongItem } from '../shared/model'
+import { isPageNumber } from '../shared/deck'
 import { isVideoEnd, type MediaItem } from '../shared/media'
 import { isStageFields } from '../shared/stage'
 import { isStreamFields } from '../shared/stream'
 import { parseStyle, type LyricStyle } from '../shared/style'
-import { isFile, isSpec } from './media/media-show'
+import { isBinMedia, isFile, isSpec } from './media/media-show'
 import { isLowerThird } from './overlays'
 import type { ShowState } from './show'
 import { countdownTime, emptyService } from './songs'
@@ -24,9 +25,9 @@ export interface Saved {
 
 /** The file's text. Only what the operator built is kept: nothing is live after a relaunch. */
 export function savedText(state: Pick<ShowState, 'service' | 'appStyle'>): string {
-  const { name, items, style, defaultBackground, transition } = state.service
+  const { name, items, style, defaultBackground, mediaBin, transition } = state.service
   const layerOpacity = Object.fromEntries(state.service.layers.map(layer => [layer.kind, layer.opacity]))
-  return JSON.stringify({ version: VERSION, service: { name, items, style, defaultBackground, transition, layerOpacity }, appStyle: state.appStyle })
+  return JSON.stringify({ version: VERSION, service: { name, items, style, defaultBackground, mediaBin, transition, layerOpacity }, appStyle: state.appStyle })
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -43,9 +44,14 @@ const isTextSlide = (value: unknown): boolean =>
   isText(value['id']) &&
   typeof value['edited'] === 'boolean' &&
   (value['reference'] === undefined || isText(value['reference'])) &&
+  (value['background'] === undefined || isSpec(value['background'])) &&
   isRecord(value['content']) &&
   value['content']['type'] === 'text' &&
   isTextList(value['content']['lines'])
+
+/** Song credits from a file or an action: text fields only. */
+export const isCredits = (value: unknown): boolean =>
+  isRecord(value) && ['authors', 'copyright', 'ccli'].every((key) => value[key] === undefined || isText(value[key]))
 
 const isSection = (value: unknown): value is { id: string } =>
   isRecord(value) && isText(value['id']) && isText(value['name']) && Array.isArray(value['slides']) && value['slides'].every(isTextSlide)
@@ -53,6 +59,7 @@ const isSection = (value: unknown): value is { id: string } =>
 function isSong(value: Record<string, unknown>): boolean {
   const { title, linesPerSlide, sections, arrangement, themeId, background, style } = value
   if (value['libraryId'] !== undefined && !isText(value['libraryId'])) return false
+  if (value['credits'] !== undefined && !isCredits(value['credits'])) return false
   if (value['notes'] !== undefined && (value['kind'] !== 'text' || !isTextList(value['notes']))) return false
   if (!isText(title) || !isText(themeId) || (value['kind'] === 'song' && !LINES.includes(linesPerSlide))) return false
   if (!listOf(sections, isSection) || !isTextList(arrangement)) return false
@@ -62,13 +69,15 @@ function isSong(value: Record<string, unknown>): boolean {
 
 const isMediaSlide = (value: unknown): boolean => {
   if (!isRecord(value) || !isText(value['id']) || typeof value['edited'] !== 'boolean') return false
-  const { content, video, duration, fit } = value
+  const { content, video, duration, fit, page } = value
+  if (page !== undefined && !isPageNumber(page)) return false
   if (fit !== undefined && fit !== 'fit' && fit !== 'fill') return false
   if (!isRecord(content) || content['type'] !== 'media' || !isFile(content['media'])) return false
   if (content['media'].kind === 'audio' && (!video || typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0)) return false
   const videoOk =
     video === undefined ||
     (isRecord(video) && (video['end'] === undefined || (content['media'].kind === 'video' && isVideoEnd(video['end']))) &&
+      (video['music'] === undefined || (content['media'].kind === 'audio' && typeof video['music'] === 'boolean')) &&
       typeof video['sound'] === 'boolean' && typeof video['volume'] === 'number' && video['volume'] >= 0 && video['volume'] <= 1)
   return videoOk && (duration === undefined || (typeof duration === 'number' && Number.isFinite(duration) && duration >= 0))
 }
@@ -106,10 +115,11 @@ export function savedFrom(data: unknown): Saved | string {
   if (!isRecord(data) || data['version'] !== VERSION) return 'BAD_VERSION'
   const { service, appStyle } = data
   if (!isRecord(service) || !isText(service['name']) || !listOf(service['items'], isItem)) return 'BAD_SERVICE'
-  const { name, items, style, defaultBackground } = service
+  const { name, items, style, defaultBackground, mediaBin } = service
   const transition = service['transition']
   const fade = isRecord(transition) && transition['kind'] === 'fade' && typeof transition['seconds'] === 'number' &&
     transition['seconds'] >= 0 && transition['seconds'] <= 2 ? { kind: 'fade' as const, seconds: transition['seconds'] } : null
+  if (mediaBin !== undefined && !listOf(mediaBin, isBinMedia)) return 'BAD_SERVICE'
   if (new Set(items.map((i) => i.id)).size !== items.length) return 'BAD_SERVICE'
   if (!isStyle(style) || (defaultBackground !== undefined && !isSpec(defaultBackground)) || !isStyle(appStyle)) return 'BAD_STYLE'
   const base = emptyService()
@@ -122,7 +132,7 @@ export function savedFrom(data: unknown): Saved | string {
     }
   }
   return {
-    service: { ...base, name, items, ...(fade && { transition: fade }), ...(style ? { style } : {}), ...(defaultBackground ? { defaultBackground } : {}) },
+    service: { ...base, name, items, ...(fade && { transition: fade }), ...(style ? { style } : {}), ...(defaultBackground ? { defaultBackground } : {}), ...(mediaBin?.length ? { mediaBin } : {}) },
     appStyle: appStyle ?? {},
   }
 }
