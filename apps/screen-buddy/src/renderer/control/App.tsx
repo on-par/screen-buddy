@@ -8,6 +8,7 @@ import type { ControlView } from '../../shared/view'
 import { CueRail } from './CueRail'
 import { BrandMark, MonitorIcon } from './icons'
 import { McpSettings } from './McpSettings'
+import { WatchSettings } from './WatchSettings'
 import { CheckService } from './CheckService'
 import { Timers } from './Timers'
 import { StageMessage } from './StageMessage'
@@ -52,6 +53,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
       <CheckService view={view} audio={audio} />
       <Timers view={view} />
       <StageMessage view={view} />
+      <WatchSettings />
       <McpSettings />
       {audio?.status === 'missing' && <span className="chip-warn" title="Sound output not found"><span>Sound output not found</span></span>}
       {view.lostChip && (

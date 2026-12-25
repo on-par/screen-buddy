@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>Screen Buddy</title>
+    <link rel="stylesheet" href="/page.css" />
+    <script type="module" src="/page.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Screen Buddy</h1>
+      <button type="button" id="back" hidden>All screens</button>
+    </header>
+    <p id="notice" role="status" hidden></p>
+    <form id="join" hidden>
+      <label for="code">Enter the 6-digit code shown in Screen Buddy</label>
+      <input id="code" inputmode="numeric" autocomplete="off" maxlength="7" required />
+      <button type="submit">Watch</button>
+      <p id="join-error" role="alert"></p>
+    </form>
+    <main id="screens"></main>
+  </body>
+</html>
