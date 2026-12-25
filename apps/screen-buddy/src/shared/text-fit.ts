@@ -51,6 +51,6 @@ export function fitText(
 }
 
 /** Spec 5 and 6.2: text keeps a 5% inset on every side and starts at 4.6% of the output width. */
-export function slideTextBox(width: number, height: number): { x: number; y: number; width: number; height: number; size: number } {
-  return { x: width * 0.05, y: height * 0.05, width: width * 0.9, height: height * 0.9, size: width * 0.046 }
+export function slideTextBox(width: number, height: number, band = { top: 0.05, height: 0.9 }): { x: number; y: number; width: number; height: number; size: number } {
+  return { x: width * 0.05, y: height * band.top, width: width * 0.9, height: height * band.height, size: width * 0.046 }
 }

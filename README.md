@@ -4,7 +4,7 @@ Lyrics and slides for worship, church and events. An Electron app for macOS that
 
 First launch previews a sample Sunday service: a countdown, a welcome slide, a hymn and announcements. To get it back later, choose **Open sample service** in an empty service or **File → Open Sample Service**. Press **?** for the keyboard shortcuts.
 
-Choose Use a window to rehearse, or add a detected display. Choose Full for the audience or Stage for current and upcoming words and a clock. Go Live opens the outputs. Show fills the window with the selected item’s slides and lists each screen’s state along the bottom. Screens shows what each one is displaying, and lets you move or rename them. A disconnected display automatically rejoins the current cue when it can be identified safely.
+Choose Use a window to rehearse, or add a detected display. Choose Full for the audience, Stage for current and upcoming words and a clock, or Stream for a livestream. Go Live opens the outputs. Show fills the window with the selected item’s slides and lists each screen’s state along the bottom. Screens shows what each one is displaying, and lets you move or rename them. A disconnected display automatically rejoins the current cue when it can be identified safely.
 
 ## Run
 
@@ -64,7 +64,7 @@ The new service is a separate copy. **Save** asks where to put it, and editing i
 - For background music, take or select an audio cue and turn on **Keep playing across slides**. The track repeats while you change slides, clear layers or switch views. Use **Fade out** (five seconds) or **Stop** (immediate) in the toolbar. **Keep playing** cancels a fade. Music goes quiet under a video or audio cue with its own sound, even while that cue is paused, and returns when it ends or you take another cue. End show stops the music. To turn the setting off while the music plays under another slide, stop the music first.
 - Drag the video or audio timeline to preview the destination time. Release to seek or press Escape to cancel. With the timeline focused, use the left and right arrows for one second or hold Shift for five seconds. K toggles playback or queuing, R restarts and M toggles sound.
 - Select a video and set **At end** to **Hold last frame** (the default), **Loop**, **Clear slide** or **Next cue**. The setting applies in rehearsal and live. **Next cue** holds the last frame if the video ends the service.
-- Open **Timers** to start a preset or save a duration or local deadline in the service. One timer at a time occupies the overlay on Full and Stage screens. **Hide** keeps it counting. Duration timers can pause and resume. A deadline counts down to the next occurrence of the chosen local time.
+- Open **Timers** to start a preset or save a duration or local deadline in the service. One timer at a time occupies the overlay on Full and Stage screens, and on Stream screens set to show it. **Hide** keeps it counting. Duration timers can pause and resume. A deadline counts down to the next occurrence of the chosen local time.
 
 ## Stage screens
 
@@ -74,7 +74,22 @@ A Stage screen shows the current words large, plus the parts you choose. Open th
 - **Sermon** shows the next slide, the item's speaker notes, the clock and a running countdown.
 - Turn single parts on or off below the two views. Each Stage screen keeps its own choice on this Mac.
 
-Speaker notes come from **Import sermon** in Build. While there is a Stage screen, **Stage message** on the toolbar sends a private line to one or all of them, until you dismiss it or for a set time. Notes and stage messages never appear on Full screens.
+Speaker notes come from **Import sermon** in Build. While there is a Stage screen, **Stage message** on the toolbar sends a private line to one or all of them, until you dismiss it or for a set time. Notes and stage messages never appear on Full or Stream screens.
+
+## Livestream output
+
+A Stream screen sends the livestream its own version of the live slide: small words at the bottom, over a flat color that your video switcher replaces with the camera. The room keeps its full lyrics and background.
+
+1. Connect the Mac to an HDMI input on the switcher or capture device. It appears as a display. Set it to 1920×1080 in macOS Display settings, at the frame rate your switcher uses.
+2. In Screen Buddy, choose **Add screen → Stream**, then that display. To rehearse without a switcher, choose **Window on this Mac**. OBS can capture that window.
+3. On the switcher, turn on a chroma key for green on that input. If it only has a luma key, open the screen's settings and set **Background** to **Black**.
+
+In the screen's settings, choose how large the words are, and whether the stream gets names, pictures and videos, and the clock, countdown and messages. That last one starts off, so a message meant for the room stays there. While live, each change is confirmed first.
+
+- **Stop** on the Stream screen's card, in **Screens**, closes only that output. The room and Stage screens carry on, and **Start** returns on the current slide. Stopping it, or ending the show, uncovers the Mac's desktop on that display, so turn off the key on the switcher first.
+- If the switcher is unplugged, the other screens keep going, and the stream returns by itself on the current slide.
+- Over green or black, changes always cut, layer opacity is ignored and words are white with a black edge, so the key color never shows through. Media placed behind a slide's words is a background, so the stream gets it only with **Background** set to **Room**.
+- Speaker notes and stage messages never reach a Stream screen, and it has no sound. Send sound to the stream from your sound desk.
 
 ## Watch from a phone or laptop
 
@@ -135,6 +150,7 @@ The adapter trusts the supplied certificate and forwards commands in order. Turn
 - Use `list_lower_thirds` and pass a `lowerThirdId` to `show_saved_lower_third` to show a name saved in the Layers dock.
 - Use `set_lower_third`, `set_message`, `set_clock` or `start_countdown`. The operator can also choose **Lower third** or **Overlay** in the Layers dock.
 - Use `set_stage_message` with `text` and `seconds` (0 keeps it up) for a private line on Stage screens, and `clear_stage_message` to remove it.
+- Use `set_stream_running` with a Stream screen's `screenId` from `list_screens` and a boolean `running` to stop or start only the livestream output.
 - Use `clear_layer` and `restore_layer` with a `layer` of `background`, `slide`, `lowerThird` or `overlay`. `clear_all` hides every layer while leaving the show running.
 
 **Cue and graphic commands affect live screens immediately.** Rehearse with a window first. Only the operator can start and end the show.

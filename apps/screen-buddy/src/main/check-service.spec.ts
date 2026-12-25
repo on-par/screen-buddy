@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { blocking, firstFixes, type Finding, type FitQuestion, type MediaCheck } from '../shared/check-service'
 import { fileRef } from '../shared/media'
 import type { Action, DisplayInfo, Item, Service, Slide } from '../shared/model'
+import { STREAM_DEFAULT } from '../shared/stream'
 import { CHECK_DELAY_MS, serviceCheck, type CheckPorts } from './check-service'
 import { checkMedia, mediaFiles } from './media/check-service'
 import { findingsOf } from './check-rules'
@@ -178,6 +179,28 @@ describe('Check service rules (12.5, AC 78)', () => {
     expect((await check.run()).findings).toMatchObject([{ group: 'fix', kind: 'screen_missing', screenId: 'screen-1', title: 'Main has no display' }])
     displays.plug(projector)
     expect(await pass()).toEqual([])
+  })
+
+  it('raises no alarm for a stopped stream whose display is gone, and names it again once the stream is started', async () => {
+    const { ok, check, settle, displays } = setUp()
+    ok({ ...MAIN, name: 'Stream', layout: 'stream' }, { type: 'go_live' })
+    displays.unplug('2')
+    await settle()
+    expect(find(check.view().findings, 'screen_missing')).toMatchObject({ screenId: 'screen-1' })
+    ok({ type: 'set_stream_running', screenId: 'screen-1', running: false })
+    await settle()
+    expect(find(check.view().findings, 'screen_missing')).toBeUndefined()
+    ok({ type: 'set_stream_running', screenId: 'screen-1', running: true })
+    await settle()
+    expect(find(check.view().findings, 'screen_missing')).toMatchObject({ screenId: 'screen-1' })
+  })
+
+  it('counts a layer as shown on a Stream screen only when the stream is set to carry it', async () => {
+    const { ok, check } = setUp()
+    ok({ type: 'set_layer_content', layer: 'lowerThird', content: { title: 'Welcome', subtitle: '' } }, { ...MAIN, layout: 'stream' })
+    expect((await check.run()).findings).toEqual([])
+    ok({ type: 'set_stream_fields', screenId: 'screen-1', fields: { ...STREAM_DEFAULT, lowerThird: false } })
+    expect((await check.run()).findings).toMatchObject([{ kind: 'layer_unseen', title: containing('Lower third') }])
   })
 
   it('says when no screen shows a layer that has content, and when there are no screens at all', async () => {

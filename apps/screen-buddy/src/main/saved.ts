@@ -8,6 +8,7 @@ import { isOpacity, type Item, type MediaRef, type SavedLowerThird, type Screen,
 import { isPageNumber } from '../shared/deck'
 import { isVideoEnd, type FileRef, type MediaItem } from '../shared/media'
 import { isStageFields } from '../shared/stage'
+import { isStreamFields } from '../shared/stream'
 import { parseStyle, type LyricStyle } from '../shared/style'
 import { isBinMedia, isFile, isSpec } from './media/media-show'
 import { isLowerThird } from './overlays'
@@ -141,9 +142,10 @@ export function savedFrom(data: unknown): Saved | string {
 
 function isScreen(value: unknown): value is Screen {
   if (!isRecord(value)) return false
-  const { id, name, layout, target, stage } = value
+  const { id, name, layout, target, stage, stream } = value
   if (stage !== undefined && !isStageFields(stage)) return false
-  if (!isText(id) || !isText(name) || !name.trim() || (layout !== 'full' && layout !== 'stage') || !isRecord(target)) return false
+  if (stream !== undefined && !isStreamFields(stream)) return false
+  if (!isText(id) || !isText(name) || !name.trim() || (layout !== 'full' && layout !== 'stage' && layout !== 'stream') || !isRecord(target)) return false
   if (target['type'] === 'window') return true
   const key = target['displayKey']
   return target['type'] === 'display' && isRecord(key) && isText(key['id']) && isText(key['label']) &&

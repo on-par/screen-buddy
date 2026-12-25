@@ -1,6 +1,7 @@
 import type { LyricStyle, ResolvedStyle } from './style'
 import type { Hold } from './hold'
 import type { StageFields } from './stage'
+import type { Band, StreamFields } from './stream'
 import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
 import type { SpellingFix } from './check-service'
 
@@ -150,9 +151,12 @@ export type ScreenTarget = { type: 'display'; displayKey: DisplayKey } | { type:
 export interface Screen {
   id: string
   name: string
-  layout: 'full' | 'stage'
+  /** Full for the room, Stage for the people on it, Stream for the livestream. */
+  layout: 'full' | 'stage' | 'stream'
   /** What it shows as a Stage screen; Worship when not set. Kept on this Mac with the screen, never in a service. */
   stage?: StageFields
+  /** What it shows as a Stream screen; words over a green key when not set. Kept like `stage`. */
+  stream?: StreamFields
   target: ScreenTarget
 }
 
@@ -164,7 +168,7 @@ export function screenNameError(screens: Pick<Screen, 'id' | 'name'>[], name: st
 }
 
 /** Spec 14.1, the states this slice has. */
-export type ScreenStatus = 'opening' | 'error' | 'missing' | 'ready' | 'live' | 'lost'
+export type ScreenStatus = 'stopped' | 'opening' | 'error' | 'missing' | 'ready' | 'live' | 'lost'
 
 /** One cue: a slide at a position in an item's arrangement. */
 export interface CueRef {
@@ -199,6 +203,9 @@ export type Action =
   | { type: 'rename_screen'; screenId: string; name: string }
   | { type: 'set_screen_layout'; screenId: string; layout: Screen['layout'] }
   | { type: 'set_stage_fields'; screenId: string; fields: StageFields }
+  | { type: 'set_stream_fields'; screenId: string; fields: StreamFields }
+  /** Stops or starts one Stream screen's output. The other screens carry on, and ending the show clears a stop. */
+  | { type: 'set_stream_running'; screenId: string; running: boolean }
   /** A private message for one Stage screen, or all of them (null). It goes away after `seconds`, or stays until dismissed. */
   | { type: 'set_stage_message'; text: string; screenId: string | null; seconds?: number }
   | { type: 'clear_stage_message' }
@@ -265,7 +272,7 @@ export type ActionResult = { ok: true } | { ok: false; error: string; detail?: s
 /** What one output (or a preview) draws, bottom to top. Only visible layers are listed. */
 export type SnapshotLayer =
   | { kind: 'background'; media: BackgroundSpec['media']; dim: number; opacity: number }
-  | { kind: 'slide'; lines: string[]; opacity: number; style: ResolvedStyle }
+  | { kind: 'slide'; lines: string[]; opacity: number; style: ResolvedStyle; band?: Band }
   | { kind: 'lowerThird'; title: string; subtitle: string; opacity: number }
   | { kind: 'overlay'; overlay: OverlayPicture; opacity: number }
   | MediaSnapshotLayer
@@ -285,6 +292,8 @@ export interface StagePicture {
 export interface Snapshot {
   clockOffset?: number
   stage?: StagePicture
+  /** A flat color behind everything, for a video switcher to replace. Boxes are then drawn solid. */
+  key?: string
   layers: SnapshotLayer[]
   /** The audience sees Black or `logo` instead of `layers` (hold.ts). */
   hold?: Hold
@@ -307,6 +316,8 @@ export interface FrameReport {
     color?: string
     opacity: number
   }[]
+  /** The key color behind a Stream screen's picture. */
+  key?: string
   /** A Stage screen's own parts, as drawn. */
   stage?: Pick<StagePicture, 'next' | 'notes' | 'nextItem' | 'message'>
 }

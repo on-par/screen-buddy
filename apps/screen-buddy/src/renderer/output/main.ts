@@ -76,7 +76,7 @@ if (compositor) {
       const layer = front.layers[i]
       return layer?.kind === 'media' && layer.media.kind === 'video' ? { ...l, video: media.status(layer.media, now) } : l
     })
-    const drawnFrame = { layers, ...(report.stage && { stage: report.stage }) }
+    const drawnFrame = { layers, ...(report.key && { key: report.key }), ...(report.stage && { stage: report.stage }) }
     const key = JSON.stringify(drawnFrame)
     if (key !== reported) {
       reported = key

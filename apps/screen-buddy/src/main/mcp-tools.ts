@@ -57,24 +57,27 @@ export const tools = [
   }),
   tool('preview_scripture', 'Read a Bible passage from the bundled Berean Standard Bible, split into slides. Changes nothing.', true, { reference }),
   tool('add_scripture', 'Insert a Bible passage as slides after the selection and select it without taking it live.', false, { reference }),
-  tool('set_lower_third', 'Show a lower third immediately on live full screens. Use an empty subtitle for title only.', false, {
+  tool('set_lower_third', 'Show a lower third immediately on live full and stream screens. Use an empty subtitle for title only.', false, {
     title: requiredLine, subtitle: line,
   }),
   tool('list_lower_thirds', 'List the lower thirds saved on the presentation Mac, with the seconds after which each hides itself, if any.', true),
-  tool('show_saved_lower_third', 'Show a saved lower third immediately on live full screens, replacing the current one.', false, {
+  tool('show_saved_lower_third', 'Show a saved lower third immediately on live full and stream screens, replacing the current one.', false, {
     lowerThirdId: { type: 'string', minLength: 1, description: 'Lower third ID from list_lower_thirds.' },
   }),
-  tool('set_message', 'Replace the live overlay with a one-line message on full screens immediately.', false, {
+  tool('set_message', 'Replace the live overlay with a one-line message immediately, on full screens and on stream screens set to show messages. For the team only, use set_stage_message.', false, {
     text: requiredLine, placement: { type: 'string', enum: ['chip', 'banner'] },
   }),
-  tool('set_clock', 'Replace the live overlay with the presentation Mac’s clock on full screens immediately.', false, {
+  tool('set_clock', 'Replace the live overlay with the presentation Mac’s clock immediately, on full screens and on stream screens set to show it.', false, {
     hour24: { type: 'boolean' },
   }),
-  tool('set_stage_message', 'Show a private one-line message on every Stage screen. It never reaches Full screens. Use 0 seconds to keep it until cleared.', false, {
+  tool('set_stream_running', 'Stop or start one Stream screen’s output to the livestream. The room and Stage screens carry on. Read screen IDs with list_screens.', false, {
+    screenId: { type: 'string', minLength: 1, description: 'ID of a Stream screen from list_screens.' }, running: { type: 'boolean' },
+  }),
+  tool('set_stage_message', 'Show a private one-line message on every Stage screen. It never reaches Full or Stream screens. Use 0 seconds to keep it until cleared.', false, {
     text: requiredLine, seconds: { type: 'integer', minimum: 0, maximum: 86_400 },
   }),
   tool('clear_stage_message', 'Take the private message off the Stage screens.', false),
-  tool('start_countdown', 'Replace the live overlay with a countdown on full and stage screens, starting now.', false, {
+  tool('start_countdown', 'Replace the live overlay with a countdown on full and stage screens, and on stream screens set to show it, starting now.', false, {
     seconds: { type: 'integer', minimum: 1 },
   }),
   tool('start_service_timer', 'Start a saved countdown item on the overlay, replacing the current overlay.', false, { itemId: itemIdSchema }),
@@ -215,6 +218,7 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
     }
     case 'set_stage_message':
       return act({ type: toolName, text: args.text, screenId: null, ...(args.seconds !== 0 && { seconds: args.seconds }) })
+    case 'set_stream_running':
     case 'clear_stage_message':
     case 'set_countdown_paused':
     case 'go_to_cue':

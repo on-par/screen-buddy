@@ -30,9 +30,9 @@ export interface ServiceCheck {
 }
 
 /** The parts of the show the rules read, to compare by identity: taking a cue changes none of them. */
-const checked = ({ service, appStyle, screens, missing, lostSince, documentId }: ShowState): unknown[] => [
+const checked = ({ service, appStyle, screens, missing, lostSince, stoppedStreams, documentId }: ShowState): unknown[] => [
   documentId, service.items, service.mediaBin, service.defaultBackground, service.style, service.ignoredWords, appStyle, screens,
-  missing.join(), Object.keys(lostSince).join(),
+  missing.join(), Object.keys(lostSince).join(), stoppedStreams.join(),
   ...service.layers.map((l) => (l.kind === 'slide' ? l.content === null : l.content)),
 ]
 

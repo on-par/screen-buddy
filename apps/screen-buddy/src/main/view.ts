@@ -5,6 +5,7 @@ import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { joinNames, statusOf, type ShowState } from './show'
 import { layersFor, snapshotOf, visibleLayers } from './snapshot'
 import { fieldsOf, screenSnapshot } from './stage'
+import { streamOf } from './stream'
 import { backgroundFor, mediaLayer, mediaOf, slideLines, THEME_BACKGROUND } from './media/media-show'
 import { backgroundText, mediaLayerText, videoView } from './media/media-view'
 import { musicView } from './media/music'
@@ -74,9 +75,10 @@ function screenView(state: ShowState, snapshot: Snapshot, screen: ShowState['scr
     kind: target.type,
     layout: screen.layout,
     stage: fieldsOf(screen),
-    carries: layersFor(screen.layout),
+    stream: streamOf(screen),
+    carries: layersFor(screen),
     status,
-    subtitle: held && (status === 'live' || status === 'ready') ? `${held} is on` : { opening: 'Opening…', error: "Couldn't open output", missing: 'Display not found', ready: 'Ready', live: 'Live', lost: 'Display unplugged' }[status],
+    subtitle: held && (status === 'live' || status === 'ready') ? `${held} is on` : { stopped: 'Stopped', opening: 'Opening…', error: "Couldn't open output", missing: 'Display not found', ready: 'Ready', live: 'Live', lost: 'Display unplugged' }[status],
     port,
     lastSeenAt: state.lostSince[screen.id] ?? null,
     snapshot,

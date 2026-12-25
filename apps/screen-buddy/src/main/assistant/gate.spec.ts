@@ -110,6 +110,11 @@ describe('reading', () => {
     expect(JSON.stringify(outcomes)).not.toContain('/Users/sam')
   })
 
+  it('tells which layers a Stream screen carries', async () => {
+    t.ok({ type: 'add_screen', name: 'Online', layout: 'stream', target: { type: 'window' } })
+    expect(await t.run(['list_screens'])).toMatchObject([{ ok: true, data: [{ name: 'Online', layout: 'stream', layers: ['slide', 'lowerThird'] }] }])
+  })
+
   it('answers not_found for an item that is not there', async () => {
     expect(await t.run(['get_item', { itemId: 'nope' }])).toMatchObject([{ ok: false, code: 'not_found' }])
     expect(t.rows.get('get_item')).toMatchObject({ status: 'failed', error: 'No such item.' })

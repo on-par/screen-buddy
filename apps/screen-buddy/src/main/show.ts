@@ -1,6 +1,7 @@
 import { basename } from 'node:path'
 import { messageOn, stageMessageFor, type StageMessage } from './stage'
 import { isStageFields } from '../shared/stage'
+import { isStreamFields } from '../shared/stream'
 import { RelinkMedia } from './media/check-service'
 import { keepArrangement } from '../shared/lyrics'
 import { graphicFor, isGraphicAction, pauseCountdown, saveLowerThird } from './graphics'
@@ -49,6 +50,8 @@ export interface ShowState {
   /** When each lost screen lost its display (runtime only, spec 16). */
   outputStatus: Record<string, 'opening' | 'error'>
   missing: string[]
+  /** Stream screens the operator stopped; the end of the show clears it (runtime only). */
+  stoppedStreams: string[]
   lostSince: Record<string, number>
   onAir: boolean
   selectedItemId: string | null
@@ -125,6 +128,7 @@ export function initialState(service: Service, world: World, now: number, appSty
     redo: [],
     outputStatus: {},
     missing: screens.map(s => s.id),
+    stoppedStreams: [],
     lostSince: {},
     onAir: false,
     selectedItemId: service.items[0]?.id ?? null,
@@ -145,9 +149,10 @@ export function initialState(service: Service, world: World, now: number, appSty
 
 /**
  * Spec 14.1/14.2: a display screen whose display is gone, or has become the operator's display, is lost.
- * Window screens are never lost.
+ * Window screens are never lost, and nor is a stream the operator stopped.
  */
-export function statusOf(screen: Screen, state: Pick<ShowState, 'world' | 'onAir' | 'missing' | 'outputStatus'>): ScreenStatus {
+export function statusOf(screen: Screen, state: Pick<ShowState, 'world' | 'onAir' | 'missing' | 'outputStatus' | 'stoppedStreams'>): ScreenStatus {
+  if (screen.layout === 'stream' && state.stoppedStreams.includes(screen.id)) return 'stopped'
   if (screen.target.type === 'display') {
     const { id } = screen.target.displayKey
     const present = state.world.displays.some((d) => d.id === id)
@@ -201,10 +206,12 @@ export function syncWorld(state: ShowState, world: World, now: number): ShowStat
   const missing: string[] = []
   for (const screen of next.screens) {
     const since = state.lostSince[screen.id]
-    const status = statusOf(screen, next)
+    // A stopped stream raises no alarm, but where its display is stays known for when it starts again.
+    const stopped = statusOf(screen, next) === 'stopped'
+    const status = statusOf(screen, { ...next, stoppedStreams: [] })
     if (status === 'missing') missing.push(screen.id)
     else if (status === 'lost') lostSince[screen.id] = since ?? now
-    else if (since !== undefined) back.push(screen.name)
+    else if (since !== undefined && !stopped) back.push(screen.name)
   }
   const outputStatus = { ...state.outputStatus }
   for (const id of [...missing, ...Object.keys(lostSince)]) delete outputStatus[id]
@@ -266,6 +273,7 @@ const pauseOnClear = (state: ShowState, slideCleared: boolean, now: number): App
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const isText = (value: unknown): value is string => typeof value === 'string'
 const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText)
+const LAYOUTS: unknown[] = ['full', 'stage', 'stream'] satisfies Screen['layout'][]
 const LINES: unknown[] = [1, 2, 3, 4]
 const LAYER_KINDS: unknown[] = ['background', 'slide', 'lowerThird', 'overlay'] satisfies LayerKind[]
 
@@ -289,12 +297,14 @@ const EDITS = new Set<unknown>([
   'rename_item', 'move_item', 'delete_item', 'set_item_background',
 ] satisfies Action['type'][])
 const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolean> = {
-  add_screen: (a) => (a['layout'] === undefined || a['layout'] === 'stage' || a['layout'] === 'full') && isText(a['name']) && isTarget(a['target']),
+  add_screen: (a) => (a['layout'] === undefined || LAYOUTS.includes(a['layout'])) && isText(a['name']) && isTarget(a['target']),
   assign_display: (a) => isText(a['screenId']) && (a['displayId'] === null || isText(a['displayId'])),
   remove_screen: a => isText(a['screenId']),
   rename_screen: a => isText(a['screenId']) && isText(a['name']),
-  set_screen_layout: a => isText(a['screenId']) && (a['layout'] === 'full' || a['layout'] === 'stage'),
+  set_screen_layout: a => isText(a['screenId']) && LAYOUTS.includes(a['layout']),
   set_stage_fields: a => isText(a['screenId']) && isStageFields(a['fields']),
+  set_stream_fields: a => isText(a['screenId']) && isStreamFields(a['fields']),
+  set_stream_running: a => isText(a['screenId']) && typeof a['running'] === 'boolean',
   set_stage_message: a => isText(a['text']) && (a['screenId'] === null || isText(a['screenId'])) &&
     (a['seconds'] === undefined || (typeof a['seconds'] === 'number' && a['seconds'] > 0 && a['seconds'] <= 86_400)),
   clear_stage_message: () => true,
@@ -579,13 +589,27 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     case 'set_screen_layout': {
       if (!state.screens.some(s => s.id === action.screenId)) return fail('No such screen.')
       const screens = state.screens.map(s => s.id === action.screenId ? { ...s, layout: action.layout } : s)
-      return { ok: true, state: { ...state, screens, stageMessage: messageOn(screens, state.stageMessage), changedAt: now } }
+      const stoppedStreams = state.stoppedStreams.filter(id => id !== action.screenId)
+      return { ok: true, state: { ...state, screens, stoppedStreams, stageMessage: messageOn(screens, state.stageMessage), changedAt: now } }
     }
     case 'set_stage_fields': {
       if (!state.screens.some(s => s.id === action.screenId)) return fail('No such screen.')
       const { next, nextItem, notes, clock, countdown } = action.fields
       const screens = state.screens.map(s => s.id === action.screenId ? { ...s, stage: { next, nextItem, notes, clock, countdown } } : s)
       return { ok: true, state: { ...state, screens } }
+    }
+    case 'set_stream_fields': {
+      if (!state.screens.some(s => s.id === action.screenId)) return fail('No such screen.')
+      const { words, background, lowerThird, media, overlay } = action.fields
+      const screens = state.screens.map(s => s.id === action.screenId ? { ...s, stream: { words, background, lowerThird, media, overlay } } : s)
+      return { ok: true, state: { ...state, screens } }
+    }
+    case 'set_stream_running': {
+      if (!state.screens.some(s => s.id === action.screenId && s.layout === 'stream')) return fail('Choose a Stream screen.')
+      const others = state.stoppedStreams.filter(id => id !== action.screenId)
+      const outputStatus = { ...state.outputStatus }
+      delete outputStatus[action.screenId]
+      return { ok: true, state: { ...state, outputStatus, stoppedStreams: action.running ? others : [...others, action.screenId] } }
     }
     case 'set_stage_message': {
       const stageMessage = stageMessageFor(action, state.screens, now)
@@ -622,7 +646,7 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
         ? applyMedia(live, { type: 'play_video' }, now) : { ok: true, state: live }
     }
     case 'end_show': {
-      const stopped = { ...state, onAir: false, outputStatus: {}, hold: null }
+      const stopped = { ...state, onAir: false, outputStatus: {}, stoppedStreams: [], hold: null }
       return state.video?.playing && isAudioCue(state.service, state.video)
         ? applyMedia(stopped, { type: 'pause_video' }, now) : { ok: true, state: stopped }
     }

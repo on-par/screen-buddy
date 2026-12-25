@@ -11,6 +11,7 @@ import type { Action, Item, Layer } from '../../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from '../cues'
 import { slideLines } from '../media/media-show'
 import { isDirty, joinNames, statusOf, type ShowState } from '../show'
+import { layersFor } from '../snapshot'
 import type { Entry as LogEntry } from './activity'
 import type { ToolSpec } from './brain'
 
@@ -134,7 +135,7 @@ function layerView(state: ShowState, l: Layer, now: number) {
 const screensView = (state: ShowState) => state.screens.map((s) => ({
   id: s.id, name: s.name, layout: s.layout, status: statusOf(s, state),
   display: s.target.type === 'display' ? s.target.displayKey.label : 'Window on this Mac',
-  layers: s.layout === 'stage' ? ['slide', 'overlay'] : ['background', 'slide', 'lowerThird', 'overlay'],
+  layers: layersFor(s),
 }))
 
 const displaysView = (state: ShowState) => state.world.displays.map((d) => ({

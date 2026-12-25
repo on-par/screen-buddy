@@ -14,6 +14,7 @@ How to work in this repo, for coding agents and people.
 - Unverified lyrics are lyric slides the assistant created or edited and nobody has reviewed (`src/main/unverified.ts`). An assistant's door calls `show.act(action, 'assistant')`; `apply` marks the slides, Check service lists them, and only the operator's `mark_lyrics_reviewed` clears them.
 - Scripture: `src/shared/passage.ts` turns a typed reference into slides, `src/main/bible.ts` reads the text in `resources/bible/` (source, licence and checksum in its README; never edit the text). `add_scripture` is the action.
 - Stage screens: `src/main/stage.ts` (what each screen shows, the private message) and `src/shared/stage.ts` (views and where the parts go).
+- Stream screens: `src/main/stream.ts` (the livestream's picture, made only from the Full one) and `src/shared/stream.ts` (choices, key colors, where small words go). ADR-008.
 - `examples/`: example `.screenbuddy` files, checked by the `schema` stage.
 - `src/main/media/`: media cues, the default background, the `sb-media` door, the audio window and the sound output port (ADR-005). `src/renderer/audio/` is the hidden audio window; `src/renderer/media-pool.ts` holds each page's muted media elements.
 - `src/main/assistant/`: the in-app assistant (ADR-007). `catalog.ts` is all it can do, `gate.ts` proposes edits, asks for the rest, `scripture-guard.ts` refuses Bible text, `session.ts` is the chat, `vault.ts` the keys, `activity.ts` the log. A catalog entry that edits items needs `staged`, and one that puts words on a slide needs `writes`. Lyrics it wrote carry `unverified` on the slide until the operator rewrites or reviews them. The panel is `src/renderer/control/assistant/`. e2e scripts the provider with `SCREEN_BUDDY_ASSISTANT_SCRIPT`; no test calls a real one.
@@ -53,7 +54,7 @@ CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck,
 
 - A separate `build` stage in verify (today the e2e stage builds).
 - Matching a display by label plus pixel size when its id changes (spec 14.2). Today only the same display id brings a lost screen back.
-- Screens view (its tab is inert), Looks and the routing UI (dragging layers, wires). Stage screens: freeform layout, typing speaker notes, changing view at a section change.
+- Screens view (its tab is inert), Looks and the routing UI (dragging layers, wires). Stream screens: NDI or SDI, frame-rate and dropped-frame readings. Stage screens: freeform layout, typing speaker notes, changing view at a section change.
 - Build: Edit lyrics (8.7), changing lines per slide of a song already in the service (8.6, AC 11), dragging sections and undo for non-item edits. `list_fonts` as a catalog action (the control window lists fonts itself until the API door exists). The Lyric style panel's Background tab (A2), the bright-background hint and the font-missing warning.
 - Lower third and Overlay content (their pucks are empty), the Timers card, the Fade transition (Cut only).
 - Media: Find file ("Media not found"), audio cues; video end modes other than hold the last frame, scrubbing, the test tone, per-song background overrides in the UI, dim and opacity controls.

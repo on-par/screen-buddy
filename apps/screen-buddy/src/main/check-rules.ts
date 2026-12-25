@@ -91,10 +91,10 @@ function unverifiedFindings({ service }: ShowState): Finding[] {
   })
 }
 
-/** Until Looks land there is one: every screen carries the layers its layout can take. */
+/** Until Looks land there is one: every screen carries the layers its layout can take, and a Stream screen those it is set to. */
 function routingFindings({ screens, service }: ShowState): Finding[] {
   if (!screens.length) return [{ id: 'no_screens', group: 'look', kind: 'no_screens', title: 'No screens to show this service', location: 'Screens' }]
-  const carried = new Set(screens.flatMap((screen) => layersFor(screen.layout)))
+  const carried = new Set(screens.flatMap((screen) => layersFor(screen)))
   return service.layers.flatMap((layer): Finding[] =>
     layer.content === null || carried.has(layer.kind) ? [] : [{
       id: `layer_unseen:${layer.kind}`, group: 'look', kind: 'layer_unseen', title: `${LAYER_NAMES[layer.kind]} isn't shown on any screen`, location: 'Screens',
