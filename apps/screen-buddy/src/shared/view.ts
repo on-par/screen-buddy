@@ -1,7 +1,9 @@
 import type { BackgroundSpec, BinMedia, VideoEnd, VideoClock } from './media'
 import type { Item, CueRef, LayerKind, LowerThird, Overlay, SavedLowerThird, Screen, ScreenStatus, Snapshot } from './model'
+import type { SlideDesign, Theme } from './design'
 import type { Hold } from './hold'
 import type { StageFields } from './stage'
+import type { Group } from './groups'
 import type { StreamFields } from './stream'
 import type { LyricStyle } from './style'
 import type { NotesDoc } from './notes'
@@ -74,17 +76,21 @@ export interface DisplayView {
 export interface SectionView {
   id: string
   name: string
-  slides: { id: string; lines: string[]; thumb: Snapshot; unverified?: true }[]
+  slides: { id: string; lines: string[]; thumb: Snapshot; design?: SlideDesign; background: BackgroundSpec | null; unverified?: true }[]
 }
 
 export interface ItemView {
   kind: Item['kind']
   countdown?: string
   id: string
+  /** The service section it is in, if any. */
+  groupId?: string
   title: string
   cues: CueView[]
   linesPerSlide: 1 | 2 | 3 | 4
   sections: SectionView[]
+  /** What plays behind its slides that bring nothing of their own. */
+  background: BackgroundSpec | null
   /** Play order: section ids, repeats allowed. */
   arrangement: string[]
   /** The song's own style, if it has one (OWN STYLE badge). */
@@ -158,9 +164,14 @@ export interface ControlView {
   /** Names of the saved service templates, in alphabetical order. */
   templates: string[]
   items: ItemView[]
+  /** The service's named sections, in order. */
+  groups: Group[]
   selectedItemId: string | null
+  /** The selected section, while no item is selected: new items go into it. */
+  selectedGroupId: string | null
   live: CueRef | null
-  next: (CueRef & { lines: string[]; section: string; thumb: Snapshot }) | null
+  /** `group`: the service section Next goes into, when that is another one. */
+  next: (CueRef & { lines: string[]; section: string; group?: string; thumb: Snapshot }) | null
   transition: { kind: 'cut' | 'fade'; seconds: number }
   onAir: boolean
   /** What covers the audience screens, if anything (B, L). */
@@ -180,6 +191,8 @@ export interface ControlView {
   notice: { id: number; text: string; undo?: boolean } | null
   /** Lower thirds saved on this Mac, ready to show. */
   lowerThirds: SavedLowerThird[]
+  /** The looks saved on this Mac for slides (issue 18). */
+  themes: Theme[]
   /** Notes waiting in the review sheet (spec 9.5): a new id opens the sheet. */
   review: { id: number; doc: NotesDoc } | null
   /** Lyric style levels above the songs (A1 5): this service's, and all songs' on this Mac. */

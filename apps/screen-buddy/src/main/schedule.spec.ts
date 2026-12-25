@@ -146,6 +146,24 @@ describe('a scheduled Sunday', () => {
   })
 })
 
+describe('a service with sections', () => {
+  it('gets an item ready even while a section is selected, and follows items that move to another one', () => {
+    sunday()
+    ok({ type: 'add_group', name: 'Worship' }, { type: 'move_item', itemId: id('Announcements'), before: null, groupId: 'group-1' })
+    ok({ type: 'add_group', name: 'After' })
+    expect(show.view().selectedItemId).toBeNull()
+    arm()
+    ok({ type: 'go_live' })
+    wait(60.1)
+    expect(words()).toBe('Coffee after church')
+    expect(show.view().selectedItemId).toBe(id('Welcome'))
+    // Announcements is last now. Getting Welcome ready must not make Space jump back to it.
+    expect(show.view().next).toBeNull()
+    ok({ type: 'go_to_cue', itemId: id('Welcome'), cueIndex: 0 })
+    expect(words()).toBe('Good morning')
+  })
+})
+
 describe('skipping', () => {
   it('leaves out one date and shows the one after, and can be taken back', () => {
     sunday()

@@ -18,6 +18,7 @@ import {
   type VideoClock,
   type VideoPlayback,
 } from '../../shared/media'
+import { designFiles } from '../../shared/design'
 import { isPageNumber } from '../../shared/deck'
 import { START_AHEAD_MS } from '../../shared/playback'
 import type { Cue } from '../cues'
@@ -106,8 +107,9 @@ export const clockOf = (video: VideoPlayback, end?: VideoEnd): VideoClock =>
 /** Gives the live media layer its clock and lists the next cue's picture or video to load ahead (Q-X 5). */
 export function withMedia(layers: SnapshotLayer[], video: VideoPlayback | null, next: Cue | null, end?: VideoEnd): { layers: SnapshotLayer[]; preload?: string[] } {
   const timed = layers.map((l) => (l.kind === 'media' && video && l.media.kind === 'video' ? { ...l, clock: clockOf(video, end) } : l))
-  const media = next?.slide.content.type === 'media' ? next.slide.content.media : null
-  return media && media.kind !== 'audio' ? { layers: timed, preload: [mediaUrl(media.path)] } : { layers: timed }
+  const files = !next ? [] : 'design' in next.slide ? designFiles(next.slide.design.elements) : next.slide.content.type === 'media' ? [next.slide.content.media] : []
+  const preload = files.filter((file) => file.kind !== 'audio').map((file) => mediaUrl(file.path))
+  return { layers: timed, ...(preload.length && { preload }) }
 }
 
 const fromSpec = (spec: BackgroundSpec | null | undefined): FileRef | undefined =>
@@ -125,9 +127,12 @@ function usedMedia(service: Service, deckPages = true): Map<string, BinMedia> {
     if (item.kind === 'media') for (const slide of item.slides) {
       if (deckPages || slide.page === undefined) add(slide.content.media, slide.duration ?? null)
     }
-    else if (item.kind !== 'countdown') {
+    else if ('sections' in item) {
       if (item.background) add(fromSpec(backgroundFor(service, item)))
-      for (const slide of item.sections.flatMap((s) => s.slides)) add(fromSpec(slide.background))
+      for (const slide of item.sections.flatMap((s) => s.slides)) {
+        add(fromSpec(slide.background))
+        for (const file of designFiles(slide.design?.elements)) add(file)
+      }
     }
   }
   return used
@@ -189,7 +194,8 @@ export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, u
   add_media: isBinMedia,
   add_to_bin: isBinMedia,
   remove_from_bin: (a) => isText(a['path']),
-  add_bin_cue: (a) => isText(a['path']) && (a['before'] === undefined || a['before'] === null || isText(a['before'])),
+  add_bin_cue: (a) => isText(a['path']) && (a['before'] === undefined || a['before'] === null || isText(a['before'])) &&
+    (a['groupId'] === undefined || isText(a['groupId'])),
   set_slide_background: (a) => isText(a['itemId']) && isText(a['slideId']) && (a['spec'] === null || isSpec(a['spec'])),
   add_deck: (a) => isText(a['title']) && (a['after'] === null || isText(a['after'])) && Array.isArray(a['pages']) && a['pages'].every(isDeckPage),
   set_item_background: (a) => isText(a['itemId']) && (a['spec'] === null || isSpec(a['spec'])),

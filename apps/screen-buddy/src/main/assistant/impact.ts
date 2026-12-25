@@ -2,6 +2,7 @@
 // to catch an edit that would reach a live screen.
 import type { Item } from '../../shared/model'
 import { stepCue } from '../cues'
+import { startItemId } from '../groups'
 import { backgroundFor, endOfCue } from '../media/media-show'
 import { joinNames, rehearseMacro, statusOf, type ShowState } from '../show'
 import { snapshotOf } from '../snapshot'
@@ -12,7 +13,7 @@ function pictures(state: ShowState): Map<string, string> {
   const shown = new Map<string, string>()
   if (!state.onAir) return shown
   const full = snapshotOf(state.service, 0, state.appStyle, state.video)
-  const next = stepCue(state.service, state.selectedItemId, 1)
+  const next = stepCue(state.service, startItemId(state), 1)
   for (const screen of state.screens) {
     const status = statusOf(screen, state)
     if (status !== 'live' && status !== 'opening') continue
@@ -40,7 +41,7 @@ function upNext(state: ShowState): string | null {
     if (ok) return JSON.stringify(snapshot.layers.filter((l) => l.kind !== 'lowerThird' && l.kind !== 'overlay'))
   }
   if (end !== 'advance') return null
-  const cue = stepCue(state.service, state.selectedItemId, 1)
+  const cue = stepCue(state.service, startItemId(state), 1)
   if (!cue) return null
   const item = state.service.items.find((i) => i.id === cue.itemId)
   return JSON.stringify([cue.slide, backgroundFor(state.service, item, cue.slide)])

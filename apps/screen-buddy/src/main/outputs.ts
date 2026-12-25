@@ -1,3 +1,4 @@
+import { STARTER_THEMES } from '../shared/design'
 import type { Author } from './unverified'
 import { FADE_OUT_MS } from '../shared/audio'
 import type { ActionResult, Overlay, Rect, Service, Snapshot } from '../shared/model'
@@ -5,6 +6,7 @@ import type { LyricStyle } from '../shared/style'
 import type { ControlView } from '../shared/view'
 import { warn } from '../shared/warn'
 import { stepCue } from './cues'
+import { startItemId } from './groups'
 import { endOfCue } from './media/media-show'
 import { isMacroInput, type MacroRehearsal } from '../shared/macro'
 import type { ScheduleRehearsal } from '../shared/schedule'
@@ -117,11 +119,12 @@ export function runShow(
   library: ShowState['library'] = [],
   openFile?: OpenFile,
   lowerThirds: ShowState['lowerThirds'] = [],
+  themes: ShowState['themes'] = STARTER_THEMES,
 ): Show {
   const world = (): World => ({ displays: displays.list(), operatorId: displays.displayAt(control.getBounds()) })
   const clockOffset = now === Date.now ? 0 : now() - Date.now()
   const current = world()
-  let state = syncWorld(initialState(service, current, now(), appStyle, screens, library, lowerThirds), current, now())
+  let state = syncWorld(initialState(service, current, now(), appStyle, screens, library, lowerThirds, themes), current, now())
   // Where the control window last was on a display it may be on, and that display.
   let lastGood = { bounds: control.getBounds(), displayId: state.world.operatorId }
   const open = new Map<string, { placement: Placement; window: OutputWindow; sent: string; timer?: ReturnType<typeof setTimeout> }>()
@@ -296,7 +299,7 @@ export function runShow(
       close(screenId)
     }
     const full = withHold(snapshotOf(state.service, state.changedAt, state.appStyle, state.video, clockOffset), state)
-    const next = stepCue(state.service, state.selectedItemId, 1)
+    const next = stepCue(state.service, startItemId(state), 1)
     for (const [screenId, placement] of wanted) {
       const screen = state.screens.find(s => s.id === screenId)
       if (!screen) continue

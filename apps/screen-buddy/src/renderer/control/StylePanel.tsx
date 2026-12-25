@@ -15,16 +15,10 @@ import {
   type Shadow,
   type StyleField,
 } from '../../shared/style'
+import { localFonts } from './fonts'
 import { Popover, act } from './parts'
 import { Preview } from './Preview'
 import './style-panel.css'
-
-// Local Font Access API (Q-U): typed here, narrowly, because the DOM lib does not ship it yet.
-interface LocalFontData {
-  family: string
-}
-type LocalFontsWindow = Window & { queryLocalFonts: () => Promise<LocalFontData[]> }
-const hasLocalFonts = (w: Window): w is LocalFontsWindow => 'queryLocalFonts' in w && typeof w.queryLocalFonts === 'function'
 
 const LABELS: Record<StyleField, string> = {
   font: 'Font',
@@ -132,29 +126,15 @@ export function StylePanel(props: {
   const [menu, setMenu] = useState<'font' | 'reset' | 'apply' | null>(null)
   const closeMenu = () => setMenu(null)
   const [expanded, setExpanded] = useState(false)
-  const [localFonts, setLocalFonts] = useState<LocalFonts>({ state: 'idle' })
+  const [macFonts, setLocalFonts] = useState<LocalFonts>({ state: 'idle' })
 
   /** Lists this Mac's font families (Q-U), once, when the font menu first opens or on Try again. */
   const loadFonts = () => {
-    if (!hasLocalFonts(window)) {
-      console.warn('[screen-buddy] list-fonts failed code=unavailable')
-      setLocalFonts({ state: 'error' })
-      return
-    }
     setLocalFonts({ state: 'loading' })
-    window.queryLocalFonts().then(
-      (fonts) => {
-        const families = [...new Set(fonts.map((f) => f.family))].filter((f) => !BUNDLED_FONTS.includes(f)).toSorted((a, b) => a.localeCompare(b))
-        setLocalFonts({ state: 'ready', families })
-      },
-      (error: unknown) => {
-        console.warn(`[screen-buddy] list-fonts failed code=${error instanceof Error ? error.name : 'unavailable'}`)
-        setLocalFonts({ state: 'error' })
-      },
-    )
+    void localFonts().then((families) => setLocalFonts(families ? { state: 'ready', families } : { state: 'error' }))
   }
   const toggleFontMenu = () => {
-    if (menu !== 'font' && localFonts.state === 'idle') loadFonts()
+    if (menu !== 'font' && macFonts.state === 'idle') loadFonts()
     setMenu(menu === 'font' ? null : 'font')
   }
 
@@ -275,7 +255,7 @@ export function StylePanel(props: {
               {menu === 'font' && (
                 <FontMenu
                   current={effective.font.family}
-                  local={localFonts}
+                  local={macFonts}
                   onRetry={loadFonts}
                   onClose={closeMenu}
                   onPick={(family) => {

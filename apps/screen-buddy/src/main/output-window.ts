@@ -56,7 +56,7 @@ export function outputWindows(small: boolean, headless = false): OutputWindows &
     open(placement: Placement, notify) {
       const covers = placement.covers && !small
       const win = new BrowserWindow({
-        ...(small ? { width: 480, height: 270 } : placement.bounds),
+        ...(small ? { width: 480, height: Math.round((480 * placement.bounds.height) / placement.bounds.width) } : placement.bounds),
         title: 'Screen Buddy Output',
         show: false,
         focusable: false,

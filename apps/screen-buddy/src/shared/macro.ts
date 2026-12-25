@@ -7,7 +7,7 @@ import type { StagePreset } from './stage'
 /** Steps name what they act on by item id, or by screen name, so moving or editing things never re-aims them. */
 export type MacroStep =
   | { do: 'show_item'; itemId: string }
-  /** Selects it, so the operator's next press shows it. The screens stay as they are. */
+  /** Selects it, so its slides are open for the operator to click. The screens, and what Next goes to, stay with the live slide. */
   | { do: 'select_item'; itemId: string }
   | { do: 'next' }
   | { do: 'start_timer'; itemId: string }

@@ -1,5 +1,5 @@
 // The keyboard shortcuts the app answers to, as the help list and the tooltips show them. The keys themselves are
-// handled in keys.ts (Show), App.tsx, AssistantDock.tsx (⌘J) and ShortcutsHelp.tsx (?); shortcuts.spec.ts checks this
+// handled in keys.ts (Show), App.tsx, SlideGrid.tsx (⌘F), ServiceList.tsx (⌥↑, ⌥↓), AssistantDock.tsx (⌘J) and ShortcutsHelp.tsx (?); shortcuts.spec.ts checks this
 // list against keys.ts.
 import type { KeyPress } from './keys'
 
@@ -20,6 +20,7 @@ export const SHORTCUTS = [
       { id: 'logo', does: 'Logo on or off', keys: ['L'] },
       { id: 'clearAll', does: 'Clear every layer', keys: ['Esc'] },
       { id: 'macro', does: 'Run the macro with that number', keys: ['1 to 9'] },
+      { id: 'find', does: 'Find a slide', keys: ['⌘F'] },
       { id: 'undo', does: 'Undo', keys: ['⌘Z'] },
       { id: 'redo', does: 'Redo', keys: ['⇧⌘Z'] },
     ],
@@ -51,6 +52,7 @@ export const SHORTCUTS = [
       { id: 'open', does: 'Open a service', keys: ['⌘O'] },
       { id: 'create', does: 'New service', keys: ['⌘N'] },
       { id: 'importNotes', does: 'Import notes', keys: ['⇧⌘I'] },
+      { id: 'move', does: 'Move up or down in the service', keys: ['⌥↑', '⌥↓'] },
       { id: 'media', does: 'Media bin', keys: ['⇧⌘M'] },
       { id: 'check', does: 'Check service', keys: ['⇧⌘K'] },
       { id: 'assistant', does: 'Assistant', keys: ['⌘J'] },

@@ -9,6 +9,7 @@ import { overlayText } from '../../shared/overlay'
 import { findReferences } from '../../shared/scripture'
 import type { Action, Item, Layer } from '../../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from '../cues'
+import { selectedGroup, startItemId } from '../groups'
 import { slideLines } from '../media/media-show'
 import { isDirty, joinNames, statusOf, type ShowState } from '../show'
 import { layersFor } from '../snapshot'
@@ -57,7 +58,7 @@ const id = z.string().min(1).max(200)
 const title = z.string().trim().min(1).max(300).regex(/^[^\r\n]*$/, 'one line only')
 const line = z.string().max(500).regex(/^[^\r\n]*$/, 'one line only')
 const linesPerSlide = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)])
-const after = id.optional().describe('Item id to insert after. Leave out to insert after the selected item.')
+const after = id.optional().describe('Item id to insert after. Leave out to insert after the selected item. A song or text item added on an empty slot (kind slot) takes its place.')
 const layer = z.enum(['background', 'slide', 'lowerThird', 'overlay'])
 
 const LAYER_NAMES = { background: 'Background', slide: 'Slide', lowerThird: 'Lower third', overlay: 'Overlay' }
@@ -75,11 +76,15 @@ const itemOf = (state: ShowState, itemId: string): Item | undefined => state.ser
 const nameOf = (state: ShowState, itemId: string): string => quote(itemOf(state, itemId)?.title ?? itemId)
 const NO_ITEM: Refusal = { code: 'not_found', error: 'No such item.' }
 
-/** Where a new item goes: said on the card, and refused when it is after nothing. */
-function placeOf(state: ShowState, anchor: string | undefined): string | null {
+/** Where a new item goes: said on the card, and refused when it is after nothing. A countdown never `fills` an empty slot. */
+function placeOf(state: ShowState, anchor: string | undefined, fills = true): string | null {
   if (anchor !== undefined && !itemOf(state, anchor)) return null
   const at = anchor ?? state.selectedItemId
-  return at !== null && itemOf(state, at) ? ` after ${nameOf(state, at)}` : ''
+  const group = selectedGroup(state)
+  if (at === null) return group ? ` to the section ${quote(group.name)}` : ''
+  const kind = itemOf(state, at)?.kind
+  if (kind === 'slot' && fills) return ` in the empty slot ${nameOf(state, at)}`
+  return kind ? ` after ${nameOf(state, at)}` : ''
 }
 
 function cueText(state: ShowState, cue: Cue): string {
@@ -148,6 +153,7 @@ function itemView(item: Item) {
   const base = { id: item.id, kind: item.kind, title: item.title }
   switch (item.kind) {
     case 'countdown': return { ...base, ...(item.mode === 'duration' ? { seconds: item.seconds } : { until: item.until }) }
+    case 'slot': return base
     case 'media': return { ...base, slides: item.slides.map((s) => ({ id: s.id, media: s.content.media.kind })) }
     default: return {
       ...base,
@@ -173,7 +179,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       items: service.items.map((i) => ({ id: i.id, kind: i.kind, title: i.title, cues: cuesOf(i).length })),
       selectedItemId, onAir, transition: service.transition,
       live: itemId === null || cueIndex === null ? null : cueView(findCue(service, { itemId, cueIndex })),
-      next: cueView(stepCue(service, selectedItemId, 1)),
+      next: cueView(stepCue(service, startItemId(state), 1)),
       layers: service.layers.map((l) => layerView(state, l, now)),
       screens: screensView(state), displays: displaysView(state),
       waitingForOperator: pending,
@@ -250,7 +256,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
     input: z.strictObject({ title, seconds: z.int().min(1).max(86_400).optional(), until: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), after }),
     writes: (a) => ({ text: a.title }),
     plan: ({ title: name, seconds, until, after: at }, state) => {
-      const place = placeOf(state, at)
+      const place = placeOf(state, at, false)
       return place === null ? NO_ITEM : { act: { type: 'add_countdown', title: name, ...(seconds !== undefined && { seconds }), ...(until !== undefined && { until }), ...(at && { after: at }) }, text: `Add the countdown ${quote(name, WHOLE)}${place}.` }
     },
   }),
@@ -358,14 +364,14 @@ export const CATALOG: Record<string, CatalogEntry> = {
   next: change({
     risk: 'live', description: 'Go to the next cue.', input: nothing,
     plan: (_, state) => {
-      const cue = stepCue(state.service, state.selectedItemId, 1)
+      const cue = stepCue(state.service, startItemId(state), 1)
       return cue ? { act: { type: 'next' }, text: `Next: go to ${cueText(state, cue)}.` } : { code: 'invalid', error: 'End of service' }
     },
   }),
   prev: change({
     risk: 'live', description: 'Go to the previous cue.', input: nothing,
     plan: (_, state) => {
-      const cue = stepCue(state.service, state.selectedItemId, -1)
+      const cue = stepCue(state.service, startItemId(state), -1)
       return cue ? { act: { type: 'prev' }, text: `Previous: go to ${cueText(state, cue)}.` } : { code: 'invalid', error: 'Start of service' }
     },
   }),

@@ -229,7 +229,7 @@ test('titles, slides, text items, lower thirds, messages and notes are checked; 
   await overlay.getByRole('button', { name: 'Cancel' }).click()
 
   await control.getByRole('button', { name: 'Song library' }).click()
-  await control.getByRole('searchbox').fill('swet')
+  await control.getByRole('searchbox', { name: 'Search songs' }).fill('swet')
   await expectOnly()
   await control.getByRole('button', { name: 'Cancel' }).click()
 

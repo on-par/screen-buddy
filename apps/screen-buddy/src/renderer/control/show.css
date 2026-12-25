@@ -14,12 +14,17 @@
   gap: var(--space-8); color: var(--color-mute);
 }
 .next-up .mono { color: var(--layer-slide); }
+.next-up .next-group { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text); font-weight: 600; }
+@media (max-width: 1439px) { .next-up .kbd { display: none; } }
 .next-up .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cues {
   flex: 1; min-height: 0; overflow-y: auto; margin: 0 -10px; padding: 6px 10px 16px; align-content: start;
   display: grid; gap: var(--space-14) var(--space-14); grid-template-columns: repeat(auto-fill, minmax(var(--slide-min-width), 1fr));
 }
 .cues:empty { display: none; }
+.cues h3 { grid-column: 1 / -1; margin: 0; display: flex; align-items: baseline; gap: var(--space-8); font: var(--type-subheading); }
+.cues h3:not(:first-child) { margin-top: 6px; }
+.cues h3 small { font: var(--type-small); color: var(--color-mute); }
 .slide-tile { position: relative; min-width: 0; scroll-margin: 12px 0 calc(var(--slide-min-width) * 0.8); }
 .cue { display: block; width: 100%; border: 0; padding: 0; background: none; text-align: left; }
 .cue .thumb { aspect-ratio: 16 / 9; border-radius: var(--radius-control); overflow: hidden; background: #000; transition: box-shadow var(--motion-hover); }
@@ -51,8 +56,11 @@
 .media-bin { flex: none; border-radius: var(--radius-panel); padding: 12px 16px; display: flex; flex-direction: column; gap: var(--space-10); }
 .media-bin > header { display: flex; align-items: center; gap: var(--space-10); }
 .media-bin h2 { margin: 0; font: var(--type-heading); }
-.media-bin input[type='search'] {
-  flex: 0 1 220px; margin-left: auto; padding: 7px 10px; color: inherit; font: var(--type-small); user-select: text;
+.slides-head .back-live.on-air { color: var(--color-live-text); background: var(--color-live-tint); border-color: var(--color-live-edge); }
+.slides-head input[type='search'] { flex: 0 1 170px; min-width: 110px; }
+.media-bin input[type='search'] { flex: 0 1 220px; margin-left: auto; }
+:is(.media-bin, .slides-head) input[type='search'] {
+  padding: 7px 10px; color: inherit; font: var(--type-small); user-select: text;
   border-radius: var(--radius-input); border: 1px solid var(--color-edge); background: rgba(0, 0, 0, 0.2);
 }
 .media-bin .close { width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--color-mute); font-size: 18px; }

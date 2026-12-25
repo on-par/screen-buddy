@@ -2,8 +2,9 @@ import { clockText, mediaUrl } from '../shared/media'
 import type { Item, Layer, LayerKind, Snapshot, SnapshotLayer, SongItem, TextItem } from '../shared/model'
 import type { ControlView, ItemView, LayerView, ScreenView } from '../shared/view'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
+import { selectedGroup, startItemId } from './groups'
 import { joinNames, statusOf, type ShowState } from './show'
-import { layersFor, snapshotOf, visibleLayers } from './snapshot'
+import { layersFor, slideLayer, snapshotOf, visibleLayers } from './snapshot'
 import { fieldsOf, screenSnapshot } from './stage'
 import { streamOf } from './stream'
 import { backgroundFor, binOf, mediaLayer, slideLines, THEME_BACKGROUND } from './media/media-show'
@@ -25,14 +26,19 @@ const DOCK_ORDER: LayerKind[] = ['overlay', 'lowerThird', 'slide', 'background']
 
 const still = (layers: SnapshotLayer[]): Snapshot => ({ layers, transition: { kind: 'cut' }, at: 0 })
 
+/** What plays behind a slide: its own or its item's background, else the current one. */
+const behind = (state: ShowState, item: Item, slide?: Cue['slide']) =>
+  backgroundFor(state.service, item, slide) ?? state.service.layers.find(l => l.kind === 'background')?.content
+
 /** A cue as it would look on screen: the slide's or item's background (or the current one) under the slide. */
 function cueThumb(state: ShowState, item: Item, cue: Cue): Snapshot {
   const backdrop = state.service.layers.find(l => l.kind === 'background')
-  const background = backgroundFor(state.service, item, cue.slide) ?? backdrop?.content
+  const background = behind(state, item, cue.slide)
   const opacity = state.service.layers.find(l => l.kind === 'slide')?.opacity ?? 1
   return still([
     ...(background ? [{ kind: 'background' as const, media: background.media, dim: background.dim, opacity: backdrop?.opacity ?? 1 }] : []),
-    mediaLayer(item, cue.slide.id, opacity) ?? { kind: 'slide', lines: slideLines(cue.slide), opacity, style: styleOf(item, state) },
+    ...(cue.slide.content.type === 'text' ? [slideLayer({ ...cue.slide, content: cue.slide.content }, opacity, styleOf(item, state))]
+      : [mediaLayer(item, cue.slide.id, opacity)].flatMap((layer) => layer ?? [])),
   ])
 }
 
@@ -113,7 +119,7 @@ function freeName(state: ShowState): string {
 }
 
 /** A song's Build parts: lines per slide, sections with their slides, arrangement and own style. */
-const songParts = (state: ShowState, item: SongItem | TextItem): Pick<ItemView, 'linesPerSlide' | 'sections' | 'arrangement' | 'style' | 'notes'> => ({
+const songParts = (state: ShowState, item: SongItem | TextItem): Pick<ItemView, 'linesPerSlide' | 'sections' | 'background' | 'arrangement' | 'style' | 'notes'> => ({
   linesPerSlide: item.kind === 'song' ? item.linesPerSlide : 1,
   sections: item.sections.map((section) => ({
     id: section.id,
@@ -121,10 +127,13 @@ const songParts = (state: ShowState, item: SongItem | TextItem): Pick<ItemView, 
     slides: section.slides.map((slide) => ({
       id: slide.id,
       lines: slide.content.lines,
+      ...(slide.design && { design: slide.design }),
+      background: slide.background ?? null,
       ...(slide.unverified && { unverified: true as const }),
       thumb: cueThumb(state, item, { itemId: item.id, cueIndex: -1, slide, sectionName: section.name }),
     })),
   })),
+  background: behind(state, item) ?? null,
   arrangement: item.arrangement,
   style: item.style ?? null,
   notes: item.kind === 'text' ? (item.notes ?? []) : [],
@@ -137,13 +146,14 @@ export function buildView(state: ShowState, clockOffset = 0, now = Date.now() + 
   const own = selected?.kind === 'song' && selected.background ? backgroundFor(service, selected) : undefined
   const standard = service.defaultBackground ?? THEME_BACKGROUND
   const snapshot = withHold(snapshotOf(service, state.changedAt, state.appStyle, state.video, clockOffset), state)
-  const next = stepCue(service, state.selectedItemId, 1)
+  const next = stepCue(service, startItemId(state), 1)
   const screens = state.screens.map((s) => screenView(state, screenSnapshot(state, snapshot, next, s), s))
   const lostCount = screens.filter((s) => s.status === 'lost').length
   const { itemId, cueIndex } = service.live
   const liveItem = service.items.find(i => i.id === itemId)
   const media = liveItem?.kind === 'media' && cueIndex !== null ? liveItem.slides[cueIndex] : null
   const nextItem = service.items.find((i) => i.id === next?.itemId)
+  const nextGroup = nextItem?.groupId === liveItem?.groupId ? undefined : service.groups?.find((g) => g.id === nextItem?.groupId)
   const onScreen = service.layers.find(l => l.kind === 'slide')?.content
   return {
     ...macroViews(state),
@@ -165,11 +175,12 @@ export function buildView(state: ShowState, clockOffset = 0, now = Date.now() + 
       id: item.id,
       title: item.title,
       kind: item.kind,
+      ...(item.groupId !== undefined && { groupId: item.groupId }),
       ...(item.kind === 'countdown' && { countdown: item.mode === 'until' ? 'Until ' + item.until : clockText(item.seconds) }),
       cues: cuesOf(item).map((cue) => ({
         cueIndex: cue.cueIndex,
         slideId: cue.slide.id,
-        ...('background' in cue.slide && { background: backgroundText(cue.slide.background, false).name }),
+        ...('background' in cue.slide && cue.slide.background.media.type === 'media' && { background: backgroundText(cue.slide.background, false).name }),
         number: String(cue.cueIndex + 1).padStart(2, '0'),
         section: cue.sectionName,
         lines: slideLines(cue.slide),
@@ -182,9 +193,11 @@ export function buildView(state: ShowState, clockOffset = 0, now = Date.now() + 
           { music: { slideId: cue.slide.id, on: cue.slide.video.music === true } }),
         ...('duration' in cue.slide && { duration: cue.slide.duration }),
       })),
-      ...(item.kind === 'song' || item.kind === 'text' ? songParts(state, item) : { linesPerSlide: 1, sections: [], arrangement: [], style: null, notes: [] }),
+      ...(item.kind === 'song' || item.kind === 'text' ? songParts(state, item) : { linesPerSlide: 1, sections: [], background: null, arrangement: [], style: null, notes: [] }),
     })),
+    groups: service.groups ?? [],
     selectedItemId: state.selectedItemId,
+    selectedGroupId: selectedGroup(state)?.id ?? null,
     live: itemId !== null && cueIndex !== null ? { itemId, cueIndex } : null,
     next:
       next && nextItem
@@ -193,6 +206,7 @@ export function buildView(state: ShowState, clockOffset = 0, now = Date.now() + 
             cueIndex: next.cueIndex,
             lines: slideLines(next.slide),
             section: next.sectionName,
+            ...(nextGroup && { group: nextGroup.name }),
             thumb: cueThumb(state, nextItem, next),
           }
         : null,
@@ -221,6 +235,7 @@ export function buildView(state: ShowState, clockOffset = 0, now = Date.now() + 
     banner: banner(screens),
     notice: state.notice,
     lowerThirds: state.lowerThirds,
+    themes: state.themes,
     review: state.review,
     serviceStyle: service.style ?? null,
     appStyle: state.appStyle,

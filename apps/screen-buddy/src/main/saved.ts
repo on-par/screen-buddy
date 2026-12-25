@@ -6,6 +6,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isOpacity, type Item, type MediaRef, type SavedLowerThird, type Screen, type Service, type SongItem } from '../shared/model'
 import { isPageNumber } from '../shared/deck'
+import { inOrder, type Group } from '../shared/groups'
 import { isVideoEnd, type FileRef, type MediaItem } from '../shared/media'
 import { isMacro } from '../shared/macro'
 import { isScheduledEvent, isScheduleRecord, MAX_EVENTS, type ScheduleRecord } from '../shared/schedule'
@@ -14,6 +15,8 @@ import { isStageFields } from '../shared/stage'
 import { isStreamFields } from '../shared/stream'
 import { parseStyle, type LyricStyle } from '../shared/style'
 import { isBinMedia, isFile, isSpec } from './media/media-show'
+import { isDesign, isTheme } from './designs'
+import { STARTER_THEMES, type Theme } from '../shared/design'
 import { isLowerThird } from './overlays'
 import type { ShowState } from './show'
 import { countdownTime, emptyService } from './songs'
@@ -29,9 +32,9 @@ export interface Saved {
 
 /** The file's text. Only what the operator built is kept: nothing is live after a relaunch. */
 export function savedText(state: Pick<ShowState, 'service' | 'appStyle'>): string {
-  const { name, items, style, defaultBackground, ignoredWords, mediaBin, transition, macros, schedule } = state.service
+  const { name, items, style, defaultBackground, ignoredWords, mediaBin, transition, groups, macros, schedule } = state.service
   const layerOpacity = Object.fromEntries(state.service.layers.map(layer => [layer.kind, layer.opacity]))
-  return JSON.stringify({ version: VERSION, service: { name, items, style, defaultBackground, ignoredWords, mediaBin, transition, layerOpacity, macros, schedule }, appStyle: state.appStyle })
+  return JSON.stringify({ version: VERSION, service: { name, items, style, defaultBackground, ignoredWords, mediaBin, transition, layerOpacity, groups, macros, schedule }, appStyle: state.appStyle })
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -50,6 +53,7 @@ const isTextSlide = (value: unknown): boolean =>
   (value['unverified'] === undefined || value['unverified'] === true) &&
   (value['reference'] === undefined || isText(value['reference'])) &&
   (value['background'] === undefined || isSpec(value['background'])) &&
+  (value['design'] === undefined || isDesign(value['design'])) &&
   isRecord(value['content']) &&
   value['content']['type'] === 'text' &&
   isTextList(value['content']['lines'])
@@ -91,7 +95,7 @@ const isMedia = (value: Record<string, unknown>): value is Record<string, unknow
   isText(value['title']) && typeof value['loop'] === 'boolean' && Array.isArray(value['slides']) && value['slides'].length > 0 && value['slides'].every(isMediaSlide)
 
 function isItem(value: unknown): value is Item {
-  if (!isRecord(value) || !isText(value['id'])) return false
+  if (!isRecord(value) || !isText(value['id']) || (value['groupId'] !== undefined && !isText(value['groupId']))) return false
   switch (value['kind']) {
     case 'countdown': {
       const time = countdownTime(value['seconds'], value['until'])
@@ -100,9 +104,12 @@ function isItem(value: unknown): value is Item {
     case 'text':
     case 'song': return isSong(value)
     case 'media': return isMedia(value)
+    case 'slot': return isText(value['title'])
     default: return false
   }
 }
+
+const isGroup = (value: unknown): value is Group => isRecord(value) && isText(value['id']) && isText(value['name'])
 
 /** The saved service, or why the file can't be used (a short code for the warn line). */
 export function parseSaved(text: string): Saved | string {
@@ -120,12 +127,15 @@ export function savedFrom(data: unknown): Saved | string {
   if (!isRecord(data) || data['version'] !== VERSION) return 'BAD_VERSION'
   const { service, appStyle } = data
   if (!isRecord(service) || !isText(service['name']) || !listOf(service['items'], isItem)) return 'BAD_SERVICE'
-  const { name, items, style, defaultBackground, ignoredWords, mediaBin, macros, schedule } = service
+  const { name, items, style, defaultBackground, ignoredWords, mediaBin, groups = [], macros, schedule } = service
   const transition = service['transition']
   const fade = isRecord(transition) && transition['kind'] === 'fade' && typeof transition['seconds'] === 'number' &&
     transition['seconds'] >= 0 && transition['seconds'] <= 2 ? { kind: 'fade' as const, seconds: transition['seconds'] } : null
   if (mediaBin !== undefined && !listOf(mediaBin, isBinMedia)) return 'BAD_SERVICE'
   if (new Set(items.map((i) => i.id)).size !== items.length) return 'BAD_SERVICE'
+  if (!listOf(groups, isGroup)) return 'BAD_SERVICE'
+  const groupIds = new Set(groups.map((g) => g.id))
+  if (groupIds.size !== groups.length || items.some((i) => i.groupId !== undefined && !groupIds.has(i.groupId))) return 'BAD_SERVICE'
   if (!isStyle(style) || (defaultBackground !== undefined && !isSpec(defaultBackground)) || !isStyle(appStyle)) return 'BAD_STYLE'
   if (ignoredWords !== undefined && !isTextList(ignoredWords)) return 'BAD_SERVICE'
   if (macros !== undefined && (!listOf(macros, isMacro) || new Set(macros.map((m) => m.id)).size !== macros.length)) return 'BAD_MACROS'
@@ -141,8 +151,8 @@ export function savedFrom(data: unknown): Saved | string {
   }
   return {
     service: {
-      ...base, name, items, ...(fade && { transition: fade }), ...(style ? { style } : {}), ...(defaultBackground ? { defaultBackground } : {}),
-      ...(ignoredWords ? { ignoredWords } : {}), ...(mediaBin?.length ? { mediaBin } : {}), ...(macros ? { macros } : {}), ...(schedule?.length ? { schedule } : {}),
+      ...base, name, items: inOrder(items, groups), ...(fade && { transition: fade }), ...(style ? { style } : {}), ...(defaultBackground ? { defaultBackground } : {}),
+      ...(ignoredWords ? { ignoredWords } : {}), ...(mediaBin?.length ? { mediaBin } : {}), ...(groups.length ? { groups } : {}), ...(macros ? { macros } : {}), ...(schedule?.length ? { schedule } : {}),
     },
     appStyle: appStyle ?? {},
   }
@@ -189,6 +199,14 @@ function readLowerThirds(value: unknown): SavedLowerThird[] {
   return []
 }
 
+/** Before the first save there is no list yet, and the starter themes stand in. An empty list means all were deleted. */
+function readThemes(value: unknown): Theme[] {
+  if (value === undefined) return STARTER_THEMES
+  if (listOf(value, isTheme) && new Set(value.map(t => t.id)).size === value.length) return value
+  console.warn('[screen-buddy] workspace-read failed code=BAD_THEMES')
+  return STARTER_THEMES
+}
+
 function readScheduleLog(value: unknown): ScheduleRecord[] {
   if (value === undefined) return []
   if (listOf(value, isScheduleRecord)) return endRuns(value)
@@ -196,9 +214,9 @@ function readScheduleLog(value: unknown): ScheduleRecord[] {
   return []
 }
 
-/** workspace.json: the screens, the all-songs style, the recent service files, the logo, the saved lower thirds and how scheduled actions went. A part that does not check out is dropped. */
-function readWorkspace(path: string): { screens: Screen[]; appStyle: LyricStyle | null; recent: string[]; logo: FileRef | null; lowerThirds: SavedLowerThird[]; scheduleLog: ScheduleRecord[] } {
-  const empty = { screens: [], appStyle: null, recent: [], logo: null, lowerThirds: [], scheduleLog: [] }
+/** workspace.json: the screens, the all-songs style, the recent service files, the logo, the saved lower thirds, the themes and how scheduled actions went. A part that does not check out is dropped. */
+function readWorkspace(path: string): { screens: Screen[]; appStyle: LyricStyle | null; recent: string[]; logo: FileRef | null; lowerThirds: SavedLowerThird[]; themes: Theme[]; scheduleLog: ScheduleRecord[] } {
+  const empty = { screens: [], appStyle: null, recent: [], logo: null, lowerThirds: [], themes: STARTER_THEMES, scheduleLog: [] }
   if (!existsSync(path)) return empty
   try {
     const data: unknown = JSON.parse(readFileSync(path, 'utf8'))
@@ -212,6 +230,7 @@ function readWorkspace(path: string): { screens: Screen[]; appStyle: LyricStyle 
       recent: isTextList(recentServices) ? recentServices : [],
       logo: isLogo(logo) ? logo : null,
       lowerThirds: readLowerThirds(data['lowerThirds']),
+      themes: readThemes(data['themes']),
       scheduleLog: readScheduleLog(data['scheduleLog']),
     }
   } catch (error) {
@@ -255,6 +274,7 @@ export interface Workspace {
   /** The image the Logo hold shows. */
   logo: FileRef | null
   lowerThirds: SavedLowerThird[]
+  themes: Theme[]
   scheduleLog: ScheduleRecord[]
   /**
    * The service an older build kept in service.json, read once: the file is then renamed `service.json.old`
@@ -289,13 +309,14 @@ export function workspaceFiles(folder: string): Workspace {
     return legacy
   }
   const appStyle = read.appStyle ?? readLegacy()?.appStyle ?? {}
-  let previous = { screens: read.screens, appStyle, recent: read.recent, logo: read.logo, lowerThirds: read.lowerThirds, scheduleLog: read.scheduleLog }
+  let previous = { screens: read.screens, appStyle, recent: read.recent, logo: read.logo, lowerThirds: read.lowerThirds, themes: read.themes, scheduleLog: read.scheduleLog }
   return {
     screens: read.screens,
     appStyle,
     recent: read.recent,
     logo: read.logo,
     lowerThirds: read.lowerThirds,
+    themes: read.themes,
     scheduleLog: read.scheduleLog,
     library: library ?? [],
     legacy: () => readLegacy()?.service ?? null,
@@ -308,10 +329,10 @@ export function workspaceFiles(folder: string): Workspace {
           warn('library-write', error)
         }
       }
-      const next = { screens: state.screens, appStyle: state.appStyle, recent: state.recent, logo: state.logo, lowerThirds: state.lowerThirds, scheduleLog: state.scheduleLog }
-      if (next.screens === previous.screens && next.appStyle === previous.appStyle && next.recent === previous.recent && next.logo === previous.logo && next.lowerThirds === previous.lowerThirds && next.scheduleLog === previous.scheduleLog) return
+      const next = { screens: state.screens, appStyle: state.appStyle, recent: state.recent, logo: state.logo, lowerThirds: state.lowerThirds, themes: state.themes, scheduleLog: state.scheduleLog }
+      if (next.screens === previous.screens && next.appStyle === previous.appStyle && next.recent === previous.recent && next.logo === previous.logo && next.lowerThirds === previous.lowerThirds && next.themes === previous.themes && next.scheduleLog === previous.scheduleLog) return
       try {
-        writeAtomic(workspace, JSON.stringify({ screens: next.screens, appStyle: next.appStyle, recentServices: next.recent, lowerThirds: next.lowerThirds, ...(next.scheduleLog.length && { scheduleLog: next.scheduleLog }), ...(next.logo && { logo: next.logo }) }, null, 2))
+        writeAtomic(workspace, JSON.stringify({ screens: next.screens, appStyle: next.appStyle, recentServices: next.recent, lowerThirds: next.lowerThirds, themes: next.themes, ...(next.scheduleLog.length && { scheduleLog: next.scheduleLog }), ...(next.logo && { logo: next.logo }) }, null, 2))
         previous = next
       } catch (error) {
         warn('workspace-write', error)

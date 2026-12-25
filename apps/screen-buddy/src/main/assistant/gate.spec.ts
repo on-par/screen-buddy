@@ -903,3 +903,50 @@ describe('other doors in the log', () => {
     ])
   })
 })
+
+const groupId = (name: string) => t.state().service.groups?.find((g) => g.name === name)?.id
+const offering: [string, unknown] = ['add_text_item', { title: 'Offering', text: 'Give' }]
+const inSection = (name: string) => t.state().service.items.filter((i) => i.groupId === groupId(name)).map((i) => i.title)
+
+describe('proposals in a service with sections', () => {
+  it('a new item goes into the section that was selected, wherever the operator looks meanwhile', async () => {
+    t.ok({ type: 'add_group', name: 'Worship' }, { type: 'add_group', name: 'Sermon' })
+    t.ok({ type: 'select_group', groupId: groupId('Worship') })
+    await t.run(offering)
+    expect(t.proposal()?.rows).toMatchObject([{ text: 'Add the text item "Offering" to the section "Worship".' }])
+    t.ok({ type: 'select_group', groupId: groupId('Sermon') })
+    expect(t.apply()).toEqual({ ok: true })
+    expect(inSection('Worship')).toEqual(['Offering'])
+  })
+
+  it('the proposal ends when its section is taken away', async () => {
+    t.ok({ type: 'add_group', name: 'Worship' })
+    await t.run(offering)
+    t.ok({ type: 'delete_group', groupId: groupId('Worship') })
+    expect(t.proposal()).toBeNull()
+  })
+
+  it('says when an item fills the selected empty slot; a countdown goes beside it', async () => {
+    t.ok({ type: 'add_slot', title: 'Offering song' })
+    await t.run(['add_countdown', { title: 'Timer', seconds: 60 }])
+    expect(t.proposal()?.rows).toMatchObject([{ text: 'Add the countdown "Timer" after "Offering song".' }])
+    t.gate.discard()
+    await t.run(offering)
+    expect(t.proposal()?.rows).toMatchObject([{ text: 'Add the text item "Offering" in the empty slot "Offering song".' }])
+    t.apply()
+    expect(t.items()).toContain('Offering')
+    expect(t.items()).not.toContain('Offering song')
+  })
+
+  it('applying an edit leaves the operator on the section or item they went to', async () => {
+    t.ok({ type: 'add_group', name: 'Worship' }, { type: 'select_item', itemId: t.songId() })
+    await t.run(['rename_item', { itemId: t.songId(), title: 'Grace' }])
+    t.ok({ type: 'select_group', groupId: groupId('Worship') })
+    t.apply()
+    expect(t.state()).toMatchObject({ selectedItemId: null, selectedGroupId: groupId('Worship') })
+    await t.run(['rename_item', { itemId: t.songId(), title: 'Amazing' }])
+    t.ok({ type: 'select_item', itemId: t.songId() })
+    t.apply()
+    expect(t.state().selectedItemId).toBe(t.songId())
+  })
+})

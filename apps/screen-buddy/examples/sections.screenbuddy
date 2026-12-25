@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "id": "service",
+  "name": "Sunday in sections",
+  "items": [
+    {
+      "kind": "text",
+      "id": "text-1",
+      "title": "Welcome",
+      "sections": [
+        {
+          "id": "text-1",
+          "name": "Text",
+          "slides": [
+            {
+              "id": "text-1-1",
+              "content": {
+                "type": "text",
+                "lines": [
+                  "Welcome!"
+                ]
+              },
+              "edited": false
+            }
+          ]
+        }
+      ],
+      "arrangement": [
+        "text-1"
+      ],
+      "themeId": "deep",
+      "groupId": "group-1"
+    },
+    {
+      "kind": "slot",
+      "id": "slot-2",
+      "title": "Opening song",
+      "groupId": "group-2"
+    },
+    {
+      "kind": "text",
+      "id": "text-3",
+      "title": "Sermon notes",
+      "sections": [
+        {
+          "id": "text-3",
+          "name": "Text",
+          "slides": [
+            {
+              "id": "text-3-1",
+              "content": {
+                "type": "text",
+                "lines": [
+                  "Point one"
+                ]
+              },
+              "edited": false
+            },
+            {
+              "id": "text-3-2",
+              "content": {
+                "type": "text",
+                "lines": [
+                  "Point two"
+                ]
+              },
+              "edited": false
+            }
+          ]
+        }
+      ],
+      "arrangement": [
+        "text-3"
+      ],
+      "themeId": "deep",
+      "groupId": "group-3"
+    }
+  ],
+  "transition": {
+    "kind": "cut",
+    "seconds": 0
+  },
+  "layers": [
+    {
+      "kind": "background",
+      "content": null,
+      "cleared": false,
+      "opacity": 1
+    },
+    {
+      "kind": "slide",
+      "content": null,
+      "cleared": false,
+      "opacity": 1
+    },
+    {
+      "kind": "lowerThird",
+      "content": null,
+      "cleared": false,
+      "opacity": 1
+    },
+    {
+      "kind": "overlay",
+      "content": null,
+      "cleared": false,
+      "opacity": 1
+    }
+  ],
+  "live": {
+    "itemId": null,
+    "cueIndex": null
+  },
+  "groups": [
+    {
+      "id": "group-1",
+      "name": "Pre-service"
+    },
+    {
+      "id": "group-2",
+      "name": "Worship"
+    },
+    {
+      "id": "group-3",
+      "name": "Sermon"
+    },
+    {
+      "id": "group-4",
+      "name": "Response"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-// Scheduled actions (issue 21, docs/adr/011): what runs when, and the calendar arithmetic. Pure; src/main/schedule.ts runs them.
+// Scheduled actions (issue 21, docs/adr/013): what runs when, and the calendar arithmetic. Pure; src/main/schedule.ts runs them.
 import type { MacroStatus, MacroStep } from './macro'
 import type { Snapshot } from './model'
 import { warn } from './warn'

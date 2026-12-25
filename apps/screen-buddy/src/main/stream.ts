@@ -24,9 +24,15 @@ export function streamSnapshot(full: Snapshot, fields: StreamFields): Snapshot {
   const layers = full.layers.filter((layer) => layer.opacity > 0 && carried(layer, fields))
   const name = layers.some((l) => l.kind === 'lowerThird')
   const banner = layers.some((l) => l.kind === 'overlay' && l.overlay.type === 'message' && l.overlay.placement === 'banner')
-  const placed = layers.map((layer): SnapshotLayer => layer.kind === 'slide' && fields.words === 'lowerThird'
-    ? { ...layer, style: { ...layer.style, size: 3.2, align: 'center', position: { mode: 'lower' } }, band: wordsBand(name, banner) }
-    : layer)
+  const placed = layers.map((layer): SnapshotLayer => {
+    if (layer.kind !== 'slide') return layer
+    // A design fills the whole picture, and its see-through shapes and soft edges would mix with a key color.
+    const { design, ...plain } = layer
+    if (fields.words === 'lowerThird') {
+      return { ...plain, style: { ...layer.style, size: 3.2, align: 'center', position: { mode: 'lower' } }, band: wordsBand(name, banner) }
+    }
+    return design && fields.background === 'room' ? layer : plain
+  })
   if (fields.background === 'room') return { ...full, layers: placed }
   return {
     ...full,

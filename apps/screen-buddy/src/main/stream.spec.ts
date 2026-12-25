@@ -76,6 +76,20 @@ describe('the livestream picture (issue 25)', () => {
     }])
   })
 
+  it('carries a slide design only with full words on the room background', () => {
+    const { show, ok, words, set } = running
+    const slideId = show.view().items.find((i) => i.id === 'song-1')?.sections[0]?.slides[0]?.id ?? ''
+    ok({ type: 'apply_theme', itemId: 'song-1', slideIds: [slideId], themeId: 'theme-1', updateScreen: true })
+    expect(words('Main')).toHaveProperty('design')
+    set({ words: 'full', background: 'room' })
+    expect(words('Online')).toEqual(words('Main'))
+    for (const fields of [{ words: 'lowerThird', background: 'room' }, { words: 'full', background: 'green' }, { words: 'full', background: 'black' }] as const) {
+      set(fields)
+      expect(words('Online')).toMatchObject({ lines: ['Sing it out'] })
+      expect(words('Online')).not.toHaveProperty('design')
+    }
+  })
+
   it('never carries speaker notes or a stage message', () => {
     const { ok, on } = running
     ok({ type: 'set_stage_fields', screenId: 'screen-2', fields: { next: true, nextItem: true, notes: true, clock: true, countdown: true } },

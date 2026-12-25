@@ -41,14 +41,16 @@ function itemFindings(state: ShowState, tooLong: ReadonlySet<string>): Finding[]
       const time = item.mode === 'until' ? countdownTime(undefined, item.until) : countdownTime(item.seconds, undefined)
       return time ? [] : [{ ...base, id: `countdown_no_time:${item.id}`, kind: 'countdown_no_time', title: 'Countdown needs a time', location: item.title }]
     }
+    // Left empty on purpose until someone fills it: the audience never sees it and Next skips it.
+    if (item.kind === 'slot') return []
     const found: Finding[] = cuesOf(item).length ? [] : [{ ...base, id: `no_slides:${item.id}`, kind: 'no_slides', title: `No slides in ${item.title}`, location: item.title }]
     if (item.kind === 'media') return found
     for (const section of item.sections) {
       for (const [n, slide] of section.slides.entries()) {
         const at = { ...base, slideId: slide.id, location: `${item.title} · ${section.name} · slide ${n + 1}` }
-        // A slide with no words but its own picture or video is there on purpose.
+        // A slide with no words but its own picture, video or design is there on purpose.
         if (slide.content.lines.every((line) => !line.trim())) {
-          if (!slide.background) found.push({ ...at, id: `empty_slide:${item.id}:${slide.id}`, kind: 'empty_slide', title: 'Empty slide' })
+          if (!slide.background && !slide.design) found.push({ ...at, id: `empty_slide:${item.id}:${slide.id}`, kind: 'empty_slide', title: 'Empty slide' })
         } else if (tooLong.has(slide.id)) found.push({ ...at, id: `text_too_long:${item.id}:${slide.id}`, kind: 'text_too_long', title: 'Text too long' })
       }
     }

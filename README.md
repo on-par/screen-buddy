@@ -20,6 +20,16 @@ Drag images, videos or audio from Finder onto the control window. Screen Buddy c
 
 Right-click a slide in Show to edit its text, add a slide after it, duplicate it or delete it. **Edit slides** opens every slide of the song or text item: change words, add, duplicate, split at the cursor or delete, then save them together. Both work during a service. Typing never reaches the audience. When the slide on screen has changes, the button turns red and reads **Update screen** or **Save and update screen**, and the audience sees them when you press it. Use **Back** and **Next** at the top of the editor to keep the service moving. The slide on screen can't be deleted until you take another. Edits stay in this service unless you tick **Also update the song library**.
 
+### Slide themes
+
+Choose **Themes** above the slides to give them a ready-made look: **Sermon title**, **Scripture** or **Announcement**. Tick the slides, choose a theme and apply it. To add a new one, choose **Add item → Slide from a theme** and type its words. Then fill in the rest, such as the speaker's name or a photo. Empty fields never show on screen.
+
+Right-click a slide and choose **Design slide…** to change how it looks. Add text, pictures, boxes and circles, drag to move or resize them, and use the arrow keys for small steps. Items snap to the middle, to each other and to the dashed safe margin. Choose **4:3** to see the slide on a squarer screen. Text that is too long, a missing picture and a missing font are listed under the slide. Nothing reaches the audience until you save. For the slide on screen, the button is red and reads **Save and update screen**.
+
+**Save as a theme…** keeps the look for other slides and other weeks, without this slide's words. **Themes → Change theme…** changes a theme, and can also update the slides that still look like it. Slides you changed by hand stay as they are, and so does the one on screen. Tick **Same on every slide** for a church name or logo that belongs to the theme. Themes stay on this Mac.
+
+### Song words
+
 To paste a new version of a song's words or change its lines per slide (one to four), choose **Edit slides → Lyrics and order… → Edit lyrics**. Review the new slide breaks before saving to this service or updating the library song. This rebuilds every slide, so take another cue first if the song is on air.
 
 To bring songs over, choose **Import songs** in Build, or **Song library → Import songs…** in Show, and pick one or more files:
@@ -35,9 +45,20 @@ Use **File → Save** (⌘S) or **Save As** (⇧⌘S) to create a portable `.scr
 
 Use **File → Open** (⌘O) or **New Service** (⌘N) while off air. Opening keeps this Mac’s screen assignments, matches songs against its library and stores embedded media locally. Live cues, temporary graphics and playback positions reset. Screen Buddy automatically recovers the last working service on launch. Use Save to update the portable file explicitly.
 
+### Organize the service in sections
+
+In Show, choose **Add item → Section** and name it, such as Worship or Sermon. The first heading goes above the selected item and takes what follows it. Later ones start empty at the end, unless you choose otherwise under **Where**. Select a section to see all its slides, and what you add next goes into it.
+
+- Drag items and sections to move them, or use **↑** and **↓**. With the list focused, the arrow keys walk through it and ⌥↑ and ⌥↓ move the row. Moving, renaming and collapsing never change what is on screen.
+- **Next** runs on into the next section, and its preview names that section first. It skips headings and empty slots.
+- **Ungroup** takes a heading away and keeps its items.
+- **Add item → Empty slot** keeps a place for something that changes each week, such as Opening song. Select it and add a song, text, scripture or media to fill it.
+
+Type in **Find a slide** (⌘F) to search every slide in the service by its words, its item or its part, such as `grace chorus`. Searching changes nothing on screen until you click a slide. **Back to live** returns to the item on screen.
+
 ### Reuse a service as a template
 
-In Show, choose **Templates** in the Service panel. Name the current service, such as Sunday worship or Youth, and choose **Save template**. Choose a template from the same list while off air to start a new service with its order, styles, backgrounds, timers and transitions.
+In Show, choose **Templates** in the Service panel. Name the current service, such as Sunday worship or Youth, and choose **Save template**. Choose a template from the same list while off air to start a new service with its order, sections, empty slots, styles, backgrounds, timers and transitions.
 
 The new service is a separate copy. **Save** asks where to put it, and editing it never changes the template. To update a template, save a service under the template's name and confirm **Replace**. Templates stay on this Mac and refer to media where it is now, so keep those files in place.
 
@@ -65,7 +86,7 @@ Set up a Sunday once: announcements at 8:30, a countdown at 8:55, the welcome sl
 3. On the day, open the service, press **Go Live** and turn **Auto** on. Auto is off each time a service opens.
 
 - The bottom line shows the next action and how long until it runs. **Skip** leaves it out this one time; the action's page in **Schedule** can put it back. Turning **Auto** off stops everything at once, a waiting macro included.
-- **Get an item ready** selects it without changing the screens. Your next press of Space shows it.
+- **Get an item ready** opens its slides without changing the screens. Click one to show it. Space still goes to the slide after the live one, so nothing jumps in the middle of a song.
 - The schedule can't start or end the show, and it needs no internet. Screen Buddy has to be open, with the Mac awake. While Auto is on and something is coming up, Screen Buddy keeps the Mac from falling asleep by itself.
 - Something missed, because the Mac slept or the service was closed, is reported and never made up for later. Nothing runs twice, even after a restart or when the clock goes back.
 - Two actions at the same time run in the order listed. While a macro waits, a scheduled action is skipped, and the list warns about it ahead of time.
@@ -173,10 +194,12 @@ The adapter trusts the supplied certificate and forwards commands in order. Turn
 
 - Look for problems with `check_service`: misspelled words, missing media, text that is too long, empty slides and screens with no display. It changes nothing.
 - Inspect the service with `get_show`, then pass an `itemId` to `list_cues` for slide text and zero-based cue indices.
+- Use `add_section` and `add_empty_slot` to plan a service, `select_item` to choose where the next item goes, and `move_to_section` to move one. Filling a slot is selecting it, then adding a song or passage. None of these change what is live.
 - Use `search_library`, `add_library_song` or `add_song_from_lyrics` to prepare the service. Added songs are saved without going live.
 - Use `preview_scripture` with a `reference` such as `John 3:16-18` to read a passage as slides, then `add_scripture` to add it without going live.
 - Use `go_to_cue` with `itemId` and `cueIndex`, or step with `next` and `prev`.
 - Use `control_media` with a `command` of `play`, `pause` or `restart`. Use `seek_media` with the active `itemId` and whole `seconds`. Read the playhead and timer with `get_show`.
+- Use `list_themes`, then `add_slide_from_theme` with a `themeId` and `words`, or `apply_theme` with an `itemId` and `cueIndex`. `set_slide_field` fills in a field such as `Speaker`. `list_cues` shows each slide's `fields`. The slide on a live screen can't be changed this way.
 - Use `control_music` with a `command` of `fade_out`, `keep` or `stop` for music that plays across slides. `get_show` reports it as `music`.
 - Use `start_service_timer` with a countdown `itemId` or `set_countdown_paused` with a boolean `paused` for a duration timer.
 - Use `list_lower_thirds` and pass a `lowerThirdId` to `show_saved_lower_third` to show a name saved in the Layers dock.

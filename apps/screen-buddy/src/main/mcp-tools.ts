@@ -7,8 +7,10 @@ import { positionAt } from '../shared/media'
 import { overlayText } from '../shared/overlay'
 import { videoView } from './media/media-view'
 import { cuesOf, stepCue } from './cues'
+import { startItemId } from './groups'
 import { musicStatus } from './media/music'
 import { slideLines } from './media/media-show'
+import type { DesignElement } from '../shared/design'
 import type { Show } from './outputs'
 
 type Field =
@@ -20,6 +22,7 @@ const itemIdSchema: Field = { type: 'string', minLength: 1, description: 'Item I
 const layer: Field = { type: 'string', enum: ['background', 'slide', 'lowerThird', 'overlay'] satisfies LayerKind[] }
 const line: Field = { type: 'string', pattern: '^[^\\r\\n]*$' }
 const requiredLine: Field = { ...line, minLength: 1 }
+const themeIdSchema: Field = { type: 'string', minLength: 1, description: 'Theme ID from list_themes.' }
 const macroId: Field = { type: 'string', minLength: 1, description: 'Macro ID from list_macros.' }
 const reference: Field = { ...requiredLine, description: 'A chapter, verse or verse range, such as John 3:16-18.' }
 
@@ -46,9 +49,15 @@ function tool(name: string, description: string, readOnlyHint: boolean, properti
 }
 
 export const tools = [
-  tool('get_show', 'Read on-air status, last cue, next cue, layers and service order.', true),
+  tool('get_show', 'Read on-air status, last cue, next cue, layers and service order with its sections.', true),
   tool('list_screens', 'Read output layouts and connection status, and detected non-operator displays.', true),
   tool('list_cues', 'Read one item’s cues in play order, including repeated sections and zero-based indices.', true, { itemId: itemIdSchema }),
+  tool('select_item', 'Choose the item that new items are added after. If it is an empty slot, the next song, text or passage added takes its place. Takes nothing live.', false, { itemId: itemIdSchema }),
+  tool('add_section', 'Add an empty named section, such as Worship or Sermon, at the end of the service and select it. Items added next go into it.', false, { name: requiredLine }),
+  tool('add_empty_slot', 'Add a named empty slot after the selection and select it. It never shows on screen, and next skips it.', false, { title: requiredLine }),
+  tool('move_to_section', 'Move an item to the end of a section. What is live stays live, but the next cue may change.', false, {
+    itemId: itemIdSchema, sectionId: { type: 'string', minLength: 1, description: 'Section ID from get_show.' },
+  }),
   tool('check_service', 'Check the service before going live, without changing it. Lists misspelled words with suggestions, missing or unplayable media, text that is too long, empty slides, screens with no display, and lyrics you added or changed that the operator has not reviewed.', true),
   tool('search_library', 'Find songs by title or first line. Use an empty query to list all songs.', true, { query: line }),
   tool('add_library_song', 'Insert a library song after the selection and select it without taking it live.', false, {
@@ -59,6 +68,16 @@ export const tools = [
   }),
   tool('preview_scripture', 'Read a Bible passage from the bundled Berean Standard Bible, split into slides. Changes nothing.', true, { reference }),
   tool('add_scripture', 'Insert a Bible passage as slides after the selection and select it without taking it live.', false, { reference }),
+  tool('list_themes', 'List the saved slide themes and the fields each one has. The words field shows the slide’s own words.', true),
+  tool('add_slide_from_theme', 'Insert a slide made from a theme after the selection and select it without taking it live. Fill its other fields with set_slide_field.', false, {
+    themeId: themeIdSchema, words: { type: 'string', minLength: 1, maxLength: MAX_LYRICS },
+  }),
+  tool('apply_theme', 'Give one slide a theme. Its words and filled-in fields stay. Refused for the slide on live screens.', false, {
+    itemId: itemIdSchema, cueIndex: { type: 'integer', minimum: 0 }, themeId: themeIdSchema,
+  }),
+  tool('set_slide_field', 'Fill in one text field of a designed slide, such as Speaker. Empty text hides the field. Refused for the slide on live screens.', false, {
+    itemId: itemIdSchema, cueIndex: { type: 'integer', minimum: 0 }, field: { ...requiredLine, description: 'Field name from list_cues.' }, text: { type: 'string', maxLength: MAX_LYRICS },
+  }),
   tool('set_lower_third', 'Show a lower third immediately on live full and stream screens. Use an empty subtitle for title only.', false, {
     title: requiredLine, subtitle: line,
   }),
@@ -121,9 +140,15 @@ interface ToolResult {
 const success = (data: unknown): ToolResult => ({ content: [{ type: 'text', text: JSON.stringify(data) }] })
 const failure = (text: string): ToolResult => ({ content: [{ type: 'text', text }], isError: true })
 
-/** A layer without the path of its file: clients get the name only. */
+/** The text fields a slide fills in besides its own words. */
+const textFields = (elements: DesignElement[]) => elements.flatMap(e => (e.kind === 'text' && !e.words && !e.fixed ? [e] : []))
+
+/** A layer without the paths of its files: clients get the names only. */
 function withoutPath(picture: SnapshotLayer) {
   if (picture.kind === 'media') return { ...picture, media: { kind: picture.media.kind, name: picture.media.name } }
+  if (picture.kind === 'slide' && picture.design) {
+    return { ...picture, design: picture.design.map(e => (e.kind === 'picture' && e.file ? { ...e, file: { kind: e.file.kind, name: e.file.name } } : e)) }
+  }
   if (picture.kind !== 'background' || picture.media.type !== 'media' || picture.media.ref.type !== 'file') return picture
   const { kind, name } = picture.media.ref
   return { ...picture, media: { type: 'media', ref: { type: 'file', kind, name } } }
@@ -152,7 +177,7 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
   switch (toolName) {
     case 'get_show': {
       const { onAir, service, selectedItemId } = show.state()
-      const next = stepCue(service, selectedItemId, 1)
+      const next = stepCue(service, startItemId(show.state()), 1)
       const media = videoView(show.state())
       const overlay = service.layers.find(candidate => candidate.kind === 'overlay')?.content
       const now = Date.now()
@@ -169,7 +194,8 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
           ? { remaining: overlayText(overlay, now), paused: overlay.pausedAt !== undefined, until: overlay.until } : null,
         next: next && { itemId: next.itemId, cueIndex: next.cueIndex },
         layers: service.layers.map(({ kind, cleared, content }) => ({ kind, cleared, empty: content === null })),
-        items: service.items.map(({ id, kind, title }) => ({ itemId: id, kind, title })),
+        sections: show.view().groups.map(({ id, name }) => ({ sectionId: id, name })),
+        items: service.items.map(({ id, kind, title, groupId }) => ({ itemId: id, kind, title, ...(groupId && { sectionId: groupId }) })),
       })
     }
     case 'check_service':
@@ -193,6 +219,7 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
       if (!item) return failure('No such service item.')
       return success(cuesOf(item).map(({ cueIndex, sectionName, slide }) => ({
         itemId, cueIndex, section: sectionName, lines: slideLines(slide),
+        ...('design' in slide && { fields: textFields(slide.design.elements).map(({ name, text }) => ({ field: name, text })) }),
       })))
     }
     case 'search_library': {
@@ -210,6 +237,39 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
     case 'add_song_from_lyrics': {
       const result = show.act({ ...args, type: toolName }, 'assistant')
       return result.ok ? success({ itemId: show.state().selectedItemId }) : failure(result.error)
+    }
+    case 'add_section': {
+      const result = show.act({ type: 'add_group', name: args.name }, 'assistant')
+      return result.ok ? success({ sectionId: show.view().selectedGroupId }) : failure(result.error)
+    }
+    case 'add_empty_slot': {
+      const result = show.act({ type: 'add_slot', title: args.title }, 'assistant')
+      return result.ok ? success({ itemId: show.state().selectedItemId }) : failure(result.error)
+    }
+    case 'move_to_section':
+      return act({ type: 'move_item', itemId, before: null, groupId: args.sectionId })
+    case 'list_themes':
+      return success(show.state().themes.map(({ id, name, elements }) => ({
+        themeId: id, name, fields: textFields(elements).map(e => e.name), pictures: elements.flatMap(e => (e.kind === 'picture' && !e.fixed ? [e.name] : [])),
+      })))
+    case 'add_slide_from_theme': {
+      const result = show.act({ type: toolName, themeId: args.themeId, words: args.words }, 'assistant')
+      return result.ok ? success({ itemId: show.state().selectedItemId }) : failure(result.error)
+    }
+    case 'apply_theme':
+    case 'set_slide_field': {
+      const item = show.state().service.items.find(candidate => candidate.id === itemId)
+      const slide = item && cuesOf(item).find(cue => cue.cueIndex === args.cueIndex)?.slide
+      if (!slide) return failure('No such cue.')
+      if (toolName === 'apply_theme') return act({ type: toolName, itemId, slideIds: [slide.id], themeId: args.themeId })
+      const design = 'design' in slide ? slide.design : undefined
+      const field = design && textFields(design.elements).find(e => e.name === args.field)
+      if (!design || !field || slide.content.type !== 'text') return failure('That slide has no such field.')
+      const elements = design.elements.map(e => (e === field ? { ...field, text: args.text } : e))
+      return act({
+        type: 'set_slide_design', itemId, slideId: slide.id, lines: slide.content.lines, design: { ...design, elements },
+        background: ('background' in slide && slide.background) || null,
+      })
     }
     case 'set_lower_third':
       return act({ type: 'set_layer_content', layer: 'lowerThird', content: args })
@@ -272,6 +332,7 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
       return act({ type: toolName, text: args.text, screenId: null, ...(args.seconds !== 0 && { seconds: args.seconds }) })
     case 'set_stream_running':
     case 'clear_stage_message':
+    case 'select_item':
     case 'run_macro':
     case 'stop_macro':
     case 'set_countdown_paused':

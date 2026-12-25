@@ -145,7 +145,7 @@ function EventForm({ event, view, saved }: { event: ScheduledView | null; view: 
       {event?.problem && <span className="warn-text">{event.problem}</span>}
       {event?.conflict && <span className="warn-text">{event.conflict}</span>}
       <RunPicker run={run} view={view} change={setRun} />
-      {run.do === 'select_item' && <span className="mute">It is selected for you. The screens change only when you show it.</span>}
+      {run.do === 'select_item' && <span className="mute">Its slides open for you. The screens change only when you click one.</span>}
       <div className="macro-top">
         <label>At<input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
         <label>Repeat

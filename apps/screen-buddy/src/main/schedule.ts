@@ -1,4 +1,4 @@
-// Runs scheduled actions (issue 21, docs/adr/011). Pure: outputs.ts keeps the clock and says when to look. Every action goes
+// Runs scheduled actions (issue 21, docs/adr/013). Pure: outputs.ts keeps the clock and says when to look. Every action goes
 // through the macro runner, so a schedule can do nothing the operator can't, and never starts or ends the show.
 import type { MacroInput } from '../shared/macro'
 import type { Action, Overlay } from '../shared/model'

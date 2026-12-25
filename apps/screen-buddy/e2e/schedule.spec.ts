@@ -19,19 +19,10 @@ test('issue 21: schedule an action, rehearse it, let it run, skip the next one a
 
   await button('Schedule').click()
   const editor = control.getByRole('dialog', { name: 'Edit schedule' })
-  // Far enough ahead to finish setting up first.
-  const at = new Date(Date.now() + 75_000)
-  const day = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
   const save = editor.getByRole('button', { name: 'Save', exact: true })
+  const list = editor.getByRole('navigation', { name: 'Scheduled actions' })
   await save.click()
   await expect(editor.getByRole('alert')).toHaveText('Choose a time and a date.')
-  await editor.getByLabel('At', { exact: true }).fill(`${two(at.getHours())}:${two(at.getMinutes())}`)
-  await editor.getByLabel('Repeat').selectOption('Once')
-  await editor.getByLabel('On', { exact: true }).fill(day(at))
-  await save.click()
-  const list = editor.getByRole('navigation', { name: 'Scheduled actions' })
-  await expect(list.getByRole('button', { name: /^Show Announcements/ })).toBeVisible()
-
   await editor.getByLabel('Which').selectOption('Welcome')
   await editor.getByLabel('At', { exact: true }).fill('08:30')
   await editor.getByRole('button', { name: 'Wednesday' }).click()
@@ -49,12 +40,22 @@ test('issue 21: schedule an action, rehearse it, let it run, skip the next one a
   await expect(rehearsal.getByRole('listitem').first()).toContainText('Show ')
   await expect(rehearsal.getByRole('img', { name: /^Screens at/ })).toBeVisible()
   expect((await slides(launched))['2']).not.toBe('Coffee after church')
+
+  // The one that really runs comes last, so a slow machine still has time to turn Auto on.
+  await editor.getByRole('button', { name: '+ New action' }).click()
+  await editor.getByLabel('Which').selectOption('Announcements')
+  const at = new Date(Date.now() + 90_000)
+  await editor.getByLabel('At', { exact: true }).fill(`${two(at.getHours())}:${two(at.getMinutes())}`)
+  await editor.getByLabel('Repeat').selectOption('Once')
+  await editor.getByLabel('On', { exact: true }).fill(`${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`)
+  await save.click()
+  await expect(list.getByRole('button', { name: /^Show Announcements/ })).toBeVisible()
   await editor.getByRole('button', { name: 'Done' }).click()
 
   const strip = control.getByRole('region', { name: 'Schedule' })
   await expect(strip).toContainText('Auto is off')
   await strip.getByRole('button', { name: 'Auto off' }).click()
-  await expect.poll(async () => (await slides(launched))['2'], { timeout: 90_000 }).toBe('Coffee after church')
+  await expect.poll(async () => (await slides(launched))['2'], { timeout: 120_000 }).toBe('Coffee after church')
   await strip.getByRole('button', { name: 'Auto on' }).click()
   await expect(strip.getByRole('button', { name: 'Auto off' })).toBeVisible()
 

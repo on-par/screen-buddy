@@ -4,6 +4,7 @@
 import type { CardView, CommandResult, ProposalView, Risk, ToolStatus } from '../../shared/assistant'
 import type { Item, SongItem } from '../../shared/model'
 import { warn } from '../../shared/warn'
+import { selectedGroup } from '../groups'
 import { apply, type ShowState } from '../show'
 import type { Show } from '../outputs'
 import { isUnverified } from '../songs'
@@ -129,12 +130,12 @@ export function createGate(options: {
   let nextCard = 1
   /** The proposed edits, in order. Nothing in the show knows about them. */
   let draft: Step[] = []
-  /** The item new ones go after, as it was when the proposal began: looking around must not move them. */
-  let from: string | null = null
+  /** The item new ones go after, or the section they go into, as it was when the proposal began: looking around must not move them. */
+  let from: Pick<ShowState, 'selectedItemId' | 'selectedGroupId'> = { selectedItemId: null, selectedGroupId: null }
   let shown = { key: '', id: '' }
   let nextProposal = 1
   let replayed: { real: ShowState | null; draft: Step[]; result: Replay | null } = { real: null, draft, result: null }
-  const applyAll = (steps: Ready[]) => ({ type: 'apply_edits', from, actions: steps.map((step) => step.act) })
+  const applyAll = (steps: Ready[]) => ({ type: 'apply_edits', from: from.selectedItemId, fromGroup: from.selectedGroupId, actions: steps.map((step) => step.act) })
 
   /** Works out what a call would do from `state`, and whether the operator must OK it. Changes nothing. */
   function prepare(call: ToolCall, entry: Changing, state: ShowState, request: string, at: number): Ready | Refusal {
@@ -168,8 +169,10 @@ export function createGate(options: {
   }
 
   function workOut(real: ShowState): Replay | null {
-    if (from !== null && !real.service.items.some((i) => i.id === from)) return null
-    let state: ShowState = { ...real, selectedItemId: from }
+    const { selectedItemId, selectedGroupId } = from
+    if (selectedItemId !== null && !real.service.items.some((i) => i.id === selectedItemId)) return null
+    if (selectedGroupId !== null && !real.service.groups?.some((g) => g.id === selectedGroupId)) return null
+    let state: ShowState = { ...real, ...from }
     const here = new Set<Item | SongItem>([...real.service.items, ...real.library])
     const steps: Ready[] = []
     for (const step of draft) {
@@ -194,7 +197,7 @@ export function createGate(options: {
 
   function stage(ready: Ready, onto: ShowState, request: string, logId: string): void {
     const real = show.state()
-    if (!draft.length) from = real.selectedItemId
+    if (!draft.length) from = { selectedItemId: real.selectedItemId, selectedGroupId: selectedGroup(real)?.id ?? null }
     const { input } = ready.call
     const itemId = itemIdOf(ready.call)
     const relies = [

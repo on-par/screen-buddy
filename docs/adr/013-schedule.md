@@ -1,4 +1,4 @@
-# ADR-011: A schedule runs macros by the clock, never twice and never late
+# ADR-013: A schedule runs macros by the clock, never twice and never late
 
 Date: 2026-12-25. Status: accepted. Issue 21.
 
@@ -16,6 +16,7 @@ A volunteer sets up Sunday once: announcements at 8:30, a countdown at 8:55, the
 - **Opening a saved service reports what it missed in the last 2 hours**, once. New services and ones from a template missed nothing.
 - **Local times follow the Mac's clock** unless a zone is chosen. In a repeated hour the first one counts. A time that is jumped over moves on by the jump, as calendars do.
 - **At the same time, the list's order counts.** A scheduled action never interrupts a macro that is waiting; it is skipped. Both are shown ahead of time.
+- **Getting an item ready only selects it.** Next still follows the live slide, so a timed action never changes what Space does in the middle of a song.
 - **Skipping is a date on the action**, saved with the service, so it can be planned and taken back.
 - **A rehearsal runs a whole day on a copy of the show** through the same code, with a clock of its own, from empty screens.
 

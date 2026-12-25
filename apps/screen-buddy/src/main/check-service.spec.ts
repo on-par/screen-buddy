@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { blocking, firstFixes, type Finding, type FitQuestion, type MediaCheck } from '../shared/check-service'
+import { STARTER_THEMES } from '../shared/design'
 import { fileRef } from '../shared/media'
 import type { Action, DisplayInfo, Item, Service, Slide } from '../shared/model'
 import { STREAM_DEFAULT } from '../shared/stream'
@@ -365,6 +366,16 @@ describe('keeping the counts right (AC 79)', () => {
     await check.run()
     expect(seen[0]).toBe(true)
     expect(check.view().checking).toBe(false)
+  })
+
+  it('measures a designed slide in its design, and a design with only pictures is not empty', async () => {
+    const [theme] = STARTER_THEMES
+    if (!theme) throw new Error('No starter theme.')
+    const design = { elements: theme.elements }
+    const { ok, check, measure } = setUp([song('song-1', 'Grace', [{ ...slide('a', 'Grace'), design }, slide('b', 'Grace'), { ...slide('c', ''), design }])])
+    measure.ask = (slides) => Promise.resolve(slides.map((s) => s.design !== undefined && s.lines.join('') !== ''))
+    ok(MAIN)
+    expect((await check.run()).findings.map((f) => [f.kind, f.slideId])).toEqual([['text_too_long', 'a']])
   })
 
   it('goes on without the sizes when the page does not answer, and asks again next time', async () => {

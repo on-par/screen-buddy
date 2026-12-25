@@ -1,25 +1,30 @@
-import { MediaThumbnail } from './MediaThumbnail'
 import { useState } from 'react'
 import type { Action } from '../../shared/model'
 import type { ControlView } from '../../shared/view'
 import { Templates } from './Templates'
 import { MacroEditor, MacroStrip } from './Macros'
 import { SongScope, type SongEdit } from './SongScope'
-import { OwnStyle } from './Build'
 import { useSongImport } from './SongImport'
 import { ScripturePicker } from './ScripturePicker'
 import { act, Popover } from './parts'
-import { SampleButton } from './SampleButton'
 import { hint } from '../../shared/shortcuts'
 import { SpellInput, SpellTextarea } from './spelling/SpellField'
 import { warn } from '../../shared/warn'
-import { draggedMedia } from './media-drag'
+import { GROUP_NAMES, stepGroup, stepItem } from '../../shared/groups'
+import { ServiceList } from './ServiceList'
 
-const reveal = (node: HTMLButtonElement | null) => node?.scrollIntoView({ block: 'nearest' })
+type Editor = 'library' | 'add' | 'rename' | 'text' | 'countdown' | 'slot' | 'section'
+const EDITOR_NAMES: Partial<Record<Editor, string>> = { library: 'Song library', section: 'Add section', slot: 'Add empty slot' }
 
-type Editor = 'library' | 'add' | 'rename' | 'text' | 'countdown'
-
-export function ServiceOrder({ view, build }: { view: ControlView; build: (mode: 'new' | 'item') => void }) {
+export function ServiceOrder({ view, build, onThemes, onBrowse, ...list }: {
+  view: ControlView
+  build: (mode: 'new' | 'item') => void
+  onThemes: () => void
+  /** The operator picked something in the list: the slides go back from search results to it. */
+  onBrowse: () => void
+  collapsed: ReadonlySet<string>
+  onCollapse: (groupId: string) => void
+}) {
   const [rename, setRename] = useState<SongEdit | null>(null)
   const songImport = useSongImport()
   const [templates, setTemplates] = useState(false)
@@ -32,7 +37,10 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
   const [scripture, setScripture] = useState(false)
   const [until, setUntil] = useState(false)
   const item = view.items.find(i => i.id === view.selectedItemId)
+  const group = view.groups.find(g => g.id === view.selectedGroupId)
+  const chosen = item ? { id: item.id, name: item.title } : group
   const open = (mode: Editor | null) => {
+    if (mode === 'add' || mode === 'library') onBrowse() // What is added shows up, not a search.
     setError('')
     setQuery('')
     setEditor(mode)
@@ -49,6 +57,9 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
       return typeof value === 'string' ? value : ''
     }
     const title = field('title')
+    if (editor === 'rename' && group) void send({ type: 'rename_group', groupId: group.id, name: title })
+    if (editor === 'slot') void send({ type: 'add_slot', title })
+    if (editor === 'section') void send({ type: 'add_group', name: title, ...(field('from') && { from: field('from') }) })
     if (editor === 'rename' && item) {
       const action = { type: 'rename_item' as const, itemId: item.id, title }
       if (item.kind === 'song' && title.trim() && title.trim() !== item.title) {
@@ -61,6 +72,12 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
       const time = until ? { until: field('time') } : { seconds: Number(values.get('minutes')) * 60 }
       void send({ type: 'add_countdown', title, ...time })
     }
+  }
+  const move = (id: string, step: 1 | -1) => {
+    const place = stepItem(view.items, view.groups, id, step)
+    if (place) void send({ type: 'move_item', itemId: id, ...place })
+    const before = stepGroup(view.groups, id, step)
+    if (before !== undefined) void send({ type: 'move_group', groupId: id, before })
   }
   return (
     <aside className="order panel" aria-label="Service order">
@@ -80,47 +97,22 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
         setRename(null)
         if (scope) void send({ ...rename, scope })
       }} />}
-      <div className="order-list" role="tablist" aria-label="Service items" aria-orientation="vertical"
-        onDragOver={event => event.preventDefault()}
-        onDrop={event => {
-          const path = draggedMedia(event.dataTransfer)
-          if (path) void send({ type: 'add_bin_cue', path })
-        }}>
-        {view.items.map(i => (
-          <button key={i.id} ref={i.id === item?.id ? reveal : null} type="button" role="tab" className="service-tab" draggable
-            aria-selected={i.id === item?.id} data-live={view.onAir && view.live?.itemId === i.id}
-            onClick={() => void send({ type: 'select_item', itemId: i.id })}
-            onDragStart={event => event.dataTransfer.setData('application/x-screen-buddy-item', i.id)}
-            onDragOver={event => event.preventDefault()}
-            onDrop={event => {
-              event.preventDefault()
-              const path = draggedMedia(event.dataTransfer)
-              if (path) {
-                event.stopPropagation()
-                void send({ type: 'add_bin_cue', path, before: i.id })
-                return
-              }
-              const id = event.dataTransfer.getData('application/x-screen-buddy-item')
-              const from = view.items.findIndex(entry => entry.id === id)
-              const to = view.items.indexOf(i)
-              if (from < 0 || from === to) return
-              void send({ type: 'move_item', itemId: id, before: from < to ? view.items[to + 1]?.id ?? null : i.id })
-            }}>
-            {i.cues[0]?.media && <MediaThumbnail cue={i.cues[0]} compact />}
-            <span>{i.title}</span>
-            {i.style && <OwnStyle />}
-            <small data-kind={i.kind} />
-          </button>
-        ))}
-        {!view.items.length && <div className="order-empty">
-          <span className="mute">Add a song, text, scripture, media or countdown.</span>
-          <SampleButton />
-        </div>}
-      </div>
+      <ServiceList view={view} move={move} send={action => {
+        if (action.type === 'select_item' || action.type === 'select_group') onBrowse()
+        void send(action)
+      }} {...list} />
       {view.macros.length > 0 && <MacroStrip view={view} edit={() => setMacros(true)} />}
-      {item && <div className="order-buttons">
+      {chosen && <div className="order-buttons">
+        <button className="btn step" type="button" aria-label={`Move ${chosen.name} up`} title="Move up (⌥↑)" onClick={() => move(chosen.id, -1)}>↑</button>
+        <button className="btn step" type="button" aria-label={`Move ${chosen.name} down`} title="Move down (⌥↓)" onClick={() => move(chosen.id, 1)}>↓</button>
         <button className="btn" type="button" onClick={() => open('rename')}>Rename</button>
-        <button className="btn destructive" type="button" onClick={() => void send({ type: 'delete_item', itemId: item.id })}>Delete</button>
+        {item ? <button className="btn destructive" type="button" onClick={() => void send({ type: 'delete_item', itemId: item.id })}>Delete</button>
+          : group && <button className="btn" type="button" title="Take this heading away and keep its items"
+            onClick={() => {
+              // A later section may get the same id: it must not start collapsed.
+              if (list.collapsed.has(group.id)) list.onCollapse(group.id)
+              void send({ type: 'delete_group', groupId: group.id })
+            }}>Ungroup</button>}
       </div>}
       <div className="order-buttons">
         <button className="btn" type="button" disabled={!view.canUndo} title={hint('undo')} onClick={() => void send({ type: 'undo' })}>Undo</button>
@@ -128,7 +120,7 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
       </div>
       {scripture && <ScripturePicker view={view} onClose={() => setScripture(false)} />}
       {error && !editor && <span role="alert" className="warn-text">{error}</span>}
-      {editor && <Popover label={editor === 'library' ? 'Song library' : editor === 'rename' ? 'Rename item' : 'Add item'} onClose={() => open(null)}>
+      {editor && <Popover label={editor === 'rename' ? (group ? 'Rename section' : 'Rename item') : EDITOR_NAMES[editor] ?? 'Add item'} onClose={() => open(null)}>
         {editor === 'library' ? <>
           <h3>Song library</h3>
           <input type="search" aria-label="Search songs" autoFocus value={query} placeholder="Title or first line"
@@ -150,6 +142,10 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
           <button type="button" className="row" onClick={() => open('text')}>Text</button>
           <button type="button" className="row" onClick={() => {
             open(null)
+            onThemes()
+          }}>Slide from a theme</button>
+          <button type="button" className="row" onClick={() => {
+            open(null)
             setScripture(true)
           }}>Scripture</button>
           <button type="button" className="row" onClick={() => {
@@ -157,8 +153,17 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
             void window.media.add().then(result => { if (!result.ok) setError(result.error) }, (reason: unknown) => warn('media-add', reason))
           }}>Media</button>
           <button type="button" className="row" onClick={() => open('countdown')}>Countdown</button>
+          <h3>Plan the service</h3>
+          <button type="button" className="row" onClick={() => open('section')}><span>Section<small>A heading, such as Worship</small></span></button>
+          <button type="button" className="row" onClick={() => open('slot')}><span>Empty slot<small>A place to fill in later</small></span></button>
         </> : <form onSubmit={event => { event.preventDefault(); submit(event.currentTarget) }}>
-          <label>Item title<SpellInput name="title" autoFocus defaultValue={editor === 'rename' ? item?.title : ''} /></label>
+          {editor === 'section' ? <SectionFields view={view} />
+            : editor === 'slot' ? <>
+              <label>What goes here<input name="title" autoFocus placeholder="Opening song" /></label>
+              <span className="mute">Select the slot and add an item to fill it. The audience never sees an empty slot, and Next skips it.</span>
+            </>
+            : editor === 'rename' && (group || item?.kind === 'slot') ? <label>{group ? 'Section name' : 'What goes here'}<input name="title" autoFocus defaultValue={chosen?.name} /></label>
+            : <label>Item title<SpellInput name="title" autoFocus defaultValue={editor === 'rename' ? item?.title : ''} /></label>}
           {editor === 'text' && <label>Slide blocks
             <SpellTextarea name="text" required rows={7} placeholder="Leave a blank line between slides." />
           </label>}
@@ -178,4 +183,23 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
       </Popover>}
     </aside>
   )
+}
+
+/** The name and place of a new section. */
+function SectionFields({ view }: { view: ControlView }) {
+  const [name, setName] = useState('')
+  const item = view.items.find(i => i.id === view.selectedItemId)
+  return <>
+    <label>Section name<input name="title" autoFocus required value={name} onChange={event => setName(event.target.value)} /></label>
+    <div className="name-choices">
+      {GROUP_NAMES.map(choice => <button key={choice} type="button" className="btn" onClick={() => setName(choice)}>{choice}</button>)}
+    </div>
+    {/* The first heading in a service that has items is there to sort them; later ones are mostly new parts. */}
+    {item && <label>Where
+      <select name="from" defaultValue={view.groups.length ? '' : item.id}>
+        <option value={item.id}>Above {item.title}</option>
+        <option value="">At the end, empty</option>
+      </select>
+    </label>}
+  </>
 }
