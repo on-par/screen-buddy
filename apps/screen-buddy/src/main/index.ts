@@ -67,7 +67,7 @@ function start(): void {
     .some((name) => existsSync(join(folder, name)))
   const files = workspaceFiles(folder)
   const sample = { ...amazingGraceService(), transition: { kind: 'fade' as const, seconds: 0.4 } }
-  const show = runShow(displays, outputs, control, firstRun ? sample : emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile)
+  const show = runShow(displays, outputs, control, firstRun ? sample : emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile, files.lowerThirds)
   const mcp = controlMcp(show)
   const isControl = (event: Electron.IpcMainInvokeEvent) =>
     event.sender === controlContents && event.senderFrame === event.sender.mainFrame
@@ -212,7 +212,7 @@ function start(): void {
   })
   // Scripture preview: reads the bundled text and changes nothing; Add sends `add_scripture`.
   ipcMain.handle('scripture:find', (event, reference: unknown) =>
-    event.sender === control.webContents && typeof reference === 'string' ? findPassage(reference) : 'Use the control window.')
+    isControl(event) && typeof reference === 'string' ? findPassage(reference) : 'Use the control window.')
   const stopMedia = startMedia(control, show)
   if (seam.outputHook) {
     Object.assign(globalThis, { screenBuddyE2E: { outputs: () => outputs.reports() } })

@@ -57,6 +57,10 @@ export const tools = [
   tool('set_lower_third', 'Show a lower third immediately on live full screens. Use an empty subtitle for title only.', false, {
     title: requiredLine, subtitle: line,
   }),
+  tool('list_lower_thirds', 'List the lower thirds saved on the presentation Mac, with the seconds after which each hides itself, if any.', true),
+  tool('show_saved_lower_third', 'Show a saved lower third immediately on live full screens, replacing the current one.', false, {
+    lowerThirdId: { type: 'string', minLength: 1, description: 'Lower third ID from list_lower_thirds.' },
+  }),
   tool('set_message', 'Replace the live overlay with a one-line message on full screens immediately.', false, {
     text: requiredLine, placement: { type: 'string', enum: ['chip', 'banner'] },
   }),
@@ -167,6 +171,12 @@ export function callTool(show: Show, toolName: string, args: Record<string, unkn
     }
     case 'set_lower_third':
       return act({ type: 'set_layer_content', layer: 'lowerThird', content: args })
+    case 'list_lower_thirds':
+      return success(show.state().lowerThirds.map(({ id, ...content }) => ({ lowerThirdId: id, ...content })))
+    case 'show_saved_lower_third': {
+      const content = show.state().lowerThirds.find(saved => saved.id === args.lowerThirdId)
+      return content ? act({ type: 'set_layer_content', layer: 'lowerThird', content }) : failure('No such lower third.')
+    }
     case 'start_service_timer':
       return act({ type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', itemId, nextDay: true } })
     case 'control_media':
