@@ -114,7 +114,7 @@ export interface MediaSnapshotLayer {
   clock?: VideoClock
 }
 
-/** The scheme renderers load media through (spec 1.1, Q-G). Main serves only paths the service references. */
+/** The scheme renderers load media through (spec 1.1, Q-G). Main serves only the logo and paths the service references. */
 export const MEDIA_SCHEME = 'sb-media'
 
 export const mediaUrl = (path: string, chosenAt?: number): string =>

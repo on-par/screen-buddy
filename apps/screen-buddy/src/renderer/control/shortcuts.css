@@ -6,15 +6,15 @@
 @media (max-width: 1279px) { .toolbar .brand .word { display: none; } }
 /* In a small window two warnings and every button still fit; the banner under the toolbar has the full text. */
 @media (max-width: 1279px) { .toolbar .chip-warn { max-width: 120px; overflow: hidden; } }
-.holds .btn[aria-pressed='true'] { background: var(--color-text); color: var(--color-canvas-outer, var(--color-ink)); }
+.holds .btn[aria-pressed='true'] { background: var(--color-text); color: var(--color-ink); }
 .holds .btn[aria-pressed='true'] .kbd { color: inherit; border-color: currentColor; }
 .settings-section img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: var(--radius-thumb); }
 .settings-section .name { overflow-wrap: anywhere; }
 .order-empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-12); padding: var(--space-6) var(--space-4); }
 .shortcuts {
   width: min(760px, calc(100vw - 48px)); max-height: calc(100vh - 48px); padding: 0; overflow: auto; white-space: normal;
-  color: var(--color-text); background: var(--color-raised, var(--color-canvas-inner));
-  border: 1px solid var(--color-edge, var(--color-glass-edge)); border-radius: var(--radius-panel);
+  color: var(--color-text); background: var(--color-raised);
+  border: 1px solid var(--color-edge); border-radius: var(--radius-panel);
 }
 .shortcuts::backdrop { background: rgba(0, 0, 0, 0.6); }
 .shortcuts-sheet { padding: var(--space-22) var(--space-26); }

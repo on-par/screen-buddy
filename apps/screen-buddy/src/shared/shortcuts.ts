@@ -1,5 +1,5 @@
 // The keyboard shortcuts the app answers to, as the help list and the tooltips show them. The keys themselves are
-// handled in keys.ts (Show) and App.tsx; shortcuts.spec.ts checks this list against keys.ts.
+// handled in keys.ts (Show), App.tsx and ShortcutsHelp.tsx (?); shortcuts.spec.ts checks this list against keys.ts.
 import type { KeyPress } from './keys'
 
 interface Shortcut {

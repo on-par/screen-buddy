@@ -236,8 +236,10 @@ export type Action =
   | { type: 'set_lyric_style'; scope: StyleScope; itemId?: string; style: LyricStyle }
   | { type: 'reset_lyric_style'; scope: StyleScope; itemId?: string; fields?: (keyof LyricStyle)[] }
   | { type: 'apply_style_to_all_songs'; from: StyleScope; itemId?: string }
-  /** Spec 10.6: refused while on air, and with unsaved changes unless `discard` is true. */
-  /** `sample` fills the new service with the sample Sunday and previews its first slide. */
+  /**
+   * Spec 10.6: refused while on air, and with unsaved changes unless `discard` is true.
+   * `sample` fills the new service with the sample Sunday and previews its first slide.
+   */
   | { type: 'create_service'; name: string; discard?: boolean; sample?: boolean }
   /** `template` starts a new, unsaved service from the file and leaves the file alone. */
   | { type: 'open_service'; path: string; discard?: boolean; template?: boolean }
