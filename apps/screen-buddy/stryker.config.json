@@ -9,6 +9,8 @@
     "src/main/hold.ts",
     "src/main/show.ts",
     "src/main/snapshot.ts",
+    "src/main/stage.ts",
+    "src/shared/stage.ts",
     "src/main/overlays.ts",
     "src/shared/overlay.ts",
     "src/main/view.ts",

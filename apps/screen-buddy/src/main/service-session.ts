@@ -63,7 +63,7 @@ export interface Session {
   name(): string
   /** Unsaved changes. */
   dirty(): boolean
-  /** The window title: the service name, with a dot for unsaved changes (13.11). */
+  /** The service part of the window title: its name, with a dot for unsaved changes (13.11). */
   title(): string
   stop(): void
 }

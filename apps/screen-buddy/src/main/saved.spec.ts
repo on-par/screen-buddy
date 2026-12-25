@@ -305,6 +305,17 @@ describe('screen workspace (24, 25, 27)', () => {
     expect(new Set(again.show.view().screens.map(s => s.id)).size).toBe(2)
   })
 
+  it("keeps each Stage screen's view on this Mac (issue 17)", () => {
+    const dir = folder()
+    const first = start(dir)
+    const fields = { next: false, nextItem: false, notes: true, clock: true, countdown: false }
+    first.ok({ type: 'add_screen', name: 'Pulpit', layout: 'stage', target: { type: 'window' } },
+      { type: 'set_stage_fields', screenId: 'screen-1', fields })
+    first.quit()
+    const again = start(dir)
+    expect(again.show.view().screens).toMatchObject([{ name: 'Pulpit', layout: 'stage', stage: fields }])
+  })
+
   it('keeps the service and opens no outputs when screen assignments are invalid', () => {
     const dir = folder()
     const first = start(dir)
@@ -314,7 +325,7 @@ describe('screen workspace (24, 25, 27)', () => {
     const main = { id: 'screen-1', layout: 'full', name: 'Main', target: { type: 'display', displayKey: { id: '2', label: 'Main', width: 1920, height: 1080 } } }
     const warn = quiet()
     for (const screens of [[main, { ...main, name: 'Second', id: 'screen-2' }], [{ ...main, target: null }],
-      [{ ...main, layout: 'unknown' }], [{ ...main, name: ' ' }], [{ ...main, id: 'other' }],
+      [{ ...main, layout: 'unknown' }], [{ ...main, stage: { next: true } }], [{ ...main, name: ' ' }], [{ ...main, id: 'other' }],
       [main, { ...main, name: 'MAIN', target: { type: 'window' }, id: 'screen-2' }]]) {
       writeFileSync(join(dir, 'workspace.json'), JSON.stringify({ screens, recentServices: [join(dir, 'Sunday.screenbuddy')] }))
       const again = start(dir)
