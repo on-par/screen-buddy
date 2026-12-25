@@ -19,6 +19,7 @@ import { readServiceFile, serviceSession } from './service-session'
 import { emptyService } from './songs'
 import { clock, testSeam } from './test-seam'
 import { warn } from '../shared/warn'
+import { loopback, watchServer } from './watch'
 import { mayUse as mediaMayUse, registerMediaScheme, startMedia } from './media/media-main'
 import { pageMayAct } from './media/media-show'
 import { readNotes, type NotesRead } from './notes-read'
@@ -81,7 +82,18 @@ function start(): void {
     await clipboard.writeText(value)
     return true
   })
-  control.webContents.on('render-process-gone', () => mcp.stop())
+  // Watching from other devices: view-only, and off at every start. Tests use this Mac's own address.
+  const watch = watchServer(show, (screenId) => outputs.capture(screenId), seam.outputHook ? loopback : undefined)
+  ipcMain.handle('watch:status', event => isControl(event) ? watch.status() : null)
+  ipcMain.handle('watch:enable', (event, enabled: unknown, address: unknown) =>
+    isControl(event) && typeof enabled === 'boolean' && (address === undefined || typeof address === 'string')
+      ? watch.enable(enabled, address) : null)
+  ipcMain.handle('watch:share-stage', (event, share: unknown) =>
+    isControl(event) && typeof share === 'boolean' ? watch.shareStage(share) : null)
+  control.webContents.on('render-process-gone', () => {
+    mcp.stop()
+    watch.stop()
+  })
   show.setFile({ recent: files.recent })
   // The first run shows Amazing Grace on its first cue, as an untouched new service (not unsaved work).
   if (firstRun) {
@@ -219,6 +231,7 @@ function start(): void {
     clearTimeout(settle)
     unsubscribe()
     mcp.stop()
+    watch.stop()
     stopMedia()
     offSave()
     offTitle()
