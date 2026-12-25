@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
 import type { CheckView, FitQuestion } from '../../shared/check-service'
 import { fontLoadKey } from '../../shared/style'
 import { warn } from '../../shared/warn'
-import { textTooLong } from '../compositor'
+import { designTooLong, textTooLong } from '../compositor'
 
 let current: CheckView | null = null
 const listeners = new Set<() => void>()
@@ -25,9 +25,10 @@ export const runCheck = (): void => void window.check.run().catch((error: unknow
 
 /** Measures with the outputs' own text code, so the answer is what the screens will do. */
 async function measure({ id, slides }: FitQuestion): Promise<void> {
-  const fonts = [...new Set(slides.map(({ style }) => fontLoadKey(style.font)))]
+  const fonts = [...new Set(slides.flatMap(({ style, design }) =>
+    (design ? design.flatMap((e) => (e.kind === 'text' ? [e.style.font] : [])) : [style.font]).map(fontLoadKey)))]
   // A font that can't load draws in the fallback on the screens too.
   await Promise.all(fonts.map((key) => document.fonts.load(key).catch((error: unknown) => warn('check-font', error))))
-  window.check.measured(id, slides.map(({ lines, style }) => textTooLong(lines, style)))
+  window.check.measured(id, slides.map(({ lines, style, design }) => (design ? designTooLong(design, lines) : textTooLong(lines, style))))
 }
 window.check.onMeasure((question) => void measure(question).catch((error: unknown) => warn('check-measure', error)))

@@ -46,9 +46,9 @@ function itemFindings(state: ShowState, tooLong: ReadonlySet<string>): Finding[]
     for (const section of item.sections) {
       for (const [n, slide] of section.slides.entries()) {
         const at = { ...base, slideId: slide.id, location: `${item.title} · ${section.name} · slide ${n + 1}` }
-        // A slide with no words but its own picture or video is there on purpose.
+        // A slide with no words but its own picture, video or design is there on purpose.
         if (slide.content.lines.every((line) => !line.trim())) {
-          if (!slide.background) found.push({ ...at, id: `empty_slide:${item.id}:${slide.id}`, kind: 'empty_slide', title: 'Empty slide' })
+          if (!slide.background && !slide.design) found.push({ ...at, id: `empty_slide:${item.id}:${slide.id}`, kind: 'empty_slide', title: 'Empty slide' })
         } else if (tooLong.has(slide.id)) found.push({ ...at, id: `text_too_long:${item.id}:${slide.id}`, kind: 'text_too_long', title: 'Text too long' })
       }
     }

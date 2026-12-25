@@ -1,5 +1,6 @@
 import type { BackgroundSpec, BinMedia, VideoEnd, VideoClock } from './media'
 import type { Item, CueRef, LayerKind, LowerThird, Overlay, SavedLowerThird, Screen, ScreenStatus, Snapshot } from './model'
+import type { SlideDesign, Theme } from './design'
 import type { Hold } from './hold'
 import type { StageFields } from './stage'
 import type { StreamFields } from './stream'
@@ -73,7 +74,7 @@ export interface DisplayView {
 export interface SectionView {
   id: string
   name: string
-  slides: { id: string; lines: string[]; thumb: Snapshot; unverified?: true }[]
+  slides: { id: string; lines: string[]; thumb: Snapshot; design?: SlideDesign; background: BackgroundSpec | null; unverified?: true }[]
 }
 
 export interface ItemView {
@@ -84,6 +85,8 @@ export interface ItemView {
   cues: CueView[]
   linesPerSlide: 1 | 2 | 3 | 4
   sections: SectionView[]
+  /** What plays behind its slides that bring nothing of their own. */
+  background: BackgroundSpec | null
   /** Play order: section ids, repeats allowed. */
   arrangement: string[]
   /** The song's own style, if it has one (OWN STYLE badge). */
@@ -159,6 +162,8 @@ export interface ControlView {
   notice: { id: number; text: string; undo?: boolean } | null
   /** Lower thirds saved on this Mac, ready to show. */
   lowerThirds: SavedLowerThird[]
+  /** The looks saved on this Mac for slides (issue 18). */
+  themes: Theme[]
   /** Notes waiting in the review sheet (spec 9.5): a new id opens the sheet. */
   review: { id: number; doc: NotesDoc } | null
   /** Lyric style levels above the songs (A1 5): this service's, and all songs' on this Mac. */

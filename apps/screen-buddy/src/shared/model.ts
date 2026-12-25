@@ -1,6 +1,7 @@
 import type { LyricStyle, ResolvedStyle } from './style'
 import type { Hold } from './hold'
 import type { StageFields } from './stage'
+import type { DesignElement, SlideDesign } from './design'
 import type { Macro, MacroInput } from './macro'
 import type { Band, StreamFields } from './stream'
 import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
@@ -34,6 +35,8 @@ export interface Slide {
   id: string
   content: { type: 'text'; lines: string[] }
   edited: boolean
+  /** Text, pictures and shapes placed on it (issue 18). Without one, its words are drawn in the lyric style. */
+  design?: SlideDesign
   /** A scripture slide's canonical reference, shown as its last line (spec 9.4, 16). */
   reference?: string
   /** A lyric slide the assistant created or edited, until the operator marks it reviewed or puts their own words there. */
@@ -182,7 +185,7 @@ export interface CueRef {
 /** The slides a section should have, in order (`edit_slides`). */
 export interface SectionEdit {
   id: string
-  /** `copyOf`: the slide in this section that a new slide was duplicated or split from. It starts with the same media. */
+  /** `copyOf`: the slide in this section that a new slide was made from. It starts with the same design and media. */
   slides: { id?: string; copyOf?: string; lines: string[] }[]
 }
 
@@ -250,6 +253,15 @@ export type Action =
   | { type: 'ignore_word'; word: string }
   /** Replaces the slides of the sections named; other sections stay. A slide without an id is new; a section left empty goes. */
   | { type: 'edit_slides'; scope?: 'service' | 'library'; itemId: string; sections: SectionEdit[] }
+  /** A slide's words, design and own background, in one step. Refused for the slide on screen unless `updateScreen`. */
+  | { type: 'set_slide_design'; itemId: string; slideId: string; lines: string[]; design: SlideDesign | null; background: BackgroundSpec | null; updateScreen?: boolean }
+  /** Copies a theme onto slides (null: back to plain). Their words and filled-in fields stay. */
+  | { type: 'apply_theme'; itemId: string; slideIds: string[]; themeId: string | null; updateScreen?: boolean }
+  /** Adds a text item with one slide made from a theme. */
+  | { type: 'add_slide_from_theme'; themeId: string; words: string; after?: string }
+  /** `updateSlides` also changes the slides that still look like the theme did, except the one on screen. */
+  | { type: 'save_theme'; id?: string; name: string; elements: DesignElement[]; background: BackgroundSpec | null; updateSlides?: boolean }
+  | { type: 'delete_theme'; id: string }
   | { type: 'set_arrangement'; scope?: 'service' | 'library'; itemId: string; sectionIds: string[] }
   | { type: 'rename_item'; scope?: 'service' | 'library'; itemId: string; title: string }
   | { type: 'move_item'; itemId: string; before: string | null }
@@ -284,7 +296,7 @@ export type ActionResult = { ok: true } | { ok: false; error: string; detail?: s
 /** What one output (or a preview) draws, bottom to top. Only visible layers are listed. */
 export type SnapshotLayer =
   | { kind: 'background'; media: BackgroundSpec['media']; dim: number; opacity: number }
-  | { kind: 'slide'; lines: string[]; opacity: number; style: ResolvedStyle; band?: Band }
+  | { kind: 'slide'; lines: string[]; opacity: number; style: ResolvedStyle; design?: DesignElement[]; band?: Band }
   | { kind: 'lowerThird'; title: string; subtitle: string; opacity: number }
   | { kind: 'overlay'; overlay: OverlayPicture; opacity: number }
   | MediaSnapshotLayer

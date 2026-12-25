@@ -6,7 +6,7 @@ export interface DraftSlide {
   key: string
   /** The slide it came from; a new slide has none yet. */
   id?: string
-  /** The slide a new one was duplicated or split from, whose media it keeps. */
+  /** The slide a new one was made from, whose design and media it keeps. */
   copyOf?: string
   text: string
 }
@@ -49,6 +49,13 @@ export const replaceSlide = (draft: DraftSection[], key: string, slides: (slide:
 export function copyOfSlide(slide: DraftSlide, key: string, text = slide.text): DraftSlide {
   const copyOf = slide.id ?? slide.copyOf
   return { key, text, ...(copyOf !== undefined && { copyOf }) }
+}
+
+/** An empty slide after `slide`. After a designed slide it has the same look; otherwise it starts without media. */
+export function newSlide(sections: { slides: { id: string; design?: unknown }[] }[], slide: DraftSlide, key: string): DraftSlide {
+  const from = slide.id ?? slide.copyOf
+  const designed = sections.some((s) => s.slides.some((one) => one.id === from && one.design !== undefined))
+  return designed ? copyOfSlide(slide, key, '') : { key, text: '' }
 }
 
 /** Splits a slide's text at the cursor; the first part stays the slide it was. Null when a part would be empty. */

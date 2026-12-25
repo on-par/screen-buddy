@@ -9,6 +9,7 @@ import { videoView } from './media/media-view'
 import { cuesOf, stepCue } from './cues'
 import { musicStatus } from './media/music'
 import { slideLines } from './media/media-show'
+import type { DesignElement } from '../shared/design'
 import type { Show } from './outputs'
 
 type Field =
@@ -20,6 +21,7 @@ const itemIdSchema: Field = { type: 'string', minLength: 1, description: 'Item I
 const layer: Field = { type: 'string', enum: ['background', 'slide', 'lowerThird', 'overlay'] satisfies LayerKind[] }
 const line: Field = { type: 'string', pattern: '^[^\\r\\n]*$' }
 const requiredLine: Field = { ...line, minLength: 1 }
+const themeIdSchema: Field = { type: 'string', minLength: 1, description: 'Theme ID from list_themes.' }
 const macroId: Field = { type: 'string', minLength: 1, description: 'Macro ID from list_macros.' }
 const reference: Field = { ...requiredLine, description: 'A chapter, verse or verse range, such as John 3:16-18.' }
 
@@ -59,6 +61,16 @@ export const tools = [
   }),
   tool('preview_scripture', 'Read a Bible passage from the bundled Berean Standard Bible, split into slides. Changes nothing.', true, { reference }),
   tool('add_scripture', 'Insert a Bible passage as slides after the selection and select it without taking it live.', false, { reference }),
+  tool('list_themes', 'List the saved slide themes and the fields each one has. The words field shows the slide’s own words.', true),
+  tool('add_slide_from_theme', 'Insert a slide made from a theme after the selection and select it without taking it live. Fill its other fields with set_slide_field.', false, {
+    themeId: themeIdSchema, words: { type: 'string', minLength: 1, maxLength: MAX_LYRICS },
+  }),
+  tool('apply_theme', 'Give one slide a theme. Its words and filled-in fields stay. Refused for the slide on live screens.', false, {
+    itemId: itemIdSchema, cueIndex: { type: 'integer', minimum: 0 }, themeId: themeIdSchema,
+  }),
+  tool('set_slide_field', 'Fill in one text field of a designed slide, such as Speaker. Empty text hides the field. Refused for the slide on live screens.', false, {
+    itemId: itemIdSchema, cueIndex: { type: 'integer', minimum: 0 }, field: { ...requiredLine, description: 'Field name from list_cues.' }, text: { type: 'string', maxLength: MAX_LYRICS },
+  }),
   tool('set_lower_third', 'Show a lower third immediately on live full and stream screens. Use an empty subtitle for title only.', false, {
     title: requiredLine, subtitle: line,
   }),
@@ -115,9 +127,15 @@ interface ToolResult {
 const success = (data: unknown): ToolResult => ({ content: [{ type: 'text', text: JSON.stringify(data) }] })
 const failure = (text: string): ToolResult => ({ content: [{ type: 'text', text }], isError: true })
 
-/** A layer without the path of its file: clients get the name only. */
+/** The text fields a slide fills in besides its own words. */
+const textFields = (elements: DesignElement[]) => elements.flatMap(e => (e.kind === 'text' && !e.words && !e.fixed ? [e] : []))
+
+/** A layer without the paths of its files: clients get the names only. */
 function withoutPath(picture: SnapshotLayer) {
   if (picture.kind === 'media') return { ...picture, media: { kind: picture.media.kind, name: picture.media.name } }
+  if (picture.kind === 'slide' && picture.design) {
+    return { ...picture, design: picture.design.map(e => (e.kind === 'picture' && e.file ? { ...e, file: { kind: e.file.kind, name: e.file.name } } : e)) }
+  }
   if (picture.kind !== 'background' || picture.media.type !== 'media' || picture.media.ref.type !== 'file') return picture
   const { kind, name } = picture.media.ref
   return { ...picture, media: { type: 'media', ref: { type: 'file', kind, name } } }
@@ -187,6 +205,7 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
       if (!item) return failure('No such service item.')
       return success(cuesOf(item).map(({ cueIndex, sectionName, slide }) => ({
         itemId, cueIndex, section: sectionName, lines: slideLines(slide),
+        ...('design' in slide && { fields: textFields(slide.design.elements).map(({ name, text }) => ({ field: name, text })) }),
       })))
     }
     case 'search_library': {
@@ -204,6 +223,29 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
     case 'add_song_from_lyrics': {
       const result = show.act({ ...args, type: toolName }, 'assistant')
       return result.ok ? success({ itemId: show.state().selectedItemId }) : failure(result.error)
+    }
+    case 'list_themes':
+      return success(show.state().themes.map(({ id, name, elements }) => ({
+        themeId: id, name, fields: textFields(elements).map(e => e.name), pictures: elements.flatMap(e => (e.kind === 'picture' && !e.fixed ? [e.name] : [])),
+      })))
+    case 'add_slide_from_theme': {
+      const result = show.act({ type: toolName, themeId: args.themeId, words: args.words }, 'assistant')
+      return result.ok ? success({ itemId: show.state().selectedItemId }) : failure(result.error)
+    }
+    case 'apply_theme':
+    case 'set_slide_field': {
+      const item = show.state().service.items.find(candidate => candidate.id === itemId)
+      const slide = item && cuesOf(item).find(cue => cue.cueIndex === args.cueIndex)?.slide
+      if (!slide) return failure('No such cue.')
+      if (toolName === 'apply_theme') return act({ type: toolName, itemId, slideIds: [slide.id], themeId: args.themeId })
+      const design = 'design' in slide ? slide.design : undefined
+      const field = design && textFields(design.elements).find(e => e.name === args.field)
+      if (!design || !field || slide.content.type !== 'text') return failure('That slide has no such field.')
+      const elements = design.elements.map(e => (e === field ? { ...field, text: args.text } : e))
+      return act({
+        type: 'set_slide_design', itemId, slideId: slide.id, lines: slide.content.lines, design: { ...design, elements },
+        background: ('background' in slide && slide.background) || null,
+      })
     }
     case 'set_lower_third':
       return act({ type: 'set_layer_content', layer: 'lowerThird', content: args })

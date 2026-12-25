@@ -5,12 +5,18 @@ import type { ControlView, ItemView } from '../../shared/view'
 import { act } from './parts'
 import { SpellTextarea } from './spelling/SpellField'
 import { failure, LibraryChoice, repeats, SlideEditor } from './SlideEditor'
+import { SlideDesigner, ThemeEditor, type ThemeDraft } from './DesignEditor'
+import { ThemePicker } from './ThemePicker'
 import './slides.css'
 
 /** What is open for a slide: its menu or its text at a point in the window, or the editor. */
 export type SlideTool =
   | { kind: 'menu' | 'text'; itemId: string; slideId: string; x: number; y: number }
   | { kind: 'editor'; itemId: string; slideId: string | null; addAfter?: boolean }
+  | { kind: 'design'; itemId: string; slideId: string }
+  /** The themes, for these slides of an item; with no item, to add a slide made from one. */
+  | { kind: 'themes'; itemId: string | null; slideIds: string[]; themeId?: string }
+  | { kind: 'theme'; theme: ThemeDraft; back: SlideTool }
 
 export type Say = (text: string, undo?: boolean) => void
 
@@ -60,6 +66,8 @@ function SlideMenu({ item, slideId, live, x, y, open, onClose, say }: { item: It
       <div role="menu" aria-label="Slide" tabIndex={-1} onKeyDown={moveFocus}>
         <button type="button" role="menuitem" onClick={() => open({ kind: 'text', itemId: item.id, slideId, x, y })}>Edit text</button>
         <button type="button" role="menuitem" onClick={() => open({ kind: 'editor', itemId: item.id, slideId })}>Edit slides…</button>
+        <button type="button" role="menuitem" onClick={() => open({ kind: 'design', itemId: item.id, slideId })}>Design slide…</button>
+        <button type="button" role="menuitem" onClick={() => open({ kind: 'themes', itemId: item.id, slideIds: [slideId] })}>Use a theme…</button>
         <hr />
         <button type="button" role="menuitem" onClick={() => open({ kind: 'editor', itemId: item.id, slideId, addAfter: true })}>New slide after</button>
         <button type="button" role="menuitem" onClick={() => change('Slide duplicated', (slide) => [slide, copyOfSlide(slide, 'copy')])}>Duplicate</button>
@@ -106,15 +114,23 @@ function QuickEdit({ item, slideId, live, x, y, onClose }: { item: ItemView; sli
   )
 }
 
-export function SlideTools({ tool, view, setTool, onBuild, say }: { tool: SlideTool; view: ControlView; setTool: (tool: SlideTool | null) => void; onBuild: () => void; say: Say }) {
+export function SlideTools({ tool, view, setTool, onBuild, onAdded, say }: { tool: SlideTool; view: ControlView; setTool: (tool: SlideTool | null) => void; onBuild: () => void; onAdded: () => void; say: Say }) {
+  if (tool.kind === 'theme') return <ThemeEditor view={view} theme={tool.theme} onClose={() => setTool(tool.back)} say={say} />
   const item = view.items.find((i) => i.id === tool.itemId)
   const slides = item?.sections.flatMap((s) => s.slides) ?? []
   const close = () => setTool(null)
+  if (tool.kind === 'themes') {
+    return <ThemePicker key={tool.itemId} view={view} item={item} start={tool} onClose={close} onAdded={onAdded} say={say}
+      onEdit={(theme, slideIds) => setTool({ kind: 'theme', theme, back: { ...tool, slideIds, ...(theme.id !== undefined && { themeId: theme.id }) } })} />
+  }
   if (!item || !slides.length) return null
   if (tool.kind === 'editor') {
-    return <SlideEditor view={view} item={item} start={tool.slideId} addAfter={tool.addAfter === true} onClose={close} onBuild={onBuild} />
+    return <SlideEditor view={view} item={item} start={tool.slideId} addAfter={tool.addAfter === true} onClose={close} onBuild={onBuild}
+      onDesign={(slideId) => setTool({ kind: 'design', itemId: item.id, slideId })} />
   }
-  if (!slides.some((s) => s.id === tool.slideId)) return null
+  const slide = slides.find((s) => s.id === tool.slideId)
+  if (!slide) return null
+  if (tool.kind === 'design') return <SlideDesigner key={slide.id} view={view} item={item} slide={slide} onClose={close} say={say} />
   const props = { item, slideId: tool.slideId, x: tool.x, y: tool.y, live: view.onAir && view.onScreen?.slideId === tool.slideId, onClose: close }
   return tool.kind === 'menu' ? <SlideMenu {...props} open={setTool} say={say} /> : <QuickEdit {...props} />
 }

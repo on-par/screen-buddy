@@ -1,3 +1,4 @@
+import { STARTER_THEMES } from '../shared/design'
 import type { Author } from './unverified'
 import { FADE_OUT_MS } from '../shared/audio'
 import type { ActionResult, Overlay, Rect, Service, Snapshot } from '../shared/model'
@@ -111,11 +112,12 @@ export function runShow(
   library: ShowState['library'] = [],
   openFile?: OpenFile,
   lowerThirds: ShowState['lowerThirds'] = [],
+  themes: ShowState['themes'] = STARTER_THEMES,
 ): Show {
   const world = (): World => ({ displays: displays.list(), operatorId: displays.displayAt(control.getBounds()) })
   const clockOffset = now === Date.now ? 0 : now() - Date.now()
   const current = world()
-  let state = syncWorld(initialState(service, current, now(), appStyle, screens, library, lowerThirds), current, now())
+  let state = syncWorld(initialState(service, current, now(), appStyle, screens, library, lowerThirds, themes), current, now())
   // Where the control window last was on a display it may be on, and that display.
   let lastGood = { bounds: control.getBounds(), displayId: state.world.operatorId }
   const open = new Map<string, { placement: Placement; window: OutputWindow; sent: string; timer?: ReturnType<typeof setTimeout> }>()

@@ -24,6 +24,7 @@ import { warn } from '../shared/warn'
 import { loopback, watchServer } from './watch'
 import { mayUse as mediaMayUse, registerMediaScheme, startMedia } from './media/media-main'
 import { deckImport } from './media/deck-import'
+import { pageMayDesign } from './designs'
 import { pageMayAct } from './media/media-show'
 import { readNotes, type NotesRead } from './notes-read'
 import { DECK_MESSAGE, isPdf, MAX_DECK_BYTES } from '../shared/deck'
@@ -72,7 +73,7 @@ function start(): void {
   const firstRun = !['service.json', 'service.json.bad', 'songs.json', 'workspace.json', 'preferences.json', 'recovery']
     .some((name) => existsSync(join(folder, name)))
   const files = workspaceFiles(folder)
-  const show = runShow(displays, outputs, control, emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile, files.lowerThirds)
+  const show = runShow(displays, outputs, control, emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile, files.lowerThirds, files.themes)
   const media = startMedia(control, show)
   const spelling = startSpelling(control, show, media.check)
   const assistant = startAssistant(control, show, folder, seam.assistantScript)
@@ -219,7 +220,7 @@ function start(): void {
   ipcMain.handle('show:act', (_event, action: unknown) => {
     // The page opens files only through the native picker (file:command), never by naming a path.
     if (typeof action === 'object' && action !== null && 'type' in action && action.type === 'open_service') return { ok: false, error: 'Open a service with Open.' }
-    return pageMayAct(action, show.state().service) ? assistant.operatorDoor.act(action) : { ok: false, error: 'Add media with Add media.' }
+    return pageMayAct(action, show.state().service) && pageMayDesign(action, show.state()) ? assistant.operatorDoor.act(action) : { ok: false, error: 'Add media with Add media.' }
   })
   // Notes import (spec 9.1): the native picker or a dropped file's bytes; main reads, the page reviews, only Add changes the show.
   let picked: string | null = null

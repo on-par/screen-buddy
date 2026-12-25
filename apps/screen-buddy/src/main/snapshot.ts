@@ -1,11 +1,15 @@
 import type { VideoPlayback } from '../shared/media'
-import type { LayerKind, Screen, Service, Snapshot, SnapshotLayer } from '../shared/model'
-import type { LyricStyle } from '../shared/style'
+import type { LayerKind, Screen, Service, Slide, Snapshot, SnapshotLayer } from '../shared/model'
+import type { LyricStyle, ResolvedStyle } from '../shared/style'
 import { type Cue, stepCue } from './cues'
 import { endOfCue, mediaLayer, withMedia } from './media/media-show'
 import { streamOf } from './stream'
 import { styleOf } from './styling'
 import { overlayLayer } from './overlays'
+
+/** A slide with words, as the Slide layer draws it. */
+export const slideLayer = (slide: Slide, opacity: number, style: ResolvedStyle): SnapshotLayer =>
+  ({ kind: 'slide', lines: slide.content.lines, opacity, style, ...(slide.design && { design: slide.design.elements }) })
 
 /** The visible layers of the service, bottom to top: the layers with content that are not cleared. */
 export function visibleLayers(service: Service, appStyle: LyricStyle = {}): SnapshotLayer[] {
@@ -22,7 +26,7 @@ export function visibleLayers(service: Service, appStyle: LyricStyle = {}): Snap
       const media = mediaLayer(item, slideId, layer.opacity)
       if (media?.kind === 'media') return media.media.kind === 'audio' ? [] : [media]
       const slide = item?.kind === 'media' || item?.kind === 'countdown' ? undefined : item?.sections.flatMap((s) => s.slides).find((s) => s.id === slideId)
-      if (slide) return [{ kind: 'slide', lines: slide.content.lines, opacity: layer.opacity, style: styleOf(item, { service, appStyle }) }]
+      if (slide) return [slideLayer(slide, layer.opacity, styleOf(item, { service, appStyle }))]
     }
     return []
   })

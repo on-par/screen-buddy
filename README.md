@@ -20,6 +20,16 @@ Drag images, videos or audio from Finder onto the control window. Screen Buddy c
 
 Right-click a slide in Show to edit its text, add a slide after it, duplicate it or delete it. **Edit slides** opens every slide of the song or text item: change words, add, duplicate, split at the cursor or delete, then save them together. Both work during a service. Typing never reaches the audience. When the slide on screen has changes, the button turns red and reads **Update screen** or **Save and update screen**, and the audience sees them when you press it. Use **Back** and **Next** at the top of the editor to keep the service moving. The slide on screen can't be deleted until you take another. Edits stay in this service unless you tick **Also update the song library**.
 
+### Slide themes
+
+Choose **Themes** above the slides to give them a ready-made look: **Sermon title**, **Scripture** or **Announcement**. Tick the slides, choose a theme and apply it. To add a new one, choose **Add item → Slide from a theme** and type its words. Then fill in the rest, such as the speaker's name or a photo. Empty fields never show on screen.
+
+Right-click a slide and choose **Design slide…** to change how it looks. Add text, pictures, boxes and circles, drag to move or resize them, and use the arrow keys for small steps. Items snap to the middle, to each other and to the dashed safe margin. Choose **4:3** to see the slide on a squarer screen. Text that is too long, a missing picture and a missing font are listed under the slide. Nothing reaches the audience until you save. For the slide on screen, the button is red and reads **Save and update screen**.
+
+**Save as a theme…** keeps the look for other slides and other weeks, without this slide's words. **Themes → Change theme…** changes a theme, and can also update the slides that still look like it. Slides you changed by hand stay as they are, and so does the one on screen. Tick **Same on every slide** for a church name or logo that belongs to the theme. Themes stay on this Mac.
+
+### Song words
+
 To paste a new version of a song's words or change its lines per slide (one to four), choose **Edit slides → Lyrics and order… → Edit lyrics**. Review the new slide breaks before saving to this service or updating the library song. This rebuilds every slide, so take another cue first if the song is on air.
 
 To bring songs over, choose **Import songs** in Build, or **Song library → Import songs…** in Show, and pick one or more files:
@@ -160,6 +170,7 @@ The adapter trusts the supplied certificate and forwards commands in order. Turn
 - Use `preview_scripture` with a `reference` such as `John 3:16-18` to read a passage as slides, then `add_scripture` to add it without going live.
 - Use `go_to_cue` with `itemId` and `cueIndex`, or step with `next` and `prev`.
 - Use `control_media` with a `command` of `play`, `pause` or `restart`. Use `seek_media` with the active `itemId` and whole `seconds`. Read the playhead and timer with `get_show`.
+- Use `list_themes`, then `add_slide_from_theme` with a `themeId` and `words`, or `apply_theme` with an `itemId` and `cueIndex`. `set_slide_field` fills in a field such as `Speaker`. `list_cues` shows each slide's `fields`. The slide on a live screen can't be changed this way.
 - Use `control_music` with a `command` of `fade_out`, `keep` or `stop` for music that plays across slides. `get_show` reports it as `music`.
 - Use `start_service_timer` with a countdown `itemId` or `set_countdown_paused` with a boolean `paused` for a duration timer.
 - Use `list_lower_thirds` and pass a `lowerThirdId` to `show_saved_lower_third` to show a name saved in the Layers dock.

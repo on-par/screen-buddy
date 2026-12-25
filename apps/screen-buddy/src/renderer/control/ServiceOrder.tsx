@@ -19,7 +19,7 @@ const reveal = (node: HTMLButtonElement | null) => node?.scrollIntoView({ block:
 
 type Editor = 'library' | 'add' | 'rename' | 'text' | 'countdown'
 
-export function ServiceOrder({ view, build }: { view: ControlView; build: (mode: 'new' | 'item') => void }) {
+export function ServiceOrder({ view, build, onThemes }: { view: ControlView; build: (mode: 'new' | 'item') => void; onThemes: () => void }) {
   const [rename, setRename] = useState<SongEdit | null>(null)
   const songImport = useSongImport()
   const [templates, setTemplates] = useState(false)
@@ -148,6 +148,10 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
           <h3>Add item</h3>
           <button type="button" className="row" onClick={() => build('new')}>Song</button>
           <button type="button" className="row" onClick={() => open('text')}>Text</button>
+          <button type="button" className="row" onClick={() => {
+            open(null)
+            onThemes()
+          }}>Slide from a theme</button>
           <button type="button" className="row" onClick={() => {
             open(null)
             setScripture(true)

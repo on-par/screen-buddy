@@ -496,9 +496,13 @@ describe('macros over MCP', () => {
   it('names the files in a preview without their paths', () => {
     sunday()
     ok({ type: 'set_default_background', spec: { media: { type: 'media', ref: file('waves.mp4', 'video') }, dim: 0 } })
+    ok({ type: 'set_slide_design', itemId: id('Grace'), slideId: `${id('Grace')}-s1-1`, lines: ['Amazing grace'], background: null, design: { elements: [
+      { id: 'photo', kind: 'picture', name: 'Picture', box: { x: 0, y: 0, width: 50, height: 50 }, file: file('ana.png', 'image'), fit: 'fill' },
+    ] } })
     const seen = JSON.stringify(['clip', 'Grace'].map((title) => call('preview_macro', { macroId: macro(title, [item(title)]) })))
     expect(seen).toContain('clip.mp4')
     expect(seen).toContain('waves.mp4')
+    expect(seen).toContain('ana.png')
     expect(seen).not.toContain('/media/')
   })
 

@@ -1,4 +1,5 @@
 // Check service (spec 12.5): what the pass before going live finds, as main works it out and the Check panel lists it.
+import type { DesignElement } from './design'
 import type { FileRef } from './media'
 import type { ResolvedStyle } from './style'
 
@@ -66,7 +67,7 @@ export interface CheckView {
 /** A slide's words and style, for the page that can measure text to say whether they fit. */
 export interface FitQuestion {
   id: number
-  slides: { lines: string[]; style: ResolvedStyle }[]
+  slides: { lines: string[]; style: ResolvedStyle; design?: DesignElement[] }[]
 }
 
 /** The findings worth stopping for: the Go Live nudge counts these (spec 12.5). */

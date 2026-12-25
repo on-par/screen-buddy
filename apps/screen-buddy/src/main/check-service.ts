@@ -108,7 +108,10 @@ export function serviceCheck(show: Show, spelling: Spelling, ports: CheckPorts, 
     const slides = state.service.items.flatMap((item) => {
       if (item.kind !== 'song' && item.kind !== 'text') return []
       const style = styleOf(item, state)
-      return item.sections.flatMap((s) => s.slides.map(({ id, content: { lines } }) => ({ id, lines, style, key: JSON.stringify([lines, style]) })))
+      return item.sections.flatMap((s) => s.slides.map(({ id, content: { lines }, design }) => {
+        const asked = { lines, style, ...(design && { design: design.elements }) }
+        return { id, asked, key: JSON.stringify(asked) }
+      }))
     })
     // Keep measurements only for slides still in this service.
     const measured = new Map<string, boolean>()
@@ -119,7 +122,7 @@ export function serviceCheck(show: Show, spelling: Spelling, ports: CheckPorts, 
     const unknown = [...new Map(slides.filter((s) => !measured.has(s.key)).map((s) => [s.key, s])).values()]
     if (unknown.length) {
       try {
-        const answers = await ports.tooLong(unknown.map(({ lines, style }) => ({ lines, style })))
+        const answers = await ports.tooLong(unknown.map(({ asked }) => asked))
         for (const [n, { key }] of unknown.entries()) if (answers[n] !== undefined) measured.set(key, answers[n])
       } catch (error) {
         warn('check-fit', error) // unanswered slides are asked about again on the next pass
