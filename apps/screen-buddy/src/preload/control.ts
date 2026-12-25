@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { CheckView, FitQuestion } from '../shared/check-service'
 import type { SpellingSettings, SpellingView, Word } from '../shared/spelling'
 import type { McpCopyField, McpStatus } from '../shared/mcp'
+import type { WatchStatus } from '../shared/watch'
 import type { Action, ActionResult } from '../shared/model'
 import type { AudioView } from '../shared/audio'
 import type { ControlView } from '../shared/view'
@@ -104,4 +105,14 @@ contextBridge.exposeInMainWorld('check', {
     ipcRenderer.on('check:measure', (_event, question: FitQuestion) => listener(question))
   },
   measured: (id: number, tooLong: boolean[]): void => ipcRenderer.send('check:measured', id, tooLong),
+})
+
+// Watching the screens from other devices: the switch, who is watching, and how to connect.
+contextBridge.exposeInMainWorld('watch', {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  status: (): Promise<WatchStatus> => ipcRenderer.invoke('watch:status') as Promise<WatchStatus>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  enable: (enabled: boolean, address?: string): Promise<WatchStatus> => ipcRenderer.invoke('watch:enable', enabled, address) as Promise<WatchStatus>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  shareStage: (share: boolean): Promise<WatchStatus> => ipcRenderer.invoke('watch:share-stage', share) as Promise<WatchStatus>,
 })

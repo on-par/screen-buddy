@@ -8,7 +8,7 @@
 .check-button .check-badge { position: absolute; top: -5px; right: -5px; }
 
 .side-panel {
-  position: fixed; top: 92px; right: 24px; bottom: 20px; z-index: 12; width: 400px; border-radius: var(--radius-panel);
+  position: fixed; top: calc(var(--toolbar-top) + var(--toolbar-height) + 16px); right: 24px; bottom: 20px; z-index: 12; width: 400px; border-radius: var(--radius-panel);
   display: flex; flex-direction: column; background: var(--color-panel);
 }
 /* The lost display and sound banners stay in reach: the panel starts under them. */

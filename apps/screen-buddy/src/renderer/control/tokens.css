@@ -85,10 +85,13 @@
   --focus-offset: 2px;
 
   /* Spec 5 sizes */
-  --toolbar-top: 20px;
+  --toolbar-top: 0px;
   --toolbar-height: 56px;
+  --toolbar-inset: 24px;
+  --toolbar-gap: 10px;
+  --logo-height: 24px;
   --dock-left: 24px;
-  --dock-top: 96px;
+  --dock-top: calc(var(--toolbar-top) + var(--toolbar-height) + 20px);
   --dock-width: 300px;
   --puck-height: 74px;
   --puck-thumb-width: 96px;
@@ -104,7 +107,7 @@
   --cues-across: 8;
   --cue-min-width: 200px;
   --popover-min-width: 250px;
-  --banner-top: 84px;
+  --banner-top: calc(var(--toolbar-top) + var(--toolbar-height) + 10px);
   --banner-width: 960px;
   --banner-height: 52px;
   --toast-bottom: 120px;

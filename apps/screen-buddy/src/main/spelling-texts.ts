@@ -1,5 +1,6 @@
 // The service's words as spell check reads and corrects them (spec 12.5): slide lines, item titles, the lower third
-// and the overlay message. Speaker notes and media file names are left out: nobody but the operator sees them.
+// and the overlay message. Speaker notes and media file names are left out:
+// the audience never sees them (a Stage screen can show the notes).
 import type { SpellingFix, SpellingPlace } from '../shared/check-service'
 import type { Item, Service } from '../shared/model'
 

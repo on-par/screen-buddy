@@ -3,7 +3,8 @@ import type { Item, Layer, LayerKind, Snapshot, SnapshotLayer, SongItem, TextIte
 import type { ControlView, ItemView, LayerView, ScreenView } from '../shared/view'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { joinNames, statusOf, type ShowState } from './show'
-import { forScreen, layersFor, snapshotOf, visibleLayers } from './snapshot'
+import { layersFor, snapshotOf, visibleLayers } from './snapshot'
+import { fieldsOf, screenSnapshot } from './stage'
 import { backgroundFor, mediaLayer, slideLines, THEME_BACKGROUND } from './media/media-show'
 import { backgroundText, mediaLayerText, videoView } from './media/media-view'
 import { styleOf } from './styling'
@@ -69,6 +70,7 @@ function screenView(state: ShowState, snapshot: Snapshot, screen: ShowState['scr
     name: screen.name,
     kind: target.type,
     layout: screen.layout,
+    stage: fieldsOf(screen),
     carries: layersFor(screen.layout),
     status,
     subtitle: { opening: 'Opening…', error: "Couldn't open output", missing: 'Display not found', ready: 'Ready', live: 'Live', lost: 'Display unplugged' }[status],
@@ -129,7 +131,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const standard = service.defaultBackground ?? THEME_BACKGROUND
   const snapshot = snapshotOf(service, state.changedAt, state.appStyle, state.video, clockOffset)
   const next = stepCue(service, state.selectedItemId, 1)
-  const screens = state.screens.map((s) => screenView(state, forScreen(snapshot, next, s.layout), s))
+  const screens = state.screens.map((s) => screenView(state, screenSnapshot(state, snapshot, next, s), s))
   const lostCount = screens.filter((s) => s.status === 'lost').length
   const { itemId, cueIndex } = service.live
   const liveItem = service.items.find(i => i.id === itemId)
@@ -192,6 +194,11 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
           state.screens.find((s) => s.target.type === 'display' && s.target.displayKey.id === d.id)?.name ?? null,
       })),
     suggestedName: freeName(state),
+    stageMessage: state.stageMessage && {
+      text: state.stageMessage.text,
+      to: state.screens.find((s) => s.id === state.stageMessage?.screenId)?.name ?? 'All Stage screens',
+      until: state.stageMessage.until,
+    },
     lostChip: lostCount ? `${lostCount} screen${lostCount === 1 ? '' : 's'} lost` : null,
     banner: banner(screens),
     notice: state.notice,

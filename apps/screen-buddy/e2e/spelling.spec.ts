@@ -142,7 +142,7 @@ test('ignored words, the personal dictionary and the spelling settings last as l
   const file = join(userData, 'Sunday.screenbuddy')
   await pickNext(launched, 'save', file)
   await control.keyboard.press('Meta+S')
-  await expect.poll(() => launched.title()).toBe('Sunday')
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Sunday')
   expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ ignoredWords: ['Brayleigh'] })
   await Promise.all([launched.app.waitForEvent('close'), launched.quit()])
 

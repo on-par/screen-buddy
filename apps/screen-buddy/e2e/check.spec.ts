@@ -156,7 +156,7 @@ test('lyrics an assistant adds are unverified until someone reviews them', async
   writeFileSync(file, fileText({ ...emptyService(), items: markUnverified([], [song], 'assistant') }, file))
   await pickNext(launched, 'open', file)
   await control.keyboard.press('Meta+O')
-  await expect.poll(() => launched.title()).toBe('Assistant')
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Assistant')
 
   await control.keyboard.press('Meta+Shift+K')
   const look = control.getByRole('region', { name: 'Worth a look' })

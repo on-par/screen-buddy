@@ -19,6 +19,7 @@ import { emptyService } from './songs'
 import { startSpelling } from './spelling-main'
 import { clock, testSeam } from './test-seam'
 import { warn } from '../shared/warn'
+import { loopback, watchServer } from './watch'
 import { mayUse as mediaMayUse, registerMediaScheme, startMedia } from './media/media-main'
 import { pageMayAct } from './media/media-show'
 import { readNotes, type NotesRead } from './notes-read'
@@ -83,7 +84,18 @@ function start(): void {
     await clipboard.writeText(value)
     return true
   })
-  control.webContents.on('render-process-gone', () => mcp.stop())
+  // Watching from other devices: view-only, and off at every start. Tests use this Mac's own address.
+  const watch = watchServer(show, (screenId) => outputs.capture(screenId), seam.outputHook ? loopback : undefined)
+  ipcMain.handle('watch:status', event => isControl(event) ? watch.status() : null)
+  ipcMain.handle('watch:enable', (event, enabled: unknown, address: unknown) =>
+    isControl(event) && typeof enabled === 'boolean' && (address === undefined || typeof address === 'string')
+      ? watch.enable(enabled, address) : null)
+  ipcMain.handle('watch:share-stage', (event, share: unknown) =>
+    isControl(event) && typeof share === 'boolean' ? watch.shareStage(share) : null)
+  control.webContents.on('render-process-gone', () => {
+    mcp.stop()
+    watch.stop()
+  })
   show.setFile({ recent: files.recent })
   // The first run shows Amazing Grace on its first cue, as an untouched new service (not unsaved work).
   if (firstRun) {
@@ -95,10 +107,10 @@ function start(): void {
   const presentations = presentationFiles(control, show, session)
   const title = () => {
     if (control.isDestroyed()) return
-    control.setTitle(session.title())
+    control.setTitle(`${app.name} – ${session.title()}`)
     control.setDocumentEdited(session.dirty())
   }
-  // The title is the service's, not the page's.
+  // The title is set here, not by the page.
   control.on('page-title-updated', (event) => event.preventDefault())
   const offTitle = show.onChange(title)
   const filters = [{ name: 'Screen Buddy service', extensions: [EXTENSION] }]
@@ -217,6 +229,7 @@ function start(): void {
     clearTimeout(settle)
     unsubscribe()
     mcp.stop()
+    watch.stop()
     spelling.stop()
     media.stop()
     offSave()
