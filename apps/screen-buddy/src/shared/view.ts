@@ -105,7 +105,7 @@ export interface MediaView extends BinMedia {
 }
 
 export interface ControlView {
-  /** Every media file the service has: its bin, then files used without being in the bin. */
+  /** Every media file the service has: its bin, then files used without being in the bin, except PDF deck pages. */
   media: MediaView[]
   ask: AskView | null
   songBackground: { name: string; spec: BackgroundSpec } | null

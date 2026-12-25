@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { allSlides, changesIn, draftOf, isChanged, neighbour, replaceSlide, splitText } from './slide-draft'
+import { allSlides, changesIn, copyOfSlide, draftOf, isChanged, neighbour, replaceSlide, splitText } from './slide-draft'
 
 const sections = [
   { id: 'v', name: 'Verse 1', slides: [{ id: 'v-1', lines: ['a', 'b'] }, { id: 'v-2', lines: ['c'] }] },
@@ -18,6 +18,17 @@ it('saves only the sections that changed, with new slides carrying no id', () =>
     { id: 'v', slides: [{ id: 'v-1', lines: ['a'] }, { lines: ['b'] }, { id: 'v-2', lines: ['c'] }] },
   ])
   expect(changesIn(sections, replaceSlide(draftOf(sections), 'c-1', () => []))).toEqual([{ id: 'c', slides: [] }])
+})
+
+it('a copy names the slide it came from, even when made from another unsaved copy', () => {
+  const twice = replaceSlide(draftOf(sections), 'c-1', (s) => {
+    const copy = copyOfSlide(s, 'new-1')
+    return [s, copy, copyOfSlide(copy, 'new-2', 'e')]
+  })
+  expect(changesIn(sections, twice)).toEqual([
+    { id: 'c', slides: [{ id: 'c-1', lines: ['d'] }, { copyOf: 'c-1', lines: ['d'] }, { copyOf: 'c-1', lines: ['e'] }] },
+  ])
+  expect(copyOfSlide({ key: 'new-0', text: 'x' }, 'new-1')).toEqual({ key: 'new-1', text: 'x' })
 })
 
 it('splits at the cursor, unless one side would be empty', () => {

@@ -6,7 +6,7 @@ import { joinNames, statusOf, type ShowState } from './show'
 import { layersFor, snapshotOf, visibleLayers } from './snapshot'
 import { fieldsOf, screenSnapshot } from './stage'
 import { streamOf } from './stream'
-import { backgroundFor, mediaLayer, mediaOf, slideLines, THEME_BACKGROUND } from './media/media-show'
+import { backgroundFor, binOf, mediaLayer, slideLines, THEME_BACKGROUND } from './media/media-show'
 import { backgroundText, mediaLayerText, videoView } from './media/media-view'
 import { musicView } from './media/music'
 import { styleOf } from './styling'
@@ -146,7 +146,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   return {
     documentId: state.documentId,
     ask: state.ask,
-    media: mediaOf(service),
+    media: binOf(service),
     onScreen: onScreen ? { itemId: onScreen.itemId, slideId: onScreen.slideId } : null,
     songBackground: own ? { spec: own, name: backgroundText(own, false).name } : null,
     defaultBackground: { spec: standard, name: backgroundText(standard, true).name },
