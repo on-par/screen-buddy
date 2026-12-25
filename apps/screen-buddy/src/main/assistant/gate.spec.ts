@@ -191,6 +191,15 @@ describe('words for the screens', () => {
   })
 })
 
+it('says that a Stage screen changes when an edit renames the next item it names', async () => {
+  t.ok({ type: 'add_screen', name: 'Band', layout: 'stage', target: { type: 'display', displayId: '3' } })
+  t.goLive()
+  t.ok({ type: 'add_text_item', title: 'Offering', text: 'Thank you' })
+  const itemId = t.state().service.items.find((i) => i.title === 'Offering')?.id
+  await t.run(['rename_item', { itemId, title: 'Giving' }])
+  expect(t.proposal()?.effects).toEqual(['Band changes.'])
+})
+
 describe('a proposal', () => {
   const song = { title: 'Holy Night', lyrics: 'O holy night the stars are brightly shining\nIt is the night of our dear birth', linesPerSlide: 1 }
 

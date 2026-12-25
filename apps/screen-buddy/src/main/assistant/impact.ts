@@ -4,7 +4,8 @@ import type { Item } from '../../shared/model'
 import { stepCue } from '../cues'
 import { endOfCue } from '../media/media-show'
 import { joinNames, statusOf, type ShowState } from '../show'
-import { forScreen, snapshotOf } from '../snapshot'
+import { snapshotOf } from '../snapshot'
+import { screenSnapshot } from '../stage'
 
 /** What each open output shows, by screen id. Empty off air. */
 function pictures(state: ShowState): Map<string, string> {
@@ -15,7 +16,7 @@ function pictures(state: ShowState): Map<string, string> {
   for (const screen of state.screens) {
     const status = statusOf(screen, state)
     if (status !== 'live' && status !== 'opening') continue
-    const { layers, stage } = forScreen(full, next, screen.layout)
+    const { layers, stage } = screenSnapshot(state, full, next, screen)
     shown.set(screen.id, JSON.stringify([layers, stage, screen.target]))
   }
   return shown

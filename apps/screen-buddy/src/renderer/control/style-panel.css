@@ -1,7 +1,8 @@
 /* Lyric Style panel (addendum A1 3, 12). Everything is scoped under .style-panel. */
 .style-panel {
-  position: fixed; top: 92px; right: 24px; z-index: 12; width: 400px;
-  max-height: calc(100vh - 92px - 24px); border-radius: var(--radius-panel);
+  --panel-top: calc(var(--toolbar-top) + var(--toolbar-height) + 16px);
+  position: fixed; top: var(--panel-top); right: 24px; z-index: 12; width: 400px;
+  max-height: calc(100vh - var(--panel-top) - 24px); border-radius: var(--radius-panel);
   display: flex; flex-direction: column; background: var(--color-panel);
 }
 .style-panel .sp-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 6px; }

@@ -2,6 +2,7 @@
 import '@fontsource-variable/inter'
 import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/geist-mono'
+import { leavesStage } from '../../shared/playback'
 import { transitionFrame } from '../../shared/transition'
 import type { Snapshot } from '../../shared/model'
 import { createCompositor } from '../compositor'
@@ -26,7 +27,7 @@ if (compositor) {
     const visible = picture(snapshot, now)
     media.update(visible, now)
     const step = media.loadStep(snapshot, now)
-    if (step !== 'hold') shown = visible
+    if (step !== 'hold' || leavesStage(shown, snapshot)) shown = visible
     const width = Math.round(canvas.clientWidth * devicePixelRatio)
     const height = Math.round(canvas.clientHeight * devicePixelRatio)
     const drawn = compositor.draw(shown, width, height, ms / 1000)
@@ -34,10 +35,11 @@ if (compositor) {
       const layer = shown.layers[i]
       return layer?.kind === 'media' && layer.media.kind === 'video' ? { ...l, video: media.status(layer.media, now) } : l
     })
-    const key = JSON.stringify(layers)
+    const drawnFrame = { layers, ...(drawn.stage && { stage: drawn.stage }) }
+    const key = JSON.stringify(drawnFrame)
     if (key !== reported) {
       reported = key
-      window.output.report({ layers })
+      window.output.report(drawnFrame)
     }
     requestAnimationFrame(frame)
   }

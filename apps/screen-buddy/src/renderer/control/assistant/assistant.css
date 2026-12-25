@@ -4,7 +4,7 @@
 }
 /* Over the banner (9) and the style panel (12), under sheets (20) and the toast (30). */
 .assistant-panel {
-  position: fixed; right: 24px; top: 96px; width: 420px; z-index: 13;
+  position: fixed; right: 24px; top: var(--dock-top); width: 420px; z-index: 13;
   bottom: calc(var(--rail-bottom) + var(--rail-height, 230px) + 12px);
   padding: var(--space-12) var(--space-16); border-radius: var(--radius-card);
   background: var(--color-panel);

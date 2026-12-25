@@ -33,6 +33,7 @@ const provider = (page: Page, name: string) => page.getByRole('list', { name: 'P
 // The page's own globals, for the functions that run inside it.
 declare const buddy: { act(action: Action): Promise<unknown>; view(): Promise<ControlView> }
 declare const mcp: { status(): Promise<{ enabled: boolean }> }
+declare const innerWidth: number
 /** The operator's own actions, through the page's door. */
 const act = (page: Page, action: Action) => page.evaluate((a) => buddy.act(a), action)
 const view = (page: Page) => page.evaluate(() => buddy.view())
@@ -183,6 +184,24 @@ test('a proposal and a live card both fit in the smallest window, and each has i
   await card(control).getByRole('button', { name: 'Deny' }).click()
   await expect(card(control)).toHaveCount(0)
   expect((await view(control)).layers.find((l) => l.kind === 'background')?.cleared).toBe(false)
+})
+
+test('the top bar holds the assistant beside Stage message and Go Live in the smallest window', async () => {
+  const { control, app } = run
+  await act(control, { type: 'add_screen', name: 'Band', layout: 'stage', target: { type: 'window' } })
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('/control/'))?.setSize(1280, 800))
+  await expect.poll(() => control.evaluate(() => innerWidth)).toBeLessThanOrEqual(1280)
+  const bar = control.getByRole('banner')
+  const names = ['Stage message', 'Assistant', 'Go Live']
+  for (const tab of ['Build', 'Show']) {
+    await bar.getByRole('button', { name: tab, exact: true }).click()
+    for (const name of names) await expect(bar.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
+  }
+  await bar.getByRole('button', { name: 'Assistant', exact: true }).click()
+  await expect(panel(control)).toBeVisible()
+  // The panel starts under the bar, not over it.
+  await bar.getByRole('button', { name: 'Stage message' }).click()
+  await expect(control.getByRole('dialog', { name: 'Stage message' })).toBeVisible()
 })
 
 test('Go Live shows a floating card with the panel closed, and Deny keeps the show off air', async () => {
