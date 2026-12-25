@@ -1,6 +1,8 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow, ipcMain, webContents } from 'electron'
 import type { FrameReport, Snapshot } from '../shared/model'
 import type { OutputWindows, Placement } from './outputs'
+import type { Picture } from './watch-pictures'
+import { warn } from '../shared/warn'
 import { loadPage, securePreferences } from './pages'
 
 export interface OutputReport {
@@ -16,15 +18,41 @@ export interface OutputReport {
  * `small` (test seam only): every output is a small framed window tagged with its fake display id.
  * `headless` (test seam only): outputs open and draw but are never shown.
  */
-export function outputWindows(small: boolean, headless = false): OutputWindows & { reports(): OutputReport[] } {
+export function outputWindows(small: boolean, headless = false): OutputWindows & {
+  reports(): OutputReport[]
+  /** What a screen shows now, for watching devices. Null when there is none; never answers if its window is stuck. */
+  capture(screenId: string): Promise<Picture | null>
+} {
   const reports = new Map<number, OutputReport>()
   ipcMain.on('output:frame', (event, frame: FrameReport) => {
     const report = reports.get(event.sender.id)
     if (report) report.frame = frame
   })
 
+  // The picture each window was last asked for. The request number keeps a late answer from passing as the newer one.
+  const capturing = new Map<number, { request: number; done(picture: Picture | null): void }>()
+  let request = 0
+  ipcMain.on('output:captured', (event, answered: number, jpeg: ArrayBuffer | null, isPrivate: boolean) => {
+    const waiting = capturing.get(event.sender.id)
+    if (waiting?.request !== answered) return
+    capturing.delete(event.sender.id)
+    waiting.done(jpeg && { jpeg: Buffer.from(jpeg), isPrivate })
+  })
+
   return {
     reports: () => [...reports.values()],
+    capture(screenId) {
+      const id = [...reports].find(([, report]) => report.screenId === screenId)?.[0]
+      const contents = id === undefined ? undefined : webContents.fromId(id)
+      if (!contents) {
+        warn(`output-picture ${screenId}`, Object.assign(new Error('No window'), { code: 'NO_WINDOW' }))
+        return Promise.resolve(null)
+      }
+      return new Promise((done) => {
+        capturing.set(contents.id, { request: ++request, done })
+        contents.send('output:capture', request)
+      })
+    },
     open(placement: Placement, notify) {
       const covers = placement.covers && !small
       const win = new BrowserWindow({
@@ -54,7 +82,8 @@ export function outputWindows(small: boolean, headless = false): OutputWindows &
       let loaded = false
       win.webContents.once('did-finish-load', () => {
         loaded = true
-        if (latest) win.webContents.send('output:snapshot', latest)
+        // The window can close while its page loads (a display goes, or the show ends).
+        if (latest && !win.isDestroyed()) win.webContents.send('output:snapshot', latest)
       })
       // A loaded page can still have no WebGL context. Wait until the compositor actually draws.
       win.webContents.ipc.once('output:frame', () => {
@@ -66,6 +95,8 @@ export function outputWindows(small: boolean, headless = false): OutputWindows &
       win.webContents.once('render-process-gone', () => notify('failed'))
       win.once('closed', () => {
         reports.delete(id)
+        capturing.get(id)?.done(null)
+        capturing.delete(id)
         notify('closed')
       })
       loadPage(win, 'output', `screen=${placement.screenId}&display=${placement.displayId ?? 'window'}`)

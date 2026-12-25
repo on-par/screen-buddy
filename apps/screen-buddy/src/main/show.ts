@@ -1,18 +1,26 @@
+import { basename } from 'node:path'
+import { messageOn, stageMessageFor, type StageMessage } from './stage'
+import { isStageFields } from '../shared/stage'
 import { RelinkMedia } from './media/check-service'
 import { keepArrangement } from '../shared/lyrics'
-import { graphicFor, isGraphicAction, pauseCountdown } from './graphics'
+import { graphicFor, isGraphicAction, pauseCountdown, saveLowerThird } from './graphics'
+import { isLowerThird } from './overlays'
 import { isOpacity, screenNameError } from '../shared/model'
-import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
+import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, LowerThird, SavedLowerThird, Screen, ScreenStatus, Service } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, keepsLines, librarySlides, slideText, songFromLyrics, withSlideLines, withSlides } from './songs'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
-import type { VideoPlayback } from '../shared/media'
+import { pageName } from '../shared/deck'
+import type { MediaItem, MusicPlayback, VideoPlayback } from '../shared/media'
 import { applyMedia, backgroundFor, isAudioCue, MEDIA_SHAPES, videoForCue } from './media/media-show'
+import { settleMusic } from './media/music'
+import { findPassage } from './bible'
 import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
-import { fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
-import { emptyService } from './songs'
+import { EXTENSION, fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
+import { emptyService, serviceFromTemplate } from './songs'
+import { isCredits } from './saved'
 
 /** The connected displays and which one is the operator's: the display the control window is on. */
 export interface World {
@@ -27,6 +35,8 @@ export interface ShowState {
   redo: Edit[]
   service: Service
   library: SongItem[]
+  /** Lower thirds saved on this Mac, for any service. */
+  lowerThirds: SavedLowerThird[]
   screens: Screen[]
   /** When each lost screen lost its display (runtime only, spec 16). */
   outputStatus: Record<string, 'opening' | 'error'>
@@ -39,6 +49,8 @@ export interface ShowState {
   notice: { id: number; text: string; undo?: boolean } | null
   /** Notes waiting in the review sheet (spec 9.5); never saved. A new id opens the sheet again. */
   review: { id: number; doc: NotesDoc } | null
+  /** The private message on Stage screens (issue 17); never saved, never on a Full screen. */
+  stageMessage: StageMessage | null
   /** When the visible content last changed. */
   changedAt: number
   nextScreen: number
@@ -48,10 +60,14 @@ export interface ShowState {
   appStyle: LyricStyle
   /** The live video cue's clock, if one is live (A3). */
   video: VideoPlayback | null
+  /** The music bed: it plays on while cues change. */
+  music: MusicPlayback | null
   /** The `.screenbuddy` file this service belongs to (null: not saved yet), its text as last read or written, and the fields this app does not know. */
   file: { path: string | null; saved: string; extra: Extra }
   /** Service files opened or saved, newest first. */
   recent: string[]
+  /** Names of the service templates in the data folder. */
+  templates: string[]
   /** The question the control window is asking, if any (restore, quit, can't open). */
   ask: AskView | null
 }
@@ -69,7 +85,7 @@ export const isDirty = (state: Pick<ShowState, 'service' | 'file'>): boolean =>
 const nextSongNumber = (service: Service): number =>
   1 + Math.max(0, ...service.items.map((i) => Number(/^song-(\d+)$/.exec(i.id)?.[1] ?? 0)))
 
-export function initialState(service: Service, world: World, now: number, appStyle: LyricStyle = {}, screens: Screen[] = [], library: SongItem[] = []): ShowState {
+export function initialState(service: Service, world: World, now: number, appStyle: LyricStyle = {}, screens: Screen[] = [], library: SongItem[] = [], lowerThirds: SavedLowerThird[] = []): ShowState {
   const links = new Map(library.map(song => [song.id, song.id]))
   const items = service.items.map(item => {
     if (item.kind !== 'song') return item
@@ -86,8 +102,10 @@ export function initialState(service: Service, world: World, now: number, appSty
     service: linked,
     file: { path: null, saved: fileText(linked, null), extra: {} },
     recent: [],
+    templates: [],
     ask: null,
     library,
+    lowerThirds,
     screens,
     undo: [],
     redo: [],
@@ -103,7 +121,9 @@ export function initialState(service: Service, world: World, now: number, appSty
     nextItem: nextSongNumber(service),
     appStyle,
     video: null,
+    music: null,
     review: null,
+    stageMessage: null,
   }
 }
 
@@ -249,6 +269,10 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   remove_screen: a => isText(a['screenId']),
   rename_screen: a => isText(a['screenId']) && isText(a['name']),
   set_screen_layout: a => isText(a['screenId']) && (a['layout'] === 'full' || a['layout'] === 'stage'),
+  set_stage_fields: a => isText(a['screenId']) && isStageFields(a['fields']),
+  set_stage_message: a => isText(a['text']) && (a['screenId'] === null || isText(a['screenId'])) &&
+    (a['seconds'] === undefined || (typeof a['seconds'] === 'number' && a['seconds'] > 0 && a['seconds'] <= 86_400)),
+  clear_stage_message: () => true,
   reconnect: (a) => isText(a['screenId']),
   set_transition: a => (a['kind'] === 'cut' || a['kind'] === 'fade') &&
     (a['seconds'] === undefined || (typeof a['seconds'] === 'number' && a['seconds'] >= 0 && a['seconds'] <= 2)),
@@ -259,6 +283,8 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   next: () => true,
   prev: () => true,
   set_layer_content: isGraphicAction,
+  save_lower_third: a => (a['id'] === undefined || isText(a['id'])) && isLowerThird(a['content']),
+  delete_lower_third: a => isText(a['id']),
   set_countdown_paused: a => typeof a['paused'] === 'boolean',
   clear_layer: (a) => LAYER_KINDS.includes(a['layer']),
   set_layer_opacity: a => LAYER_KINDS.includes(a.layer) && isOpacity(a.opacity),
@@ -270,12 +296,16 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   import_notes: (a) => isText(a['name']),
   close_notes: () => true,
   add_notes: (a) => Array.isArray(a['items']) && a['items'].every(isNotesItem) && (a['after'] === undefined || isText(a['after'])),
+  add_scripture: (a) => isText(a['reference']) && (a['after'] === undefined || isText(a['after'])),
   add_library_song: (a) => isText(a['libraryId']),
   add_song_from_lyrics: (a) =>
     isText(a['title']) &&
     isText(a['lyrics']) &&
     (a['linesPerSlide'] === undefined || LINES.includes(a['linesPerSlide'])) &&
     (a['after'] === undefined || isText(a['after'])),
+  import_songs: (a) => Array.isArray(a['songs']) && a['songs'].length > 0 && a['songs'].every((song: unknown) => isRecord(song) &&
+    isText(song['title']) && isText(song['lyrics']) && LINES.includes(song['linesPerSlide']) &&
+    (song['credits'] === undefined || isCredits(song['credits']))),
   edit_lyrics: (a) => (a['scope'] === 'service' || a['scope'] === 'library') && isText(a['itemId']) &&
     isText(a['lyrics']) && LINES.includes(a['linesPerSlide']),
   update_slide: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isText(a['slideId']) && isTextList(a['lines']),
@@ -290,7 +320,8 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   reset_lyric_style: isStyleAction,
   apply_style_to_all_songs: isStyleAction,
   create_service: (a) => isText(a['name']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean'),
-  open_service: (a) => isText(a['path']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean'),
+  open_service: (a) => isText(a['path']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean') &&
+    (a['template'] === undefined || typeof a['template'] === 'boolean'),
   ...MEDIA_SHAPES,
 }
 const SHAPE_OF = new Map<unknown, (action: Record<string, unknown>) => boolean>(Object.entries(SHAPES))
@@ -303,12 +334,27 @@ export class ImportPresentation {
   constructor(readonly service: Service, readonly discard = false) {}
 }
 
+/** A timed lower third's time is up. Only the show makes one, and it hides only the content it was timed for. */
+export class HideLowerThird {
+  constructor(readonly content: LowerThird) {}
+}
+
 const cannotRead: OpenFile = () => openError('READ_FAILED')
 
 /** The one action layer: every change to the show goes through here, whichever door it came in by. */
 export function apply(state: ShowState, input: unknown, now: number, open: OpenFile = cannotRead): Applied {
+  const result = applyAction(state, input, now, open)
+  return result.ok ? settleMusic(state, result.state, now) : result
+}
+
+function applyAction(state: ShowState, input: unknown, now: number, open: OpenFile): Applied {
   if (input instanceof ImportPresentation) return replaceService(state, input, now, open)
   if (input instanceof RelinkMedia) return input.apply(state, now)
+  if (input instanceof HideLowerThird) {
+    // Not an operator edit, so Undo never brings back a name that timed out.
+    const showing = state.service.layers.some(l => l.kind === 'lowerThird' && l.content === input.content)
+    return { ok: true, state: showing ? setCleared(state, ['lowerThird'], true, now) : state }
+  }
   const action = isAction(input) ? input : null
   if (action?.type === 'undo' || action?.type === 'redo') return travel(state, action.type, now)
   if (action?.type === 'create_service' || action?.type === 'open_service') return replaceService(state, action, now, open)
@@ -356,10 +402,16 @@ const slideIn = (item: Extract<Item, { sections: unknown }>, slideId: string | u
 
 /** Would `restored` draw the slide on screen just as `current` does? Edits to its other slides don't matter. */
 function samePicture(current: Item, restored: Item | undefined, slideId: string | undefined): boolean {
-  if (current.kind === 'media') return restored?.kind === 'media' && restored.slides === current.slides
+  if (current.kind === 'media') {
+    // A deck's pages carry its title; a rename alone does not change the picture.
+    const pictures = (item: MediaItem) => JSON.stringify(retitled(item, '').slides)
+    return restored?.kind === 'media' && pictures(restored) === pictures(current)
+  }
   if (current.kind === 'countdown' || restored?.kind !== current.kind) return false
   return slideIn(current, slideId) === slideIn(restored, slideId) && current.style === restored.style && current.background === restored.background
 }
+
+const withoutStage = (screens: Screen[]): string => JSON.stringify(screens.map(s => ({ ...s, stage: undefined })))
 
 function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Applied {
   const target = state[direction].at(-1)
@@ -367,9 +419,10 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
   const other = direction === 'undo' ? 'redo' : 'undo'
   const { service } = state
   if ('screens' in target) {
-    if (state.onAir) return fail('End the show before undoing screen changes.')
+    // What a Stage screen shows changes live, so it also comes back live.
+    if (state.onAir && withoutStage(state.screens) !== withoutStage(target.screens)) return fail('End the show before undoing screen changes.')
     return { ok: true, state: syncWorld({
-      ...state, screens: target.screens,
+      ...state, screens: target.screens, stageMessage: messageOn(target.screens, state.stageMessage),
       [direction]: state[direction].slice(0, -1),
       [other]: [...state[other], { screens: state.screens }],
     }, state.world, now) }
@@ -426,7 +479,7 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       if (state.onAir) return fail('End the show before removing a screen.')
       const screens = state.screens.filter(s => s.id !== action.screenId)
       if (screens.length === state.screens.length) return fail('No such screen.')
-      return { ok: true, state: syncWorld({ ...state, screens }, state.world, now) }
+      return { ok: true, state: syncWorld({ ...state, screens, stageMessage: messageOn(screens, state.stageMessage) }, state.world, now) }
     }
     case 'rename_screen':
     case 'add_screen': {
@@ -446,8 +499,20 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     case 'set_screen_layout': {
       if (!state.screens.some(s => s.id === action.screenId)) return fail('No such screen.')
       const screens = state.screens.map(s => s.id === action.screenId ? { ...s, layout: action.layout } : s)
-      return { ok: true, state: { ...state, screens, changedAt: now } }
+      return { ok: true, state: { ...state, screens, stageMessage: messageOn(screens, state.stageMessage), changedAt: now } }
     }
+    case 'set_stage_fields': {
+      if (!state.screens.some(s => s.id === action.screenId)) return fail('No such screen.')
+      const { next, nextItem, notes, clock, countdown } = action.fields
+      const screens = state.screens.map(s => s.id === action.screenId ? { ...s, stage: { next, nextItem, notes, clock, countdown } } : s)
+      return { ok: true, state: { ...state, screens } }
+    }
+    case 'set_stage_message': {
+      const stageMessage = stageMessageFor(action, state.screens, now)
+      return typeof stageMessage === 'string' ? fail(stageMessage) : { ok: true, state: { ...state, stageMessage } }
+    }
+    case 'clear_stage_message':
+      return { ok: true, state: { ...state, stageMessage: null } }
     case 'assign_display': {
       if (!state.screens.some((s) => s.id === action.screenId)) return fail('No such screen.')
       const target = action.displayId === null ? { type: 'window' as const } : displayTarget(state, action.displayId, action.screenId)
@@ -494,6 +559,13 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       if (!cue) return fail(action.type === 'next' ? 'End of service' : 'Start of service')
       return { ok: true, state: goToCue(state, cue, now) }
     }
+    case 'save_lower_third': {
+      const lowerThirds = saveLowerThird(state.lowerThirds, action.content, action.id)
+      return typeof lowerThirds === 'string' ? fail(lowerThirds) : { ok: true, state: { ...state, lowerThirds } }
+    }
+    case 'delete_lower_third':
+      if (!state.lowerThirds.some(s => s.id === action.id)) return fail('No such lower third.')
+      return { ok: true, state: { ...state, lowerThirds: state.lowerThirds.filter(s => s.id !== action.id) } }
     case 'set_countdown_paused':
     case 'set_layer_content': {
       const graphic = action.type === 'set_countdown_paused'
@@ -529,6 +601,8 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
         sections: [{ id, name: 'Text', slides }], arrangement: [id], themeId: 'deep',
       }, action.after)
     }
+    case 'add_deck':
+      return addDeck(state, action)
     case 'add_library_song': {
       const song = state.library.find(entry => entry.id === action.libraryId)
       if (!song) return fail('Song not found.')
@@ -536,6 +610,8 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     }
     case 'add_song_from_lyrics':
       return addSong(state, action)
+    case 'import_songs':
+      return importSongs(state, action)
     case 'import_notes': {
       // Spec 9.1, AC 69: opens the review sheet and adds nothing; only the operator's Add changes the service.
       const doc = notesDocOf(action)
@@ -546,6 +622,14 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       return { ok: true, state: { ...state, review: null } }
     case 'add_notes':
       return addNotes(state, action)
+    case 'add_scripture': {
+      const passage = findPassage(action.reference)
+      if (typeof passage === 'string') return fail(passage)
+      const { title, slides } = passage
+      const added = addNotes(state, { type: 'add_notes', items: [{ title, notes: [], sections: [{ name: title, slides }] }], ...(action.after && { after: action.after }) })
+      // Unlike Add in the review sheet, this leaves notes waiting for review where they are.
+      return added.ok ? { ok: true, state: { ...added.state, review: state.review } } : added
+    }
     case 'edit_lyrics':
     case 'update_slide':
     case 'edit_slides':
@@ -569,6 +653,9 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     case 'seek_video':
     case 'restart_video':
     case 'set_cue_video':
+    case 'fade_out_music':
+    case 'keep_music':
+    case 'stop_music':
       return applyMedia(state, action, now)
     default:
       return fail('Unknown action.')
@@ -583,14 +670,19 @@ function replaceService(state: ShowState, action: Extract<Action, { type: 'creat
   if (state.onAir) return fail('End the show before opening another service.')
   if (!action.discard && isDirty(state)) return fail('This service has unsaved changes.')
   let opened: Opened = { service: { ...emptyService(), name: action.type === 'create_service' && action.name.trim() || 'Untitled service' }, extra: {} }
-  const path = action.type === 'open_service' ? action.path : null
+  // The file the new service belongs to: a service started from a template has none yet, so saving asks where.
+  let path = action.type === 'open_service' ? action.path : null
   if (action instanceof ImportPresentation) opened = { service: action.service, extra: {} }
   if (path !== null) {
     const read = open(path)
     if ('error' in read) return { ok: false, error: read.error, detail: read.detail }
     opened = read
+    if (action.type === 'open_service' && action.template) {
+      opened = { ...read, service: serviceFromTemplate(read.service, basename(path, '.' + EXTENSION)) }
+      path = null
+    }
   }
-  const base = initialState(opened.service, state.world, now, state.appStyle, state.screens, state.library)
+  const base = initialState(opened.service, state.world, now, state.appStyle, state.screens, state.library, state.lowerThirds)
   return {
     ok: true,
     state: {
@@ -600,6 +692,7 @@ function replaceService(state: ShowState, action: Extract<Action, { type: 'creat
       nextScreen: state.nextScreen,
       notice: state.notice,
       ask: state.ask,
+      templates: state.templates,
       recent: path === null ? state.recent : [path, ...state.recent.filter((p) => p !== path)].slice(0, 10),
       file: { path, saved: action instanceof ImportPresentation ? '' : fileText(base.service, path, opened.extra), extra: opened.extra },
     },
@@ -613,6 +706,23 @@ function addSong(state: ShowState, action: Extract<Action, { type: 'add_song_fro
   if (typeof song === 'string') return fail(song)
   const entry = catalogSong(state.library, song)
   return addItem({ ...state, library: entry.library }, entry.song, action.after)
+}
+
+/** Adds reviewed songs to the library, all or none. The service and what is on screen do not change. */
+function importSongs(state: ShowState, action: Extract<Action, { type: 'import_songs' }>): Applied {
+  let { library } = state
+  for (const { title, lyrics, linesPerSlide, credits } of action.songs) {
+    const song = songFromLyrics('import', title, lyrics, linesPerSlide)
+    if (typeof song === 'string') return fail(`${title}: ${song}`)
+    library = catalogSong(library, { ...song, ...(credits && { credits }) }).library
+  }
+  const added = library.length - state.library.length
+  const known = action.songs.length - added
+  const text = [
+    ...(added ? [`Added ${added} ${added === 1 ? 'song' : 'songs'} to the song library.`] : []),
+    ...(known ? [`${known} ${known === 1 ? 'was' : 'were'} already there.`] : []),
+  ].join(' ')
+  return { ok: true, state: withNotice({ ...state, library }, text) }
 }
 
 /** Spec 9.5 Add: one text item per chosen draft item, after `after`; the first is selected and the toast offers Undo. */
@@ -650,6 +760,29 @@ function addNotes(state: ShowState, action: Extract<Action, { type: 'add_notes' 
   const text = `Added ${joinNames(titles)} · ${slides} ${slides === 1 ? 'slide' : 'slides'}`
   return { ok: true, state: { ...next, selectedItemId: first, review: null, notice: { id: (state.notice?.id ?? 0) + 1, text, undo: true } } }
 }
+
+/** A finished PDF deck (issue 15): one media item with a cue per page, selected, and the toast offers Undo. */
+function addDeck(state: ShowState, action: Extract<Action, { type: 'add_deck' }>): Applied {
+  if (!action.pages.length) return fail('Choose at least one page to add.')
+  const id = nextId(state, 'media')
+  const title = action.title.trim() || 'Slides'
+  const added = addItem(state, {
+    kind: 'media', id, title, loop: false,
+    slides: action.pages.map(({ page, file }, i) => ({
+      id: `${id}-${i + 1}`, content: { type: 'media', media: { ...file, name: pageName(title, page) } }, edited: false, page,
+    })),
+  }, action.after ?? state.service.items.at(-1)?.id)
+  if (!added.ok) return added
+  const text = `Added ${title} · ${action.pages.length} ${action.pages.length === 1 ? 'slide' : 'slides'}`
+  return { ok: true, state: { ...added.state, notice: { id: (state.notice?.id ?? 0) + 1, text, undo: true } } }
+}
+
+/** A media item under a new title. Its deck pages carry the title too, on Stage screens. */
+const retitled = (item: MediaItem, title: string): MediaItem => ({
+  ...item, title,
+  slides: item.slides.map((slide) => slide.page === undefined ? slide
+    : { ...slide, content: { ...slide.content, media: { ...slide.content.media, name: pageName(title, slide.page) } } }),
+})
 
 function nextId(state: ShowState, kind: string): string {
   let n = state.service.items.length + 1
@@ -733,7 +866,8 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
     case 'rename_item': {
       const title = action.title.trim()
       if (title === item.title) return { ok: true, state }
-      return title ? { ok: true, state: withItem({ ...item, title }) } : fail('Name the item.')
+      if (!title) return fail('Name the item.')
+      return { ok: true, state: withItem(item.kind === 'media' ? retitled(item, title) : { ...item, title }) }
     }
     case 'move_item': {
       if (action.before === item.id) return { ok: true, state }

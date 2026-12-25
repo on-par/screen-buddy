@@ -290,18 +290,18 @@ function splitNotes(block: Block, on: boolean): { block: Block | null; notes: st
   return { block: lines.length ? { ...block, lines } : null, notes: block.lines.filter((l) => NOTE.test(l)) }
 }
 
-const MAX_CHARS = 140
+/** The most characters a slide of prose holds. */
+export const MAX_CHARS = 140
 const weight = (line: string) => (line.length > 50 ? 2 : 1)
 
-/** A sentence over 140 characters splits at the last ; : or , before the limit, else at the last space; never inside a word. */
+/** A sentence over 140 characters splits at the last ; : or , before the limit (with any closing quote), else at the last space; never inside a word or number. */
 function splitLong(sentence: string): string[] {
   const pieces: string[] = []
   let rest = sentence
   while (rest.length > MAX_CHARS) {
-    const head = rest.slice(0, MAX_CHARS)
-    const mark = Math.max(head.lastIndexOf(';'), head.lastIndexOf(':'), head.lastIndexOf(','))
-    const space = rest.slice(0, MAX_CHARS + 1).lastIndexOf(' ')
-    const cut = mark > 0 ? mark + 1 : space
+    const head = rest.slice(0, MAX_CHARS + 1)
+    const mark = [...head.matchAll(/[;:,]["'”’)\]]*(?=[^\d"'”’)\]])/g)].at(-1)
+    const cut = mark ? mark.index + mark[0].length : head.lastIndexOf(' ')
     if (cut <= 0) break
     pieces.push(rest.slice(0, cut).trim())
     rest = rest.slice(cut).trim()
@@ -309,11 +309,12 @@ function splitLong(sentence: string): string[] {
   return [...pieces, rest]
 }
 
-const sentences = (text: string): string[] =>
-  (text.match(/[^.!?]+(?:[.!?]+["'”’)\]]*|$)/g) ?? []).map((s) => s.trim()).filter(Boolean).flatMap(splitLong)
+/** Text cut at sentence ends. Closing quotes and brackets, and an ellipsis at the start, stay with their sentence. */
+export const sentences = (text: string): string[] =>
+  (text.match(/(?:^[.!?]+)?[^.!?]+(?:(?:[.!?]+["'”’)\]]*)+|$)/g) ?? []).map((s) => s.trim()).filter(Boolean).flatMap(splitLong)
 
 /** Packs lines into slides: at most `budget` budget lines and, for prose, `maxChars` characters (spec 9.3). */
-function pack(pieces: string[], budget: number, maxChars = Infinity): string[][] {
+export function pack(pieces: string[], budget: number, maxChars = Infinity): string[][] {
   const slides: string[][] = []
   let open: string[] = []
   for (const piece of pieces) {

@@ -1,3 +1,4 @@
+import { MusicToggle } from './MusicBar'
 import { VideoEndPicker } from './VideoEndPicker'
 import { MediaThumbnail } from './MediaThumbnail'
 import type { CueRef } from '../../shared/model'
@@ -9,10 +10,11 @@ import { act } from './parts'
 export function CueRail({ view, railRef, onEdit, onSlideMenu, onPaste }: { view: ControlView; railRef: (el: HTMLElement | null) => (() => void) | undefined; onEdit: (itemId: string) => void; onSlideMenu: (cue: CueRef & { slideId: string }, x: number, y: number) => void; onPaste: () => void }) {
   const item = view.items.find((i) => i.id === view.selectedItemId)
   const selectedVideo = item?.cues.length === 1 ? item.cues[0]?.video : undefined
+  const selectedMusic = item?.cues.length === 1 ? item.cues[0]?.music : undefined
   const liveHere = view.live?.itemId === item?.id ? view.live?.cueIndex : undefined
   const nextHere = view.next?.itemId === item?.id ? view.next?.cueIndex : undefined
   return (
-    <section ref={railRef} className="rail glass" aria-label="Cues">
+    <section ref={railRef} className="rail panel" aria-label="Cues">
       <div className="rail-head">
         <h2>{item?.title ?? 'Service'}</h2>
         <span className="mute">
@@ -21,6 +23,7 @@ export function CueRail({ view, railRef, onEdit, onSlideMenu, onPaste }: { view:
         {(item?.kind === 'song' || item?.kind === 'text') &&
           <button type="button" className="btn" onClick={() => onEdit(item.id)}>Edit slides</button>}
         {item && selectedVideo && liveHere === undefined && <VideoEndPicker itemId={item.id} {...selectedVideo} />}
+        {item && selectedMusic && view.video?.itemId !== item.id && <MusicToggle itemId={item.id} {...selectedMusic} />}
         <div className="rail-hints">
           <span className="kbd">←</span>
           <span className="kbd">→</span> move <span className="kbd">Space</span> go

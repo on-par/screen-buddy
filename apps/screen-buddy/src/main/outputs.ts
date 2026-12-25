@@ -1,3 +1,4 @@
+import { FADE_OUT_MS } from '../shared/audio'
 import type { ActionResult, Rect, Service, Snapshot } from '../shared/model'
 import type { LyricStyle } from '../shared/style'
 import type { ControlView } from '../shared/view'
@@ -5,8 +6,9 @@ import { warn } from '../shared/warn'
 import { stepCue } from './cues'
 import { endOfCue } from './media/media-show'
 import type { DisplayProvider } from './displays'
-import { apply, initialState, statusOf, syncWorld, withNotice, type OpenFile, type ShowState, type World } from './show'
-import { forScreen, snapshotOf } from './snapshot'
+import { apply, HideLowerThird, initialState, statusOf, syncWorld, withNotice, type OpenFile, type ShowState, type World } from './show'
+import { snapshotOf } from './snapshot'
+import { screenSnapshot } from './stage'
 import { buildView } from './view'
 
 /** Where a screen's output window goes. `covers` means a borderless window over the whole display. */
@@ -47,10 +49,10 @@ export interface Show {
    */
   controlMoved(): void
   /**
-   * File bookkeeping only, never show content: which file the service belongs to, the recent list, the question the control
+   * File bookkeeping only, never show content: which file the service belongs to, the recent list, the templates, the question the control
    * window asks and a toast about saving (service-session.ts). Content changes go through `act`.
    */
-  setFile(patch: Partial<Pick<ShowState, 'file' | 'recent' | 'ask' | 'notice'>>): void
+  setFile(patch: Partial<Pick<ShowState, 'file' | 'recent' | 'templates' | 'ask' | 'notice'>>): void
   /** Calls `listener` after every change. Returns an unsubscribe. */
   onChange(listener: () => void): () => void
   stop(): void
@@ -101,11 +103,12 @@ export function runShow(
   screens: ShowState['screens'] = [],
   library: ShowState['library'] = [],
   openFile?: OpenFile,
+  lowerThirds: ShowState['lowerThirds'] = [],
 ): Show {
   const world = (): World => ({ displays: displays.list(), operatorId: displays.displayAt(control.getBounds()) })
   const clockOffset = now === Date.now ? 0 : now() - Date.now()
   const current = world()
-  let state = syncWorld(initialState(service, current, now(), appStyle, screens, library), current, now())
+  let state = syncWorld(initialState(service, current, now(), appStyle, screens, library, lowerThirds), current, now())
   // Where the control window last was on a display it may be on, and that display.
   let lastGood = { bounds: control.getBounds(), displayId: state.world.operatorId }
   const open = new Map<string, { placement: Placement; window: OutputWindow; sent: string; timer?: ReturnType<typeof setTimeout> }>()
@@ -179,8 +182,54 @@ export function runShow(
     }, Math.min(Math.ceil(remaining), 2_147_483_647))
   }
 
+  // A faded-out bed is stopped, so it leaves the controls and cannot come back by itself.
+  let fadeEnd: ReturnType<typeof setTimeout> | undefined
+  const scheduleFadeEnd = () => {
+    clearTimeout(fadeEnd)
+    const fadeAt = state.music?.fadeAt
+    if (fadeAt === undefined) return
+    fadeEnd = setTimeout(() => {
+      if (now() < fadeAt + FADE_OUT_MS) scheduleFadeEnd()
+      else act({ type: 'stop_music' })
+    }, fadeAt + FADE_OUT_MS - now())
+  }
+
+  // A timed lower third counts from when it shows, and again from Go Live. Clearing or replacing it cancels the wait.
+  const showingLowerThird = () => {
+    const layer = state.service.layers.find(l => l.kind === 'lowerThird')
+    return { documentId: state.documentId, onAir: state.onAir, content: layer?.cleared ? null : layer?.content }
+  }
+  let hideTimer: ReturnType<typeof setTimeout> | undefined
+  let timed = showingLowerThird()
+  const scheduleHide = () => {
+    const before = timed
+    timed = showingLowerThird()
+    const { documentId, onAir, content } = timed
+    const opened = documentId !== before.documentId
+    if (!opened && content === before.content && (before.onAir || !onAir)) return
+    clearTimeout(hideTimer)
+    // One that came with an opened service waits for Go Live, so opening a file never changes it.
+    if (opened || !content?.hideAfter) return
+    hideTimer = setTimeout(() => act(new HideLowerThird(content)), content.hideAfter * 1000)
+  }
+
+  // A Stage message with a time limit takes itself down. A newer message, or dismissing it, cancels that.
+  let messageEnd: ReturnType<typeof setTimeout> | undefined
+  const scheduleMessageEnd = () => {
+    clearTimeout(messageEnd)
+    const until = state.stageMessage?.until
+    if (typeof until !== 'number') return
+    messageEnd = setTimeout(() => {
+      if (now() < until) scheduleMessageEnd()
+      else act({ type: 'clear_stage_message' })
+    }, Math.min(Math.max(0, Math.ceil(until - now())), 2_147_483_647))
+  }
+
   const render = (): void => {
     scheduleEnd()
+    scheduleFadeEnd()
+    scheduleHide()
+    scheduleMessageEnd()
     const wanted = new Map(placements(state).map((p) => [p.screenId, p]))
     for (const [screenId, output] of open) {
       const placement = wanted.get(screenId)
@@ -191,7 +240,8 @@ export function runShow(
     const next = stepCue(state.service, state.selectedItemId, 1)
     for (const [screenId, placement] of wanted) {
       const screen = state.screens.find(s => s.id === screenId)
-      const snapshot = forScreen(full, next, screen?.layout ?? 'full')
+      if (!screen) continue
+      const snapshot = screenSnapshot(state, full, next, screen)
       const sent = JSON.stringify(snapshot)
       try {
         send(placement, snapshot, sent)
@@ -249,6 +299,9 @@ export function runShow(
     },
     stop() {
       clearTimeout(deadline)
+      clearTimeout(fadeEnd)
+      clearTimeout(hideTimer)
+      clearTimeout(messageEnd)
       unsubscribe()
       for (const screenId of open.keys()) close(screenId)
     },

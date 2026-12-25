@@ -82,7 +82,7 @@ test('⌘S saves the service: songs and an edited slide come back after quitting
   await addSong(control, 'Doxology', DOXOLOGY)
   await pickNext(launched, 'save', file)
   await control.keyboard.press('Meta+S')
-  await expect.poll(() => launched.title()).toBe('Sunday')
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Sunday')
   expect(existsSync(file)).toBe(true)
   await Promise.all([launched.app.waitForEvent('close'), launched.quit()])
 

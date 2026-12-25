@@ -1,5 +1,6 @@
 import type { BackgroundSpec, VideoEnd, VideoClock } from './media'
-import type { Item, CueRef, LayerKind, LowerThird, Overlay, ScreenStatus, Snapshot } from './model'
+import type { Item, CueRef, LayerKind, LowerThird, Overlay, SavedLowerThird, ScreenStatus, Snapshot } from './model'
+import type { StageFields } from './stage'
 import type { LyricStyle } from './style'
 import type { NotesDoc } from './notes'
 
@@ -15,6 +16,8 @@ export interface CueView {
   /** Set on a media cue. */
   media?: 'image' | 'video' | 'audio'
   video?: { slideId: string; end: VideoEnd }
+  /** Set on an audio cue: whether it keeps playing as a music bed. */
+  music?: { slideId: string; on: boolean }
   duration?: number
 }
 
@@ -36,6 +39,8 @@ export interface ScreenView {
   name: string
   kind: 'display' | 'window'
   layout: 'full' | 'stage'
+  /** What it shows, or would show, as a Stage screen. */
+  stage: StageFields
   /** The layers this screen carries, bottom to top: a Stage screen takes only Slide and Overlay (AC 17). */
   carries: LayerKind[]
   status: ScreenStatus
@@ -98,6 +103,8 @@ export interface ControlView {
   canUndo: boolean
   canRedo: boolean
   library: { id: string; title: string; firstLine: string }[]
+  /** Names of the saved service templates, in alphabetical order. */
+  templates: string[]
   items: ItemView[]
   selectedItemId: string | null
   live: CueRef | null
@@ -111,9 +118,13 @@ export interface ControlView {
   displays: DisplayView[]
   /** A free name for the next screen ("Screen 2"). */
   suggestedName: string
+  /** The private message on Stage screens now, and where it shows. */
+  stageMessage: { text: string; to: string; until: number | null } | null
   lostChip: string | null
   banner: { screenId: string; title: string; detail: string } | null
   notice: { id: number; text: string; undo?: boolean } | null
+  /** Lower thirds saved on this Mac, ready to show. */
+  lowerThirds: SavedLowerThird[]
   /** Notes waiting in the review sheet (spec 9.5): a new id opens the sheet. */
   review: { id: number; doc: NotesDoc } | null
   /** Lyric style levels above the songs (A1 5): this service's, and all songs' on this Mac. */
@@ -122,11 +133,27 @@ export interface ControlView {
   /** The live video cue's transport (A3). */
   mediaCue: { itemId: string; slideId: string; fit: 'fit' | 'fill' } | null
   video: VideoView | null
+  music: MusicView | null
+}
+
+/** The music bed, playing or waiting for Go Live. */
+export interface MusicView {
+  itemId: string
+  slideId: string
+  title: string
+  duration: number
+  clock: VideoClock
+  queued: boolean
+  sound: boolean
+  volume: number
+  fadeAt?: number
 }
 
 export interface VideoView {
   end?: VideoEnd
   audioOnly?: boolean
+  /** Marked as a music bed, but paused: it becomes the bed when it plays. */
+  music?: boolean
   queued?: boolean
   itemId: string
   slideId: string

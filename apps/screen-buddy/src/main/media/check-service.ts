@@ -77,6 +77,9 @@ export class RelinkMedia {
       else if (value && typeof value === 'object') Object.values(value).forEach(replace)
     }
     replace(service)
+    // A lower third holds no media. Keeping the same one means relinking never starts or restarts its hide time.
+    const lowerThird = state.service.layers.find(layer => layer.kind === 'lowerThird')
+    service.layers = service.layers.map(layer => layer.kind === 'lowerThird' ? lowerThird ?? layer : layer)
     return { ok: true, state: { ...state, service, video, changedAt: now, undo: [], redo: [] } }
   }
 }

@@ -6,10 +6,13 @@ import { Build, Lines, type Draft } from './Build'
 import { StylePanel } from './StylePanel'
 import type { ControlView } from '../../shared/view'
 import { CueRail } from './CueRail'
-import { MonitorIcon } from './icons'
+import { BrandMark, MonitorIcon } from './icons'
 import { McpSettings } from './McpSettings'
+import { WatchSettings } from './WatchSettings'
 import { CheckService } from './CheckService'
 import { Timers } from './Timers'
+import { MusicBar } from './MusicBar'
+import { StageMessage } from './StageMessage'
 import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
 import { MediaDrop } from './MediaDrop'
@@ -20,16 +23,17 @@ import { Canvas, ScreenMenu } from './Screens'
 import { ImportBox, ReviewSheet, useNotesReader } from './NotesSheet'
 import { Ask } from './Ask'
 import { SlideTools, type SlideTool } from './SlideTools'
+import { DeckSheet } from './DeckSheet'
 
 type Tab = 'build' | 'show' | 'screens'
 function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio: ReturnType<typeof useAudioView>; view: ControlView; tab: Tab; setTab: (tab: Tab) => void; lines: LinesPerSlide | null; setLines: (n: LinesPerSlide) => void; onStyle: () => void }) {
   const [confirming, setConfirming] = useState(false)
   const noScreens = !view.screens.length
   return (
-    <header className="toolbar glass">
+    <header className="toolbar">
       <div className="brand">
-        <span className="orb" />
-        Screen Buddy
+        <BrandMark />
+        <span className="word">Screen <b>Buddy</b></span>
       </div>
       <nav className="tabs" aria-label="Views">
         <button type="button" className="tab" aria-current={tab === 'build' ? 'page' : undefined} onClick={() => setTab('build')}>Build</button>
@@ -37,6 +41,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
         <button type="button" className="tab" aria-current={tab === 'screens' ? 'page' : undefined} onClick={() => setTab('screens')}>Screens</button>
       </nav>
       {tab === 'build' && lines && <Lines lines={lines} setLines={setLines} />}
+      <span className="spacer" />
       <button type="button" className="btn style-button" title="Lyric style (T)" onClick={onStyle}>
         Style
       </button>
@@ -50,12 +55,15 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
       </select>}
       <CheckService view={view} audio={audio} />
       <Timers view={view} />
+      <MusicBar music={view.music} audio={audio} />
+      <StageMessage view={view} />
+      <WatchSettings />
       <McpSettings />
-      {audio?.status === 'missing' && <span className="chip-warn">Sound output not found</span>}
+      {audio?.status === 'missing' && <span className="chip-warn" title="Sound output not found"><span>Sound output not found</span></span>}
       {view.lostChip && (
-        <span className="chip-warn" role="status">
+        <span className="chip-warn" role="status" title={view.lostChip}>
           <MonitorIcon size={14} />
-          {view.lostChip}
+          <span>{view.lostChip}</span>
         </span>
       )}
       <div className="anchor">
@@ -117,7 +125,7 @@ function Banner({ view, banner, review }: { review: () => void; view: ControlVie
     }
   }
   return (
-    <div className="banner glass" role="alert">
+    <div className="banner panel" role="alert">
       <MonitorIcon size={18} />
       <div className="text">
         <strong>{missing?.key === key ? missing.text : banner.title}</strong> <span className="mute">{banner.detail}</span>
@@ -146,7 +154,7 @@ function observeRail(el: HTMLElement | null): (() => void) | undefined {
 
 function Toast({ text, undo }: { text: string; undo: boolean }) {
   return (
-    <div className="toast glass" role="status">
+    <div className="toast panel" role="status">
       {text}
       {undo && <button type="button" className="btn" onClick={() => void act({ type: 'undo' })}>Undo</button>}
     </div>
@@ -180,11 +188,15 @@ export function App() {
   // Notes import (spec 9.1): the Import notes box, then the review sheet once main has the notes.
   const [importing, setImporting] = useState(false)
   const showToast = useCallback((text: string) => setToast({ id: Date.now(), text }), [])
-  const reader = useNotesReader(showToast)
+  // A finished PDF deck under review (issue 15).
+  const [deck, setDeck] = useState<{ name: string; bytes: Uint8Array } | null>(null)
+  const openDeck = useCallback((name: string, bytes: Uint8Array) => setDeck({ name, bytes }), [])
+  const closeDeck = useCallback(() => setDeck(null), [])
+  const reader = useNotesReader(showToast, openDeck)
   const reviewing = useRef(false)
   useEffect(() => {
-    reviewing.current = Boolean(view?.review)
-  }, [view?.review])
+    reviewing.current = Boolean(view?.review ?? deck)
+  }, [view?.review, deck])
   // Drop a notes file anywhere on the window (spec 9.1). Outside a review, it opens the review sheet.
   useEffect(() => {
     const over = (event: DragEvent) => event.preventDefault()
@@ -248,7 +260,7 @@ export function App() {
       // ⌘⇧I opens Import notes anywhere (spec 9.1).
       if (event.metaKey && event.shiftKey && event.key.toLowerCase() === 'i') {
         event.preventDefault()
-        if (!view.review) setImporting(true)
+        if (!view.review && !deck) setImporting(true)
         return
       }
       if (document.querySelector('[role="dialog"], dialog[open]')) return
@@ -283,7 +295,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, shakeNext, styling, tab])
+  }, [view, deck, shakeNext, styling, tab])
 
   if (!view) return null
   // The song being styled: the selected one, except while a new song is being pasted in Build.
@@ -293,7 +305,7 @@ export function App() {
       <MediaDrop />
       <Toolbar audio={audio} view={view} tab={tab} setTab={setTab} lines={buildMode === 'new' ? lines : null} setLines={setLines} onStyle={() => setStyling((open) => !open)} />
       {audio?.status === 'missing' && (
-        <div className="banner glass" role="status" style={view.banner ? { marginTop: 'calc(var(--banner-height) + 8px)' } : undefined}>
+        <div className="banner panel" role="status" style={view.banner ? { marginTop: 'calc(var(--banner-height) + 8px)' } : undefined}>
           <strong>Sound output not found</strong>
           <span className="text">Sound is off. The screens keep playing. {audio.label} is not connected.</span>
           <button type="button" className="btn" onClick={() => {
@@ -360,6 +372,7 @@ export function App() {
           }}
         />
       )}
+      {deck && <DeckSheet view={view} name={deck.name} bytes={deck.bytes} onClose={closeDeck} />}
       {toast && <Toast key={toast.id} text={toast.text} undo={toast.undo === true} />}
       {view.ask && <Ask key={view.ask.id} ask={view.ask} />}
     </>
