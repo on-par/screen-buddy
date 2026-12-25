@@ -88,8 +88,10 @@ function LowerThirdForm({ view, content, onShow, onSend }: {
       <label>Hide after (seconds)<input name="hideAfter" type="number" min="1" max={MAX_HIDE_AFTER} step="1"
         defaultValue={draft.content?.hideAfter ?? ''} placeholder="Stays until cleared" /></label>
       <div className="buttons">
-        <button type="submit" className="btn primary">Show</button>
-        <button type="submit" className="btn" value="save">{draft.id === undefined ? 'Save for later' : 'Save changes'}</button>
+        {/* Enter presses the first button, so correcting a saved name saves it and never puts it on screen. */}
+        {draft.id !== undefined && <button type="submit" className="btn primary" value="save">Save changes</button>}
+        <button type="submit" className={draft.id === undefined ? 'btn primary' : 'btn'}>Show</button>
+        {draft.id === undefined && <button type="submit" className="btn" value="save">Save for later</button>}
       </div>
     </form>
   </>)

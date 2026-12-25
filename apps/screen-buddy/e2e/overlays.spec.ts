@@ -72,8 +72,14 @@ test('a saved lower third is prepared off screen, shown with one click, and hide
   await expect(editor.getByLabel('Title', { exact: true })).toHaveValue('')
   expect(await drawn('lowerThird')).toEqual({ '2': 'Pastor Ana Lee' })
 
+  await editor.getByRole('button', { name: 'Edit Jordan Kim' }).click()
+  await editor.getByLabel('Subtitle').fill('Guest pastor')
+  await editor.getByLabel('Subtitle').press('Enter')
+  await expect(editor.getByRole('button', { name: 'Show Jordan Kim' })).toContainText('Guest pastor')
+  expect(await drawn('lowerThird')).toEqual({ '2': 'Pastor Ana Lee' })
+
   await editor.getByRole('button', { name: 'Show Jordan Kim' }).click()
   await expect(editor).toBeHidden()
-  await expect.poll(() => drawn('lowerThird')).toEqual({ '2': 'Jordan Kim\nGuest speaker' })
+  await expect.poll(() => drawn('lowerThird')).toEqual({ '2': 'Jordan Kim\nGuest pastor' })
   await expect.poll(() => drawn('lowerThird'), { timeout: 8_000 }).toEqual({ '2': '-' })
 })

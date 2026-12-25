@@ -2,9 +2,11 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { FileRef } from '../shared/media'
 import type { DisplayInfo, LowerThird } from '../shared/model'
 import { FakeDisplays } from './fake-displays'
 import { callTool } from './mcp-tools'
+import { RelinkMedia } from './media/check-service'
 import { runShow } from './outputs'
 import { workspaceFiles } from './saved'
 import { readServiceFile } from './service-session'
@@ -13,6 +15,7 @@ import { emptyService } from './songs'
 
 const laptop: DisplayInfo = { id: '1', label: 'Built-in', bounds: { x: 0, y: 0, width: 1512, height: 982 } }
 const ana: LowerThird = { title: 'Pastor Ana Lee', subtitle: 'Lead pastor' }
+const clip: FileRef = { type: 'file', path: '/media/clip.mp4', kind: 'video', name: 'clip.mp4' }
 const guest: LowerThird = { title: 'Jordan Kim', subtitle: 'Guest speaker', hideAfter: 10 }
 
 beforeEach(() => {
@@ -152,6 +155,43 @@ it('one saved in a service file keeps its time and waits for Go Live after openi
   ok({ type: 'go_live' })
   vi.advanceTimersByTime(10_000)
   expect(visible()).toBeNull()
+  show.stop()
+})
+
+it('relinking missing media off air does not start the time of one that came with the service', () => {
+  const dir = folder()
+  const first = start()
+  first.ok({ type: 'add_media', file: clip, duration: 90 }, put(guest))
+  const path = join(dir, 'Sunday.screenbuddy')
+  writeFileSync(path, fileText(first.show.state().service, path))
+  first.show.stop()
+
+  const { show, ok, visible } = start()
+  ok({ type: 'open_service', path }, new RelinkMedia(clip.path, { ...clip, path: '/media/found.mp4' }, 90))
+  vi.advanceTimersByTime(60_000)
+  expect(visible()).toBe('Jordan Kim')
+  show.stop()
+})
+
+it('its time, a Stage message and the end of a video each run out on their own', () => {
+  const { show, ok, visible } = start()
+  const video = () => show.state().service.layers.find(l => l.kind === 'slide')?.cleared === false
+  const message = () => show.state().stageMessage?.text ?? null
+  ok({ type: 'add_media', file: clip, duration: 15 },
+    { type: 'set_cue_video', itemId: 'media-1', slideId: 'media-1-1', end: 'clear' },
+    { type: 'add_screen', name: 'Main', target: { type: 'window' } },
+    { type: 'add_screen', name: 'Stage', layout: 'stage', target: { type: 'window' } },
+    { type: 'go_live' }, { type: 'go_to_cue', itemId: 'media-1', cueIndex: 0 },
+    put(guest), { type: 'set_stage_message', text: 'Wrap up', screenId: null, seconds: 5 })
+  const showing = () => [message(), visible(), video()]
+  vi.advanceTimersByTime(4_900)
+  expect(showing()).toEqual(['Wrap up', 'Jordan Kim', true])
+  vi.advanceTimersByTime(200)
+  expect(showing()).toEqual([null, 'Jordan Kim', true])
+  vi.advanceTimersByTime(5_000)
+  expect(showing()).toEqual([null, null, true])
+  vi.advanceTimersByTime(6_000)
+  expect(showing()).toEqual([null, null, false])
   show.stop()
 })
 
