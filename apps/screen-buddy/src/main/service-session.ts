@@ -8,6 +8,7 @@ import type { Action, ActionResult, Service } from '../shared/model'
 import type { AskView } from '../shared/view'
 import { warn } from '../shared/warn'
 import type { Show } from './outputs'
+import { SAMPLE_NAME } from './sample-service'
 import { writeAtomic } from './saved'
 import { EXTENSION, fileText, openError, parseFile, type OpenError, type Opened } from './service-file'
 import { ImportPresentation, isDirty } from './show'
@@ -46,6 +47,8 @@ export interface Session {
   importPortable(service: Service): void
   /** ⌘N: a new empty service, asking first if this one has unsaved changes. */
   create(): void
+  /** The sample Sunday service, asking first if this one has unsaved changes. */
+  openSample(): void
   /** Saves this service as a named template, asking first if that name is taken. The open service and its file stay as they are. */
   saveTemplate(name: string): ActionResult
   /** A new unsaved service from a template, asking first if this one has unsaved changes. */
@@ -233,6 +236,7 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
     importPortable: service => request(new ImportPresentation(service)),
     open: (path) => request({ type: 'open_service', path }),
     create: () => request({ type: 'create_service', name: 'Untitled service' }),
+    openSample: () => request({ type: 'create_service', name: SAMPLE_NAME, sample: true }),
     saveTemplate(input) {
       const template = input.trim()
       if (!template) return { ok: false, error: 'Name the template.' }

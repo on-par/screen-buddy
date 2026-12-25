@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { keyAction } from '../../shared/keys'
+import { hint } from '../../shared/shortcuts'
 import type { LinesPerSlide } from '../../shared/lyrics'
 import type { Action } from '../../shared/model'
 import { resolveStyle } from '../../shared/style'
@@ -18,6 +19,7 @@ import { runCheck } from './check'
 import { Settings } from './Settings'
 import { SpellMenu } from './spelling/SpellMenu'
 import { Timers } from './Timers'
+import { ShortcutsHelp } from './ShortcutsHelp'
 import { MusicBar } from './MusicBar'
 import { StageMessage } from './StageMessage'
 import { ServiceOrder } from './ServiceOrder'
@@ -54,8 +56,10 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle, checking,
       <button type="button" className="btn style-button" title="Lyric style (T)" onClick={onStyle}>
         Style
       </button>
-      {tab === 'show' && <select className="btn transition" aria-label="Transition"
+      {tab === 'show' && <select className="btn transition" aria-label="Transition" title="How one slide changes to the next"
         value={view.transition.seconds} onChange={event => {
+          // Let go of the keyboard, so Space and the arrows move slides again.
+          event.currentTarget.blur()
           const seconds = Number(event.target.value)
           void act({ type: 'set_transition', kind: seconds ? 'fade' : 'cut', seconds })
         }}>
@@ -69,7 +73,8 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle, checking,
       <WatchSettings />
       <McpSettings />
       <AssistantToggle />
-      <button type="button" className="btn icon" aria-label="Settings" title="Settings (⌘,)" onClick={onSettings}><GearIcon /></button>
+      <ShortcutsHelp />
+      <button type="button" className="btn icon" aria-label="Settings" title={hint('settings')} aria-haspopup="dialog" onClick={onSettings}><GearIcon /></button>
       {audio?.status === 'missing' && <span className="chip-warn" title="Sound output not found"><span>Sound output not found</span></span>}
       {view.lostChip && (
         <span className="chip-warn" role="status" title={view.lostChip}>
@@ -78,18 +83,23 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle, checking,
         </span>
       )}
       <div className="anchor">
+        {/* Keyed apart, so focus never passes from LIVE to Go Live: Enter after End show must not start the show again. */}
         {view.onAir ? (
-          <button type="button" className="go-live on-air" onClick={() => setConfirming(true)}>
+          <button key="live" type="button" className="go-live on-air" title="End the show" onClick={() => setConfirming(true)}>
             <span className="dot" />
             LIVE
           </button>
         ) : (
           <button
+            key="go-live"
             type="button"
             className="go-live"
             disabled={noScreens}
-            title={noScreens ? 'Add a screen first' : undefined}
-            onClick={goLive.press}
+            title={noScreens ? 'Add a screen first' : 'Put this slide on every screen'}
+            onClick={() => {
+              setConfirming(false)
+              goLive.press()
+            }}
           >
             Go Live
           </button>
@@ -309,7 +319,8 @@ export function App() {
     return () => window.removeEventListener('keydown', onPanelKey)
   }, [openCheck])
 
-  useEffect(() => {
+  // A layout effect, so a key always acts on the show as drawn: F2 right after a clear must restore, not clear again.
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!view || event.repeat) return
       // ⌘⇧I opens Import notes anywhere (spec 9.1).
@@ -319,8 +330,13 @@ export function App() {
         return
       }
       if (document.querySelector('[role="dialog"], dialog[open]')) return
-      // Typing never moves a cue (spec 15).
       const target = event.target
+      // Esc closes the style panel from inside its fields too, so nobody gets stuck in one.
+      if (event.key === 'Escape' && panel === 'style' && target instanceof Element && target.closest('.style-panel')) {
+        setPanel(null)
+        return
+      }
+      // Typing never moves a cue (spec 15).
       if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return
       if (target instanceof HTMLInputElement && (target.type !== 'range' || (!event.shiftKey && event.key.startsWith('Arrow')))) return
       if (event.metaKey && event.key.toLowerCase() === 'z') {
@@ -342,7 +358,7 @@ export function App() {
       }
       // Space activates the focused Check control without also advancing the show. A mouse click leaves none focused.
       if (event.key === ' ' && target instanceof HTMLButtonElement && target.closest('.side-panel, .check-button')) return
-      const action = keyAction(event, view.layers, tab === 'show' ? view.video : null)
+      const action = keyAction(event, view.layers, tab === 'show' ? view.video : null, Date.now(), view.hold)
       if (!action) return
       event.preventDefault()
       void act(action).then((result) => {
@@ -426,7 +442,7 @@ export function App() {
           </main>
         </>
       )}
-      {settings && <Settings audio={audio} live={view.onAir} onClose={() => setSettings(false)} />}
+      {settings && <Settings audio={audio} view={view} onClose={() => setSettings(false)} />}
       {liveConfirm}
       {slideTool && (
         <SlideTools tool={slideTool} view={view} setTool={setSlideTool}

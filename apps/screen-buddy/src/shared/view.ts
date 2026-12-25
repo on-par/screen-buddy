@@ -1,5 +1,6 @@
 import type { BackgroundSpec, BinMedia, VideoEnd, VideoClock } from './media'
 import type { Item, CueRef, LayerKind, LowerThird, Overlay, SavedLowerThird, Screen, ScreenStatus, Snapshot } from './model'
+import type { Hold } from './hold'
 import type { StageFields } from './stage'
 import type { StreamFields } from './stream'
 import type { LyricStyle } from './style'
@@ -124,6 +125,9 @@ export interface ControlView {
   next: (CueRef & { lines: string[]; section: string; thumb: Snapshot }) | null
   transition: { kind: 'cut' | 'fade'; seconds: number }
   onAir: boolean
+  /** What covers the audience screens, if anything (B, L). */
+  hold: Hold | null
+  logo: { name: string; url: string } | null
   /** Dock order, top to bottom: Overlay, Lower third, Slide, Background. */
   layers: LayerView[]
   screens: ScreenView[]

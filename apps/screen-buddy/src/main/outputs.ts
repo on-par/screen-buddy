@@ -10,6 +10,7 @@ import type { DisplayProvider } from './displays'
 import { apply, HideLowerThird, initialState, statusOf, syncWorld, withNotice, type OpenFile, type ShowState, type World } from './show'
 import { snapshotOf } from './snapshot'
 import { screenSnapshot } from './stage'
+import { withHold } from './hold'
 import { buildView } from './view'
 
 /** Where a screen's output window goes. `covers` means a borderless window over the whole display. */
@@ -51,10 +52,10 @@ export interface Show {
    */
   controlMoved(): void
   /**
-   * File bookkeeping only, never show content: which file the service belongs to, the recent list, the templates, the question the control
-   * window asks and a toast about saving (service-session.ts). Content changes go through `act`.
+   * File bookkeeping only, never show content: which file the service belongs to, the recent list, the templates, the logo kept
+   * from last time, the question the control window asks and a toast about saving (service-session.ts). Content changes go through `act`.
    */
-  setFile(patch: Partial<Pick<ShowState, 'file' | 'recent' | 'templates' | 'ask' | 'notice'>>): void
+  setFile(patch: Partial<Pick<ShowState, 'file' | 'recent' | 'templates' | 'ask' | 'notice' | 'logo'>>): void
   /** Calls `listener` after every change. Returns an unsubscribe. */
   onChange(listener: () => void): () => void
   stop(): void
@@ -238,7 +239,7 @@ export function runShow(
       if (placement && samePlace(placement, output.placement)) continue
       close(screenId)
     }
-    const full = snapshotOf(state.service, state.changedAt, state.appStyle, state.video, clockOffset)
+    const full = withHold(snapshotOf(state.service, state.changedAt, state.appStyle, state.video, clockOffset), state)
     const next = stepCue(state.service, state.selectedItemId, 1)
     for (const [screenId, placement] of wanted) {
       const screen = state.screens.find(s => s.id === screenId)

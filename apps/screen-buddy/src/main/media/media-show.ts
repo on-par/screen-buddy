@@ -208,6 +208,7 @@ export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, u
  * (main's open dialog), so a page can never make the media scheme serve a file the operator did not pick.
  */
 export function pageMayAct(action: unknown, service: Service): boolean {
+  if (isRecord(action) && action['type'] === 'set_logo' && action['file'] !== null) return false
   if (!isRecord(action)) return true
   // Edits in a list would not be looked at one by one here. Only the assistant's gate sends them, from main.
   if (['add_media', 'add_to_bin', 'add_deck', 'apply_edits'].some((type) => type === action['type'])) return false

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { AudioView } from '../../shared/audio'
+import type { ControlView } from '../../shared/view'
+import { LogoSettings } from './LogoSettings'
 import { isSpellingLanguage, SPELLING_LANGUAGES, type SpellingView } from '../../shared/spelling'
 import { warn } from '../../shared/warn'
 import { SoundSettings } from './MediaControls'
@@ -8,7 +10,7 @@ import { Popover } from './parts'
 import { useSpelling } from './spelling/store'
 
 /** Settings for this Mac (⌘,): what is set once, kept out of the way of running a service. */
-export function Settings({ audio, live, onClose }: { audio: AudioView | null; live: boolean; onClose: () => void }) {
+export function Settings({ audio, view, onClose }: { audio: AudioView | null; view: ControlView; onClose: () => void }) {
   const spelling = useSpelling()
   return createPortal(
     <div className="screen-sheet settings">
@@ -17,7 +19,8 @@ export function Settings({ audio, live, onClose }: { audio: AudioView | null; li
           <h3>Settings</h3>
           <button type="button" className="btn" onClick={onClose}>Done</button>
         </header>
-        {audio ? <SoundSettings audio={audio} live={live} /> : <span className="mute">Looking for sound outputs…</span>}
+        {audio ? <SoundSettings audio={audio} live={view.onAir} /> : <span className="mute">Looking for sound outputs…</span>}
+        <LogoSettings view={view} />
         {spelling && <SpellingSettings spelling={spelling} />}
       </Popover>
     </div>,

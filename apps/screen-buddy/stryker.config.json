@@ -6,6 +6,7 @@
   ],
   "mutate": [
     "src/main/cues.ts",
+    "src/main/hold.ts",
     "src/main/show.ts",
     "src/main/snapshot.ts",
     "src/main/stage.ts",
@@ -21,6 +22,7 @@
     "src/main/test-seam.ts",
     "src/main/file-displays.ts",
     "src/shared/keys.ts",
+    "src/shared/hold.ts",
     "src/shared/transition.ts",
     "src/shared/text-fit.ts",
     "src/main/songs.ts",

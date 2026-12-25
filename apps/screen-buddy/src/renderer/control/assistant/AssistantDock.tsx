@@ -1,5 +1,6 @@
 // Everything App renders for the assistant: the panel, the confirm cards, its settings and its shortcuts.
 import { useEffect } from 'react'
+import { hint } from '../../../shared/shortcuts'
 import './assistant.css'
 import { AssistantPanel } from './AssistantPanel'
 import { SettingsDialog } from './AssistantSettings'
@@ -66,7 +67,7 @@ export function AssistantToggle() {
   const waiting = view.cards.length + (view.proposal ? 1 : 0)
   return (
     <button type="button" className="btn assistant-toggle" aria-label={waiting ? `Assistant, ${waiting} waiting` : 'Assistant'} aria-expanded={open}
-      aria-keyshortcuts="Meta+J" title="Assistant (⌘J)" onClick={(event) => {
+      aria-keyshortcuts="Meta+J" title={hint('assistant')} onClick={(event) => {
         togglePanel()
         releaseFocus(event)
       }}>

@@ -8,6 +8,8 @@ import { OwnStyle } from './Build'
 import { useSongImport } from './SongImport'
 import { ScripturePicker } from './ScripturePicker'
 import { act, Popover } from './parts'
+import { SampleButton } from './SampleButton'
+import { hint } from '../../shared/shortcuts'
 import { SpellInput, SpellTextarea } from './spelling/SpellField'
 import { warn } from '../../shared/warn'
 import { draggedMedia } from './media-drag'
@@ -62,7 +64,7 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
     <aside className="order panel" aria-label="Service order">
       <header>
         <h2>Service</h2>
-        <button type="button" className="btn primary" onClick={() => open('add')}>Add item</button>
+        <button type="button" className="btn primary" title="Add a song, text, scripture, media or countdown" onClick={() => open('add')}>Add item</button>
       </header>
       <div className="order-buttons">
         <button className="btn" type="button" onClick={() => open('library')}>Song library</button>
@@ -106,15 +108,18 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
             <small data-kind={i.kind} />
           </button>
         ))}
-        {!view.items.length && <span className="mute">Add a song, text, scripture, media or countdown.</span>}
+        {!view.items.length && <div className="order-empty">
+          <span className="mute">Add a song, text, scripture, media or countdown.</span>
+          <SampleButton />
+        </div>}
       </div>
       {item && <div className="order-buttons">
         <button className="btn" type="button" onClick={() => open('rename')}>Rename</button>
         <button className="btn destructive" type="button" onClick={() => void send({ type: 'delete_item', itemId: item.id })}>Delete</button>
       </div>}
       <div className="order-buttons">
-        <button className="btn" type="button" disabled={!view.canUndo} title="Undo (⌘Z)" onClick={() => void send({ type: 'undo' })}>Undo</button>
-        <button className="btn" type="button" disabled={!view.canRedo} title="Redo (⇧⌘Z)" onClick={() => void send({ type: 'redo' })}>Redo</button>
+        <button className="btn" type="button" disabled={!view.canUndo} title={hint('undo')} onClick={() => void send({ type: 'undo' })}>Undo</button>
+        <button className="btn" type="button" disabled={!view.canRedo} title={hint('redo')} onClick={() => void send({ type: 'redo' })}>Redo</button>
       </div>
       {scripture && <ScripturePicker view={view} onClose={() => setScripture(false)} />}
       {error && !editor && <span role="alert" className="warn-text">{error}</span>}

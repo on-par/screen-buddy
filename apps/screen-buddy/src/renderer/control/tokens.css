@@ -110,7 +110,7 @@
   --toast-width: 520px;
 }
 
-/* Narrow windows, 1280 to 1599 wide (spec 5). */
+/* Narrow windows, 1200 to 1599 wide (spec 5). */
 @media (max-width: 1599px) {
   :root {
     --dock-width: 240px;

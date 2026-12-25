@@ -7,7 +7,7 @@ export const HYMN_WORDS = list(`
   mayst mayest mightst mightest knowest knoweth seest seeth cometh goeth giveth taketh maketh leadeth restoreth
   loveth liveth reigneth believeth saith sayeth sayest speaketh hearest heareth lovest
   o'er e'er ne'er howe'er whate'er whene'er where'er whoe'er whatsoe'er e'en heav'n heav'nly giv'n pow'r pow'rs
-  pow'rful show'rs flow'rs tow'r vict'ry glor'ous ev'ry ev'rything ev'ning ransom'd redeem'd bless'd wand'ring
+  pow'rful show'rs flow'rs tow'r vict'ry glor'ous ev'ry ev'rything ev'ning ransom'd redeem'd bless'd blest wand'ring
   twas tis twill twould twere twixt neath gainst midst amidst whence whither thither hither hence thence wherefore
   wretch hark lo behold yonder ere nigh henceforth evermore forevermore unto betwixt begotten vouchsafe quicken
   hallowed beseech ascribe diadem bulwark verdant fetters dross ebon meet
