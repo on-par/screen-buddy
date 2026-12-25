@@ -1,4 +1,4 @@
-// Scripture references in notes (spec 9.4). The app finds and names references; the Bible text itself is in passage.ts.
+// Scripture references in notes (spec 9.4). The app finds and names references; the Bible text is in resources/bible/, and passage.ts splits it.
 
 /** The 66 books: canonical name, then the other names and abbreviations people write. */
 const BOOKS: [string, ...string[]][] = [
@@ -27,7 +27,7 @@ const BOOKS: [string, ...string[]][] = [
   ['Isaiah', 'Isa'],
   ['Jeremiah', 'Jer'],
   ['Lamentations', 'Lam'],
-  ['Ezekiel', 'Ezek', 'Eze'],
+  ['Ezekiel', 'Ezek', 'Eze', 'Ezk'],
   ['Daniel', 'Dan'],
   ['Hosea', 'Hos'],
   ['Joel'],
@@ -39,7 +39,7 @@ const BOOKS: [string, ...string[]][] = [
   ['Habakkuk', 'Hab'],
   ['Zephaniah', 'Zeph'],
   ['Haggai', 'Hag'],
-  ['Zechariah', 'Zech'],
+  ['Zechariah', 'Zech', 'Zec'],
   ['Malachi', 'Mal'],
   ['Matthew', 'Matt', 'Mt'],
   ['Mark', 'Mk'],
@@ -51,18 +51,18 @@ const BOOKS: [string, ...string[]][] = [
   ['2 Corinthians', 'Cor'],
   ['Galatians', 'Gal'],
   ['Ephesians', 'Eph'],
-  ['Philippians', 'Phil'],
+  ['Philippians', 'Phil', 'Php'],
   ['Colossians', 'Col'],
-  ['1 Thessalonians', 'Thess'],
-  ['2 Thessalonians', 'Thess'],
+  ['1 Thessalonians', 'Thess', 'Thes'],
+  ['2 Thessalonians', 'Thess', 'Thes'],
   ['1 Timothy', 'Tim'],
   ['2 Timothy', 'Tim'],
   ['Titus'],
-  ['Philemon', 'Phlm'],
+  ['Philemon', 'Philem', 'Phlm', 'Phm'],
   ['Hebrews', 'Heb'],
   ['James', 'Jas'],
-  ['1 Peter', 'Pet'],
-  ['2 Peter', 'Pet'],
+  ['1 Peter', 'Pet', 'Pt'],
+  ['2 Peter', 'Pet', 'Pt'],
   ['1 John', 'Jn'],
   ['2 John', 'Jn'],
   ['3 John', 'Jn'],

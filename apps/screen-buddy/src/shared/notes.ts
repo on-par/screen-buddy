@@ -294,15 +294,14 @@ function splitNotes(block: Block, on: boolean): { block: Block | null; notes: st
 export const MAX_CHARS = 140
 const weight = (line: string) => (line.length > 50 ? 2 : 1)
 
-/** A sentence over 140 characters splits at the last ; : or , before the limit, else at the last space; never inside a word. */
+/** A sentence over 140 characters splits at the last ; : or , before the limit (with any closing quote), else at the last space; never inside a word or number. */
 function splitLong(sentence: string): string[] {
   const pieces: string[] = []
   let rest = sentence
   while (rest.length > MAX_CHARS) {
-    const head = rest.slice(0, MAX_CHARS)
-    const mark = Math.max(head.lastIndexOf(';'), head.lastIndexOf(':'), head.lastIndexOf(','))
-    const space = rest.slice(0, MAX_CHARS + 1).lastIndexOf(' ')
-    const cut = mark > 0 ? mark + 1 : space
+    const head = rest.slice(0, MAX_CHARS + 1)
+    const mark = [...head.matchAll(/[;:,]["'”’)\]]*(?=[^\d"'”’)\]])/g)].at(-1)
+    const cut = mark ? mark.index + mark[0].length : head.lastIndexOf(' ')
     if (cut <= 0) break
     pieces.push(rest.slice(0, cut).trim())
     rest = rest.slice(cut).trim()

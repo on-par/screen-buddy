@@ -66,6 +66,11 @@ describe('adding scripture to a service', () => {
 })
 
 describe('the bundled Bible', () => {
+  it('finds books by their common abbreviations', () => {
+    const books = { Ezk: 'Ezekiel', Zec: 'Zechariah', Php: 'Philippians', Phm: 'Philemon', Philem: 'Philemon', '1 Thes': '1 Thessalonians', '2 Thes': '2 Thessalonians', '1 Pt': '1 Peter', '2 Pt': '2 Peter' }
+    for (const [short, book] of Object.entries(books)) expect(findPassage(`${short} 1:3`)).toMatchObject({ title: `${book} 1:3 (BSB)` })
+  })
+
   it('has all 66 books, first verse to last', () => {
     for (const reference of ['Genesis 50:26', 'Psalm 119:176', 'Song of Solomon 8:14', 'Malachi 4:6', 'Matthew 1:1', '3 John 1:14', 'Revelation 22:21']) {
       expect(findPassage(reference)).toMatchObject({ title: `${reference} (BSB)` })
@@ -84,6 +89,7 @@ describe('the bundled Bible', () => {
       const found = findPassage(chapter)
       if (typeof found === 'string') throw new Error(`${chapter}: ${found}`)
       const shown = found.slides.flatMap((s) => s.lines.slice(0, -1)).join('')
+      expect(found.slides.flatMap((s) => s.lines).filter((line) => /^[”’)\]]|^000/.test(line)), chapter).toEqual([])
       expect(shown.replace(/\s/g, ''), chapter).toBe(verses.join('').replace(/\s/g, ''))
     }
   })

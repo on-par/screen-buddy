@@ -104,6 +104,21 @@ describe('splitting a passage into slides', () => {
     })
   })
 
+  it('splits a long verse without cutting a number or stranding a closing quote', () => {
+    const start = 'many '.repeat(24)
+    const long = parseBible([
+      `Mark 1:1\tHe came, and ${start}180,000 men.`,
+      `Mark 1:2\t${start}‘Move there,’ and it will move away.`,
+    ].join('\n'))
+    const linesOf = (typed: string) => {
+      const found = passageOf(long, typed)
+      if (typeof found === 'string') throw new Error(found)
+      return found.slides.map((s) => s.lines[0])
+    }
+    expect(linesOf('Mark 1:1')).toEqual(['He came,', `and ${start}180,000 men.`])
+    expect(linesOf('Mark 1:2')).toEqual([`${start}‘Move there,’`, 'and it will move away.'])
+  })
+
   it('splits a long verse without cutting a word, and repeats its reference', () => {
     const slides = slidesOf('John 2')
     expect(slides.length).toBeGreaterThan(1)
