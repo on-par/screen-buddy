@@ -38,6 +38,7 @@
     "src/shared/audio.ts",
     "src/shared/notes.ts",
     "src/shared/scripture.ts",
+    "src/shared/passage.ts",
     "src/main/notes-read.ts",
     "src/shared/song-import.ts",
     "src/main/song-files.ts"

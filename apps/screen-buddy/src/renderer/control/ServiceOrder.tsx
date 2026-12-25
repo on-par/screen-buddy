@@ -6,6 +6,7 @@ import { Templates } from './Templates'
 import { SongScope, type SongEdit } from './SongScope'
 import { OwnStyle } from './Build'
 import { useSongImport } from './SongImport'
+import { ScripturePicker } from './ScripturePicker'
 import { act, Popover } from './parts'
 import { warn } from '../../shared/warn'
 
@@ -22,6 +23,7 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
   const results = view.library.filter(song => [song.title, song.firstLine].some(value => value.toLowerCase().includes(search)))
   const [editor, setEditor] = useState<Editor | null>(null)
   const [error, setError] = useState('')
+  const [scripture, setScripture] = useState(false)
   const [until, setUntil] = useState(false)
   const item = view.items.find(i => i.id === view.selectedItemId)
   const open = (mode: Editor | null) => {
@@ -91,7 +93,7 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
             <small data-kind={i.kind} />
           </button>
         ))}
-        {!view.items.length && <span className="mute">Add a song, text, media or countdown.</span>}
+        {!view.items.length && <span className="mute">Add a song, text, scripture, media or countdown.</span>}
       </div>
       {item && <div className="order-buttons">
         <button className="btn" type="button" onClick={() => open('rename')}>Rename</button>
@@ -101,6 +103,7 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
         <button className="btn" type="button" disabled={!view.canUndo} title="Undo (⌘Z)" onClick={() => void send({ type: 'undo' })}>Undo</button>
         <button className="btn" type="button" disabled={!view.canRedo} title="Redo (⇧⌘Z)" onClick={() => void send({ type: 'redo' })}>Redo</button>
       </div>
+      {scripture && <ScripturePicker view={view} onClose={() => setScripture(false)} />}
       {error && !editor && <span role="alert" className="warn-text">{error}</span>}
       {editor && <Popover label={editor === 'library' ? 'Song library' : editor === 'rename' ? 'Rename item' : 'Add item'} onClose={() => open(null)}>
         {editor === 'library' ? <>
@@ -122,6 +125,10 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
           <h3>Add item</h3>
           <button type="button" className="row" onClick={() => build('new')}>Song</button>
           <button type="button" className="row" onClick={() => open('text')}>Text</button>
+          <button type="button" className="row" onClick={() => {
+            open(null)
+            setScripture(true)
+          }}>Scripture</button>
           <button type="button" className="row" onClick={() => {
             open(null)
             void window.media.add().then(result => { if (!result.ok) setError(result.error) }, (reason: unknown) => warn('media-add', reason))
