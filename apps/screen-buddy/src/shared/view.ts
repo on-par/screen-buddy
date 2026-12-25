@@ -3,6 +3,7 @@ import type { Item, CueRef, LayerKind, LowerThird, Overlay, SavedLowerThird, Scr
 import type { SlideDesign, Theme } from './design'
 import type { Hold } from './hold'
 import type { StageFields } from './stage'
+import type { Group } from './groups'
 import type { StreamFields } from './stream'
 import type { LyricStyle } from './style'
 import type { NotesDoc } from './notes'
@@ -81,6 +82,8 @@ export interface ItemView {
   kind: Item['kind']
   countdown?: string
   id: string
+  /** The service section it is in, if any. */
+  groupId?: string
   title: string
   cues: CueView[]
   linesPerSlide: 1 | 2 | 3 | 4
@@ -140,9 +143,14 @@ export interface ControlView {
   /** Names of the saved service templates, in alphabetical order. */
   templates: string[]
   items: ItemView[]
+  /** The service's named sections, in order. */
+  groups: Group[]
   selectedItemId: string | null
+  /** The selected section, while no item is selected: new items go into it. */
+  selectedGroupId: string | null
   live: CueRef | null
-  next: (CueRef & { lines: string[]; section: string; thumb: Snapshot }) | null
+  /** `group`: the service section Next goes into, when that is another one. */
+  next: (CueRef & { lines: string[]; section: string; group?: string; thumb: Snapshot }) | null
   transition: { kind: 'cut' | 'fade'; seconds: number }
   onAir: boolean
   /** What covers the audience screens, if anything (B, L). */

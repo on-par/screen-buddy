@@ -6,6 +6,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isOpacity, type Item, type MediaRef, type SavedLowerThird, type Screen, type Service, type SongItem } from '../shared/model'
 import { isPageNumber } from '../shared/deck'
+import { inOrder, type Group } from '../shared/groups'
 import { isVideoEnd, type FileRef, type MediaItem } from '../shared/media'
 import { isMacro } from '../shared/macro'
 import { isStageFields } from '../shared/stage'
@@ -29,9 +30,9 @@ export interface Saved {
 
 /** The file's text. Only what the operator built is kept: nothing is live after a relaunch. */
 export function savedText(state: Pick<ShowState, 'service' | 'appStyle'>): string {
-  const { name, items, style, defaultBackground, ignoredWords, mediaBin, transition, macros } = state.service
+  const { name, items, style, defaultBackground, ignoredWords, mediaBin, transition, groups, macros } = state.service
   const layerOpacity = Object.fromEntries(state.service.layers.map(layer => [layer.kind, layer.opacity]))
-  return JSON.stringify({ version: VERSION, service: { name, items, style, defaultBackground, ignoredWords, mediaBin, transition, layerOpacity, macros }, appStyle: state.appStyle })
+  return JSON.stringify({ version: VERSION, service: { name, items, style, defaultBackground, ignoredWords, mediaBin, transition, layerOpacity, groups, macros }, appStyle: state.appStyle })
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -92,7 +93,7 @@ const isMedia = (value: Record<string, unknown>): value is Record<string, unknow
   isText(value['title']) && typeof value['loop'] === 'boolean' && Array.isArray(value['slides']) && value['slides'].length > 0 && value['slides'].every(isMediaSlide)
 
 function isItem(value: unknown): value is Item {
-  if (!isRecord(value) || !isText(value['id'])) return false
+  if (!isRecord(value) || !isText(value['id']) || (value['groupId'] !== undefined && !isText(value['groupId']))) return false
   switch (value['kind']) {
     case 'countdown': {
       const time = countdownTime(value['seconds'], value['until'])
@@ -101,9 +102,12 @@ function isItem(value: unknown): value is Item {
     case 'text':
     case 'song': return isSong(value)
     case 'media': return isMedia(value)
+    case 'slot': return isText(value['title'])
     default: return false
   }
 }
+
+const isGroup = (value: unknown): value is Group => isRecord(value) && isText(value['id']) && isText(value['name'])
 
 /** The saved service, or why the file can't be used (a short code for the warn line). */
 export function parseSaved(text: string): Saved | string {
@@ -121,12 +125,15 @@ export function savedFrom(data: unknown): Saved | string {
   if (!isRecord(data) || data['version'] !== VERSION) return 'BAD_VERSION'
   const { service, appStyle } = data
   if (!isRecord(service) || !isText(service['name']) || !listOf(service['items'], isItem)) return 'BAD_SERVICE'
-  const { name, items, style, defaultBackground, ignoredWords, mediaBin, macros } = service
+  const { name, items, style, defaultBackground, ignoredWords, mediaBin, groups = [], macros } = service
   const transition = service['transition']
   const fade = isRecord(transition) && transition['kind'] === 'fade' && typeof transition['seconds'] === 'number' &&
     transition['seconds'] >= 0 && transition['seconds'] <= 2 ? { kind: 'fade' as const, seconds: transition['seconds'] } : null
   if (mediaBin !== undefined && !listOf(mediaBin, isBinMedia)) return 'BAD_SERVICE'
   if (new Set(items.map((i) => i.id)).size !== items.length) return 'BAD_SERVICE'
+  if (!listOf(groups, isGroup)) return 'BAD_SERVICE'
+  const groupIds = new Set(groups.map((g) => g.id))
+  if (groupIds.size !== groups.length || items.some((i) => i.groupId !== undefined && !groupIds.has(i.groupId))) return 'BAD_SERVICE'
   if (!isStyle(style) || (defaultBackground !== undefined && !isSpec(defaultBackground)) || !isStyle(appStyle)) return 'BAD_STYLE'
   if (ignoredWords !== undefined && !isTextList(ignoredWords)) return 'BAD_SERVICE'
   if (macros !== undefined && (!listOf(macros, isMacro) || new Set(macros.map((m) => m.id)).size !== macros.length)) return 'BAD_MACROS'
@@ -141,8 +148,8 @@ export function savedFrom(data: unknown): Saved | string {
   }
   return {
     service: {
-      ...base, name, items, ...(fade && { transition: fade }), ...(style ? { style } : {}), ...(defaultBackground ? { defaultBackground } : {}),
-      ...(ignoredWords ? { ignoredWords } : {}), ...(mediaBin?.length ? { mediaBin } : {}), ...(macros ? { macros } : {}),
+      ...base, name, items: inOrder(items, groups), ...(fade && { transition: fade }), ...(style ? { style } : {}), ...(defaultBackground ? { defaultBackground } : {}),
+      ...(ignoredWords ? { ignoredWords } : {}), ...(mediaBin?.length ? { mediaBin } : {}), ...(groups.length ? { groups } : {}), ...(macros ? { macros } : {}),
     },
     appStyle: appStyle ?? {},
   }

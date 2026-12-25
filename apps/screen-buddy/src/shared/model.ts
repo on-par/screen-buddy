@@ -1,6 +1,7 @@
 import type { LyricStyle, ResolvedStyle } from './style'
 import type { Hold } from './hold'
 import type { StageFields } from './stage'
+import type { Group } from './groups'
 import type { DesignElement, SlideDesign } from './design'
 import type { Macro, MacroInput } from './macro'
 import type { Band, StreamFields } from './stream'
@@ -86,7 +87,15 @@ export type CountdownItem = { kind: 'countdown'; id: string; title: string } & (
   | { mode: 'until'; until: string }
 )
 
-export type Item = SongItem | TextItem | MediaItem | CountdownItem
+/** A place kept for something that changes each week ("Opening song"). It has no cues, so Next passes it by. */
+export interface SlotItem {
+  kind: 'slot'
+  id: string
+  title: string
+}
+
+/** `groupId`: the named section of the service it is in (issue 14). */
+export type Item = (SongItem | TextItem | MediaItem | CountdownItem | SlotItem) & { groupId?: string }
 
 export type Layer =
   | { kind: 'background'; content: BackgroundSpec | null; cleared: boolean; opacity: number }
@@ -128,6 +137,8 @@ export interface Service {
   id: string
   name: string
   items: Item[]
+  /** Named sections (Worship, Sermon), in order. `items` is always in play order: ungrouped first, then group by group. */
+  groups?: Group[]
   transition: { kind: 'cut' | 'fade'; seconds: number }
   /** Fixed order: background, slide, lowerThird, overlay. */
   layers: Layer[]
@@ -221,6 +232,16 @@ export type Action =
   | { type: 'go_live' }
   | { type: 'end_show' }
   | { type: 'select_item'; itemId: string }
+  /** Selects a section of the service: new items go at its end. */
+  | { type: 'select_group'; groupId: string }
+  /** A new section: empty, after the last one, or with its heading just above the item `from`. */
+  | { type: 'add_group'; name: string; from?: string }
+  | { type: 'rename_group'; groupId: string; name: string }
+  | { type: 'move_group'; groupId: string; before: string | null }
+  /** Takes away the heading only. Its items join the section above. */
+  | { type: 'delete_group'; groupId: string }
+  /** An empty slot. The next item added while it is selected takes its place. */
+  | { type: 'add_slot'; title: string; after?: string }
   | { type: 'go_to_cue'; itemId: string; cueIndex: number }
   | { type: 'next' }
   | { type: 'prev' }
@@ -239,14 +260,15 @@ export type Action =
   | { type: 'add_text_item'; title: string; text: string; after?: string }
   | { type: 'import_notes'; name: string; text?: string; format?: 'txt' | 'md' | 'pdf' | 'paste'; paragraphs?: DocxParagraph[]; skipped?: Partial<Skipped> }
   | { type: 'close_notes' }
-  | { type: 'add_notes'; items: NotesItemInput[]; after?: string }
+  /** `after` null: the end of the service, or of the selected section. */
+  | { type: 'add_notes'; items: NotesItemInput[]; after?: string | null }
   /** Adds a Bible passage, found and split in main (passage.ts), as a text item. Never changes what is live. */
   | { type: 'add_scripture'; reference: string; after?: string }
   | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4 }
   /** Clears the mark on unverified lyrics: these slides, or the whole song. The operator only. */
   | { type: 'mark_lyrics_reviewed'; documentId?: number; itemId: string; slideIds?: string[] }
   /** Several edits of the service as one step: all of them or none, and one Undo. `from` is the item new ones go after. */
-  | { type: 'apply_edits'; from: string | null; actions: Action[] }
+  | { type: 'apply_edits'; from: string | null; fromGroup?: string | null; actions: Action[] }
   | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[] }
   | { type: 'delete_slide'; documentId?: number; itemId: string; slideId: string }
   | { type: 'fix_spelling'; documentId?: number; fixes: SpellingFix[] }
@@ -264,7 +286,8 @@ export type Action =
   | { type: 'delete_theme'; id: string }
   | { type: 'set_arrangement'; scope?: 'service' | 'library'; itemId: string; sectionIds: string[] }
   | { type: 'rename_item'; scope?: 'service' | 'library'; itemId: string; title: string }
-  | { type: 'move_item'; itemId: string; before: string | null }
+  /** Before another item, or to the end (null) of `groupId`. Without `groupId` it follows the item it goes before; null is no section. */
+  | { type: 'move_item'; itemId: string; before: string | null; groupId?: string | null }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'delete_item'; itemId: string }

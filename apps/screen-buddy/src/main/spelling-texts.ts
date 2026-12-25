@@ -5,6 +5,7 @@ import type { SpellingFix, SpellingPlace } from '../shared/check-service'
 import { retitled } from '../shared/deck'
 import { wordsToCheck } from '../shared/spelling'
 import { stepCue } from './cues'
+import { startItemId } from './groups'
 import type { ShowState } from './show'
 import { fieldsOf, nextStageItem } from './stage'
 import { isBibleText } from './bible'
@@ -36,6 +37,7 @@ export const isScripture = (references: string[], text: string): boolean => refe
 export function serviceTexts(service: Service): ServiceText[] {
   const texts: ServiceText[] = []
   for (const item of service.items) {
+    if (item.kind === 'slot') continue // only the operator sees what an empty slot is for
     if (!isFileTitle(item)) texts.push({ place: { at: 'title', itemId: item.id }, text: item.title, location: `${item.title} · title`, references: [] })
     if (item.kind !== 'song' && item.kind !== 'text') continue
     for (const section of item.sections) {
@@ -122,7 +124,7 @@ export function liveWords(state: ShowState): (place: SpellingPlace) => boolean {
   if (!state.onAir) return () => false
   const { service } = state
   const stages = state.screens.filter((s) => s.layout === 'stage').map(fieldsOf)
-  const next = stages.length ? stepCue(service, state.selectedItemId, 1) : null
+  const next = stages.length ? stepCue(service, startItemId(state), 1) : null
   const upcoming = stages.some((s) => s.next) ? next : null
   const titles = new Set<string>()
   const after = stages.some((s) => s.nextItem) && nextStageItem(state, next)

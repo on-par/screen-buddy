@@ -6,6 +6,7 @@ import type { LyricStyle } from '../shared/style'
 import type { ControlView } from '../shared/view'
 import { warn } from '../shared/warn'
 import { stepCue } from './cues'
+import { startItemId } from './groups'
 import { endOfCue } from './media/media-show'
 import { isMacroInput, type MacroRehearsal } from '../shared/macro'
 import { MacroDue, MediaEnded, TimerFinished } from './macros'
@@ -279,7 +280,7 @@ export function runShow(
       close(screenId)
     }
     const full = withHold(snapshotOf(state.service, state.changedAt, state.appStyle, state.video, clockOffset), state)
-    const next = stepCue(state.service, state.selectedItemId, 1)
+    const next = stepCue(state.service, startItemId(state), 1)
     for (const [screenId, placement] of wanted) {
       const screen = state.screens.find(s => s.id === screenId)
       if (!screen) continue

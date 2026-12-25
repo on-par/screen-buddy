@@ -314,7 +314,7 @@ export function ReviewSheet({ view, doc, onSong, onAdded }: { view: ControlView;
   const summary = summaryOf(draft)
   const notices = noticesOf(draft)
   const add = async () => {
-    const result = await act({ type: 'add_notes', items: addInput(draft), ...(after ? { after } : {}) })
+    const result = await act({ type: 'add_notes', items: addInput(draft), after: after || null })
     if (result && !result.ok) setError(result.error)
     else if (result) onAdded()
   }
@@ -388,8 +388,8 @@ export function ReviewSheet({ view, doc, onSong, onAdded }: { view: ControlView;
               <label className="add-after">
                 Add after
                 <select value={after} onChange={(e) => setAfter(e.target.value)}>
-                  <option value="">End of service</option>
-                  {view.items.map((i) => <option key={i.id} value={i.id}>{i.title}</option>)}
+                  <option value="">End of {view.groups.find((g) => g.id === view.selectedGroupId)?.name ?? 'service'}</option>
+                  {view.items.map((i) => <option key={i.id} value={i.id}>{i.title}{i.kind === 'slot' && ' (fills the empty slot)'}</option>)}
                 </select>
               </label>
               <div className="summary panel">{summary.text}</div>

@@ -127,7 +127,7 @@ function usedMedia(service: Service, deckPages = true): Map<string, BinMedia> {
     if (item.kind === 'media') for (const slide of item.slides) {
       if (deckPages || slide.page === undefined) add(slide.content.media, slide.duration ?? null)
     }
-    else if (item.kind !== 'countdown') {
+    else if ('sections' in item) {
       if (item.background) add(fromSpec(backgroundFor(service, item)))
       for (const slide of item.sections.flatMap((s) => s.slides)) {
         add(fromSpec(slide.background))
@@ -194,7 +194,8 @@ export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, u
   add_media: isBinMedia,
   add_to_bin: isBinMedia,
   remove_from_bin: (a) => isText(a['path']),
-  add_bin_cue: (a) => isText(a['path']) && (a['before'] === undefined || a['before'] === null || isText(a['before'])),
+  add_bin_cue: (a) => isText(a['path']) && (a['before'] === undefined || a['before'] === null || isText(a['before'])) &&
+    (a['groupId'] === undefined || isText(a['groupId'])),
   set_slide_background: (a) => isText(a['itemId']) && isText(a['slideId']) && (a['spec'] === null || isSpec(a['spec'])),
   add_deck: (a) => isText(a['title']) && (a['after'] === null || isText(a['after'])) && Array.isArray(a['pages']) && a['pages'].every(isDeckPage),
   set_item_background: (a) => isText(a['itemId']) && (a['spec'] === null || isSpec(a['spec'])),

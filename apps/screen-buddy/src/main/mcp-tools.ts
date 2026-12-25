@@ -7,6 +7,7 @@ import { positionAt } from '../shared/media'
 import { overlayText } from '../shared/overlay'
 import { videoView } from './media/media-view'
 import { cuesOf, stepCue } from './cues'
+import { startItemId } from './groups'
 import { musicStatus } from './media/music'
 import { slideLines } from './media/media-show'
 import type { DesignElement } from '../shared/design'
@@ -48,9 +49,15 @@ function tool(name: string, description: string, readOnlyHint: boolean, properti
 }
 
 export const tools = [
-  tool('get_show', 'Read on-air status, last cue, next cue, layers and service order.', true),
+  tool('get_show', 'Read on-air status, last cue, next cue, layers and service order with its sections.', true),
   tool('list_screens', 'Read output layouts and connection status, and detected non-operator displays.', true),
   tool('list_cues', 'Read one item’s cues in play order, including repeated sections and zero-based indices.', true, { itemId: itemIdSchema }),
+  tool('select_item', 'Choose the item that new items are added after. If it is an empty slot, the next song, text or passage added takes its place. Takes nothing live.', false, { itemId: itemIdSchema }),
+  tool('add_section', 'Add an empty named section, such as Worship or Sermon, at the end of the service and select it. Items added next go into it.', false, { name: requiredLine }),
+  tool('add_empty_slot', 'Add a named empty slot after the selection and select it. It never shows on screen, and next skips it.', false, { title: requiredLine }),
+  tool('move_to_section', 'Move an item to the end of a section. What is live stays live, but the next cue may change.', false, {
+    itemId: itemIdSchema, sectionId: { type: 'string', minLength: 1, description: 'Section ID from get_show.' },
+  }),
   tool('check_service', 'Check the service before going live, without changing it. Lists misspelled words with suggestions, missing or unplayable media, text that is too long, empty slides, screens with no display, and lyrics you added or changed that the operator has not reviewed.', true),
   tool('search_library', 'Find songs by title or first line. Use an empty query to list all songs.', true, { query: line }),
   tool('add_library_song', 'Insert a library song after the selection and select it without taking it live.', false, {
@@ -164,7 +171,7 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
   switch (toolName) {
     case 'get_show': {
       const { onAir, service, selectedItemId } = show.state()
-      const next = stepCue(service, selectedItemId, 1)
+      const next = stepCue(service, startItemId(show.state()), 1)
       const media = videoView(show.state())
       const overlay = service.layers.find(candidate => candidate.kind === 'overlay')?.content
       const now = Date.now()
@@ -181,7 +188,8 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
           ? { remaining: overlayText(overlay, now), paused: overlay.pausedAt !== undefined, until: overlay.until } : null,
         next: next && { itemId: next.itemId, cueIndex: next.cueIndex },
         layers: service.layers.map(({ kind, cleared, content }) => ({ kind, cleared, empty: content === null })),
-        items: service.items.map(({ id, kind, title }) => ({ itemId: id, kind, title })),
+        sections: show.view().groups.map(({ id, name }) => ({ sectionId: id, name })),
+        items: service.items.map(({ id, kind, title, groupId }) => ({ itemId: id, kind, title, ...(groupId && { sectionId: groupId }) })),
       })
     }
     case 'check_service':
@@ -224,6 +232,16 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
       const result = show.act({ ...args, type: toolName }, 'assistant')
       return result.ok ? success({ itemId: show.state().selectedItemId }) : failure(result.error)
     }
+    case 'add_section': {
+      const result = show.act({ type: 'add_group', name: args.name }, 'assistant')
+      return result.ok ? success({ sectionId: show.view().selectedGroupId }) : failure(result.error)
+    }
+    case 'add_empty_slot': {
+      const result = show.act({ type: 'add_slot', title: args.title }, 'assistant')
+      return result.ok ? success({ itemId: show.state().selectedItemId }) : failure(result.error)
+    }
+    case 'move_to_section':
+      return act({ type: 'move_item', itemId, before: null, groupId: args.sectionId })
     case 'list_themes':
       return success(show.state().themes.map(({ id, name, elements }) => ({
         themeId: id, name, fields: textFields(elements).map(e => e.name), pictures: elements.flatMap(e => (e.kind === 'picture' && !e.fixed ? [e.name] : [])),
@@ -292,6 +310,7 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
       return act({ type: toolName, text: args.text, screenId: null, ...(args.seconds !== 0 && { seconds: args.seconds }) })
     case 'set_stream_running':
     case 'clear_stage_message':
+    case 'select_item':
     case 'run_macro':
     case 'stop_macro':
     case 'set_countdown_paused':

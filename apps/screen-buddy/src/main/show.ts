@@ -14,12 +14,14 @@ import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, LowerThird,
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { songIdentity, keepLooks, catalogSong, copySong, countdownTime, insertAfter, keepsLines, librarySlides, sameSplit, songFromLyrics, withoutSlide, withSlideLines, withSlides } from './songs'
 import { slideText } from '../shared/slide-draft'
+import type { Group } from '../shared/groups'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
 import { pageName, retitled } from '../shared/deck'
 import type { BackgroundSpec, MediaItem, MusicPlayback, VideoPlayback } from '../shared/media'
 import { applyMedia, backgroundFor, backgroundUnder, endOfCue, followBackground, isAudioCue, MEDIA_SHAPES, returningBackground, sameBackground, shownBackground, videoForCue } from './media/media-show'
 import { settleMusic } from './media/music'
+import { applyGroup, moveItem, placeAdded, startItemId, withGroups } from './groups'
 import { isMacroInput, macroItemIds, type MacroInput, type MacroRehearsal } from '../shared/macro'
 import { afterAction, applyMacro, isFreeId, MacroDue, MediaEnded, mediaEnded, noMacros, rehearse, renameInMacros, resumeMacro, runMacro, TimerFinished, timerFinished, type MacroState } from './macros'
 import { findPassage } from './bible'
@@ -61,6 +63,8 @@ export interface ShowState {
   lostSince: Record<string, number>
   onAir: boolean
   selectedItemId: string | null
+  /** The section last selected; it counts only while no item is selected (`selectedGroup`). */
+  selectedGroupId: string | null
   world: World
   /** The latest message for the operator; a new id means a new toast. `undo` offers Undo on it (spec 9.5). */
   notice: { id: number; text: string; undo?: boolean } | null
@@ -142,6 +146,7 @@ export function initialState(service: Service, world: World, now: number, appSty
     lostSince: {},
     onAir: false,
     selectedItemId: service.items[0]?.id ?? null,
+    selectedGroupId: service.groups?.[0]?.id ?? null,
     world,
     notice: null,
     changedAt: now,
@@ -344,7 +349,7 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   add_text_item: (a) => isText(a['title']) && isText(a['text']) && (a['after'] === undefined || isText(a['after'])),
   import_notes: (a) => isText(a['name']),
   close_notes: () => true,
-  add_notes: (a) => Array.isArray(a['items']) && a['items'].every(isNotesItem) && (a['after'] === undefined || isText(a['after'])),
+  add_notes: (a) => Array.isArray(a['items']) && a['items'].every(isNotesItem) && (a['after'] === undefined || a['after'] === null || isText(a['after'])),
   add_scripture: (a) => isText(a['reference']) && (a['after'] === undefined || isText(a['after'])),
   add_library_song: (a) => isText(a['libraryId']),
   add_song_from_lyrics: (a) =>
@@ -357,7 +362,7 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
     (song['credits'] === undefined || isCredits(song['credits']))),
   edit_lyrics: (a) => (a['scope'] === 'service' || a['scope'] === 'library') && isText(a['itemId']) &&
     isText(a['lyrics']) && LINES.includes(a['linesPerSlide']),
-  apply_edits: (a) => (a['from'] === null || isText(a['from'])) && Array.isArray(a['actions']) && a['actions'].every((one) => isRecord(one) && EDITS.has(one['type'])),
+  apply_edits: (a) => (a['from'] === null || isText(a['from'])) && (a['fromGroup'] === undefined || a['fromGroup'] === null || isText(a['fromGroup'])) && Array.isArray(a['actions']) && a['actions'].every((one) => isRecord(one) && EDITS.has(one['type'])),
   update_slide: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isText(a['slideId']) && isTextList(a['lines']),
   delete_slide: (a) => isText(a['itemId']) && isText(a['slideId']),
   fix_spelling: isFixAction,
@@ -368,7 +373,14 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   undo: () => true,
   redo: () => true,
   rename_item: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isText(a['title']),
-  move_item: (a) => isText(a['itemId']) && (a['before'] === null || isText(a['before'])),
+  move_item: (a) => isText(a['itemId']) && (a['before'] === null || isText(a['before'])) &&
+    (a['groupId'] === undefined || a['groupId'] === null || isText(a['groupId'])),
+  select_group: (a) => isText(a['groupId']),
+  add_group: (a) => isText(a['name']) && (a['from'] === undefined || isText(a['from'])),
+  rename_group: (a) => isText(a['groupId']) && isText(a['name']),
+  move_group: (a) => isText(a['groupId']) && (a['before'] === null || isText(a['before'])),
+  delete_group: (a) => isText(a['groupId']),
+  add_slot: (a) => isText(a['title']) && (a['after'] === undefined || isText(a['after'])),
   delete_item: (a) => isText(a['itemId']),
   set_lyric_style: isStyleAction,
   reset_lyric_style: isStyleAction,
@@ -433,11 +445,12 @@ function performOne(state: ShowState, input: unknown, now: number, open: OpenFil
 }
 
 /** What a finished media cue does by its own At end setting: nothing when it holds the last frame. */
-function atEnd({ service, selectedItemId }: ShowState, { video }: MediaEnded): Action | null {
+function atEnd(state: ShowState, { video }: MediaEnded): Action | null {
+  const { service } = state
   const mode = endOfCue(service, video)
   if (mode === 'clear') return { type: 'clear_layer', layer: 'slide' }
   if (mode !== 'advance') return null
-  return { type: stepCue(service, selectedItemId, 1) ? 'next' : 'pause_video' } // Last cue: hold the last frame.
+  return { type: stepCue(service, startItemId(state), 1) ? 'next' : 'pause_video' } // Last cue: hold the last frame.
 }
 
 /** What a macro would do now. The show stays as it is. */
@@ -457,8 +470,9 @@ function applyAction(state: ShowState, input: unknown, now: number, open: OpenFi
   if (action?.type === 'undo' || action?.type === 'redo') return travel(state, action.type, now)
   if (action?.type === 'create_service' || action?.type === 'open_service') return replaceService(state, action, now, open)
   if (action?.type === 'apply_edits') return applyEdits(state, action, now, by)
-  const result = perform(state, action, now)
-  if (!result.ok) return result
+  const performed = perform(state, action, now)
+  if (!performed.ok) return performed
+  const result = { ...performed, state: placeAdded(state, performed.state, action) }
   if (result.state.screens !== state.screens) {
     return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), { screens: state.screens }], redo: [] } }
   }
@@ -473,7 +487,7 @@ function applyAction(state: ShowState, input: unknown, now: number, open: OpenFi
     if (graphic) return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), { graphic }], redo: [] } }
   }
   if (action?.type === 'fix_spelling') return result
-  if (result.state.service.items === state.service.items) return result
+  if (result.state.service.items === state.service.items && result.state.service.groups === state.service.groups) return result
   if (result.state.library !== state.library && result.state.library.length === state.library.length) {
     const identities = result.state.library.map(songIdentity)
     if (new Set(identities).size !== identities.length) return fail('That song is already in the library. Choose This service only.')
@@ -482,8 +496,8 @@ function applyAction(state: ShowState, input: unknown, now: number, open: OpenFi
 }
 
 /** All of the edits or none, with one checkpoint for them together. */
-function applyEdits(state: ShowState, { from, actions }: Extract<Action, { type: 'apply_edits' }>, now: number, by: Author): Applied {
-  let next = { ...state, selectedItemId: from }
+function applyEdits(state: ShowState, { from, fromGroup = null, actions }: Extract<Action, { type: 'apply_edits' }>, now: number, by: Author): Applied {
+  let next = { ...state, selectedItemId: from, selectedGroupId: fromGroup }
   for (const action of actions) {
     const applied = apply(next, action, now, cannotRead, by)
     if (!applied.ok) return applied
@@ -491,9 +505,11 @@ function applyEdits(state: ShowState, { from, actions }: Extract<Action, { type:
   }
   if (next.service.items === state.service.items) return { ok: true, state }
   // A new item is selected, as always. Edits alone leave the operator's selection, and so their next cue, where it is.
-  const added = !state.service.items.some((i) => i.id === next.selectedItemId)
-  const kept = next.service.items.some((i) => i.id === state.selectedItemId)
-  return { ok: true, state: { ...next, selectedItemId: !added && kept ? state.selectedItemId : next.selectedItemId, undo: [...state.undo.slice(-99), checkpoint(state)], redo: [] } }
+  const added = next.selectedItemId !== null && !state.service.items.some((i) => i.id === next.selectedItemId)
+  // No item selected means a section is, and edits never take one away.
+  const kept = state.selectedItemId === null || next.service.items.some((i) => i.id === state.selectedItemId)
+  const { selectedItemId, selectedGroupId } = !added && kept ? state : next
+  return { ok: true, state: { ...next, selectedItemId, selectedGroupId, undo: [...state.undo.slice(-99), checkpoint(state)], redo: [] } }
 }
 
 type Edit = ItemEditState | { graphic: Layer } | { screens: Screen[] } | { cleared: Partial<Record<LayerKind, boolean>> }
@@ -505,13 +521,16 @@ function clearedFlags(layers: Service['layers']): Edit {
 interface ItemEditState {
   library: SongItem[]
   items: Item[]
+  groups: Group[]
   selectedItemId: string | null
+  selectedGroupId: string | null
   /** The Lower third or Overlay as it was, when a spelling fix changed its words. */
   spelling?: { places: SpellingPlace[]; graphics: Layer[] }
 }
 
 function checkpoint(state: ShowState): ItemEditState {
-  return { library: state.library, items: state.service.items, selectedItemId: state.selectedItemId }
+  const { service, library, selectedItemId, selectedGroupId } = state
+  return { library, items: service.items, groups: service.groups ?? [], selectedItemId, selectedGroupId }
 }
 
 /** A deck's pages carry its title; a rename alone does not change the picture. */
@@ -528,7 +547,7 @@ function samePicture(current: Item, restored: Item | undefined, slideId: string 
   if (current.kind === 'media') {
     return restored?.kind === 'media' && pictures(restored) === pictures(current)
   }
-  if (current.kind === 'countdown' || restored?.kind !== current.kind) return false
+  if (current.kind === 'countdown' || current.kind === 'slot' || restored?.kind !== current.kind) return false
   return drawn(slideIn(current, slideId)) === drawn(slideIn(restored, slideId)) && current.style === restored.style && current.background === restored.background
 }
 
@@ -584,7 +603,7 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
     [direction]: state[direction].slice(0, -1),
     [other]: [...state[other], reverse],
     service: {
-      ...service, items: target.items, live,
+      ...withGroups(service, target.items, target.groups), live,
       // Only the words go back: opacity and clearing are not part of a spelling fix.
       ...(spelling && { layers: service.layers.map((l) => {
         const was = spelling.graphics.find((g) => g.kind === l.kind)
@@ -592,6 +611,7 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
       }) }),
     },
     selectedItemId: target.selectedItemId,
+    selectedGroupId: target.selectedGroupId,
     library: state.library.map((song, index) => target.library[index] ?? song),
     changedAt: now,
   }
@@ -698,13 +718,23 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     case 'select_item':
       if (!state.service.items.some((i) => i.id === action.itemId)) return fail('No such item.')
       return { ok: true, state: { ...state, selectedItemId: action.itemId } }
+    case 'select_group':
+    case 'add_group':
+    case 'rename_group':
+    case 'move_group':
+    case 'delete_group': {
+      const next = applyGroup(state, action)
+      return typeof next === 'string' ? fail(next) : { ok: true, state: next }
+    }
+    case 'add_slot':
+      return addItem(state, { kind: 'slot', id: nextId(state, 'slot'), title: action.title.trim() || 'Empty slot' }, action.after)
     case 'go_to_cue': {
       const cue = findCue(state.service, action)
       return cue ? { ok: true, state: goToCue(state, cue, now) } : fail('No such cue.')
     }
     case 'next':
     case 'prev': {
-      const cue = stepCue(state.service, state.selectedItemId, action.type === 'next' ? 1 : -1)
+      const cue = stepCue(state.service, startItemId(state), action.type === 'next' ? 1 : -1)
       if (!cue) return fail(action.type === 'next' ? 'End of service' : 'Start of service')
       return { ok: true, state: goToCue(state, cue, now) }
     }
@@ -932,7 +962,7 @@ function importSongs(state: ShowState, action: Extract<Action, { type: 'import_s
 /** Spec 9.5 Add: one text item per chosen draft item, after `after`; the first is selected and the toast offers Undo. */
 function addNotes(state: ShowState, action: Extract<Action, { type: 'add_notes' }>): Applied {
   let next = state
-  let after = action.after ?? state.selectedItemId ?? undefined
+  let after = (action.after === null ? state.service.items.at(-1)?.id : action.after ?? state.selectedItemId) ?? undefined
   let first: string | null = null
   let slides = 0
   const titles: string[] = []
@@ -1067,11 +1097,8 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
     }
     case 'move_item': {
       if (action.before === item.id) return { ok: true, state }
-      const reordered = items.filter(i => i !== item)
-      const index = action.before === null ? reordered.length : reordered.findIndex(i => i.id === action.before)
-      if (index < 0) return fail('No such item.')
-      reordered.splice(index, 0, item)
-      return { ok: true, state: { ...state, service: { ...state.service, items: reordered } } }
+      const service = moveItem(state.service, item, action.before, action.groupId)
+      return typeof service === 'string' ? fail(service) : { ok: true, state: { ...state, service } }
     }
     case 'edit_lyrics': {
       if (item.kind !== 'song') return fail('Only songs have lyrics to edit.')
@@ -1137,15 +1164,18 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       if (isLive && state.onAir) return fail('That item is on screen. Take another cue first.')
       const deleted = withItem(null, state.service.live.itemId === item.id ? { itemId: null, cueIndex: null } : state.service.live)
       const at = items.indexOf(item)
-      const selectedItemId =
-        state.selectedItemId === item.id ? (items[at + 1] ?? items[at - 1] ?? null)?.id ?? null : state.selectedItemId
+      const near = [items[at + 1], items[at - 1]].filter((i) => i !== undefined)
+      // The last item of a section leaves its section selected, so what is added next still goes there.
+      const beside = near.find((i) => i.groupId === item.groupId) ?? (item.groupId === undefined ? near[0] : undefined)
+      const selection = state.selectedItemId !== item.id ? {}
+        : { selectedItemId: beside?.id ?? null, selectedGroupId: item.groupId ?? state.selectedGroupId }
       const shown = isLive
         ? setLayer(deleted.service, 'slide', (l) => ({ kind: 'slide', content: null, cleared: l.cleared, opacity: l.opacity }))
         : deleted.service
       // A deleted countdown leaves the Overlay, so a later item can never take over its place on screen.
       const service = setLayer(shown, 'overlay', l => l.kind === 'overlay' && l.content?.type === 'countdown' && l.content.itemId === item.id
         ? { ...l, content: null } : l)
-      return { ok: true, state: { ...deleted, service, selectedItemId, video: isLive ? null : deleted.video } }
+      return { ok: true, state: { ...deleted, service, ...selection, video: isLive ? null : deleted.video } }
     }
   }
 }

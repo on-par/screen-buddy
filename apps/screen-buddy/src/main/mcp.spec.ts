@@ -91,6 +91,34 @@ describe('local MCP', () => {
     expect(JSON.parse(ok.body)).toEqual({ jsonrpc: '2.0', id: 1, result: {} })
   })
 
+  it('plans a service in sections, fills an empty slot and moves items, with nothing going live', async () => {
+    const { mcp, show } = setUp()
+    stop = mcp.stop
+    await mcp.enable(true)
+    const headers = { Host: '127.0.0.1:7412', Authorization: `Bearer ${String(mcp.credential('token'))}`, 'Content-Type': 'application/json' }
+    const run = async (name: string, args: Record<string, unknown> = {}): Promise<unknown> => {
+      let text = ''
+      JSON.parse((await send(headers, call(1, name, args))).body, (key, value: unknown) => {
+        if (key === 'text') text = String(value)
+        return value
+      })
+      const answer: unknown = JSON.parse(text)
+      return answer
+    }
+    expect(await run('add_section', { name: 'Worship' })).toEqual({ sectionId: 'group-1' })
+    expect(await run('add_empty_slot', { title: 'Opening song' })).toEqual({ itemId: 'slot-1' })
+    expect(await run('add_section', { name: 'Response' })).toEqual({ sectionId: 'group-2' })
+    expect(await run('select_item', { itemId: 'slot-1' })).toEqual({ ok: true })
+    const itemId = 'song-1'
+    expect(await run('add_song_from_lyrics', { title: 'Grace', lyrics: 'Amazing', linesPerSlide: 2 })).toEqual({ itemId })
+    const sections = [{ sectionId: 'group-1', name: 'Worship' }, { sectionId: 'group-2', name: 'Response' }]
+    expect(await run('get_show')).toMatchObject({ sections, items: [{ itemId, title: 'Grace', sectionId: 'group-1' }] })
+    expect(await run('move_to_section', { itemId, sectionId: 'group-2' })).toEqual({ ok: true })
+    expect(await run('get_show')).toMatchObject({ items: [{ itemId, sectionId: 'group-2' }], live: { itemId: null } })
+    expect(show.state().service.items).toHaveLength(1)
+    expect((await send(headers, call(1, 'move_to_section', { itemId, sectionId: 'gone' }))).body).toContain('No such section.')
+  })
+
   it('runs tools against the show, never from a notification, and stops answering once turned off', async () => {
     const { show, mcp } = setUp()
     stop = mcp.stop

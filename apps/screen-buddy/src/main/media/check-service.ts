@@ -22,7 +22,7 @@ export function mediaFiles(service: Service) {
   for (const item of service.items) {
     if (item.kind === 'media') {
       for (const slide of item.slides) add(slide.content.media, item.title, item.id)
-    } else if (item.kind !== 'countdown') {
+    } else if ('sections' in item) {
       if (item.background && 'media' in item.background) background(item.background, item.title, item.id)
       else if (item.background?.type === 'file') add(item.background, item.title, item.id)
       for (const slide of item.sections.flatMap(section => section.slides)) {

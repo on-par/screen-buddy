@@ -2,6 +2,7 @@ import { clockText, mediaUrl } from '../shared/media'
 import type { Item, Layer, LayerKind, Snapshot, SnapshotLayer, SongItem, TextItem } from '../shared/model'
 import type { ControlView, ItemView, LayerView, ScreenView } from '../shared/view'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
+import { selectedGroup, startItemId } from './groups'
 import { joinNames, statusOf, type ShowState } from './show'
 import { layersFor, slideLayer, snapshotOf, visibleLayers } from './snapshot'
 import { fieldsOf, screenSnapshot } from './stage'
@@ -144,13 +145,14 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const own = selected?.kind === 'song' && selected.background ? backgroundFor(service, selected) : undefined
   const standard = service.defaultBackground ?? THEME_BACKGROUND
   const snapshot = withHold(snapshotOf(service, state.changedAt, state.appStyle, state.video, clockOffset), state)
-  const next = stepCue(service, state.selectedItemId, 1)
+  const next = stepCue(service, startItemId(state), 1)
   const screens = state.screens.map((s) => screenView(state, screenSnapshot(state, snapshot, next, s), s))
   const lostCount = screens.filter((s) => s.status === 'lost').length
   const { itemId, cueIndex } = service.live
   const liveItem = service.items.find(i => i.id === itemId)
   const media = liveItem?.kind === 'media' && cueIndex !== null ? liveItem.slides[cueIndex] : null
   const nextItem = service.items.find((i) => i.id === next?.itemId)
+  const nextGroup = nextItem?.groupId === liveItem?.groupId ? undefined : service.groups?.find((g) => g.id === nextItem?.groupId)
   const onScreen = service.layers.find(l => l.kind === 'slide')?.content
   return {
     ...macroViews(state),
@@ -171,6 +173,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
       id: item.id,
       title: item.title,
       kind: item.kind,
+      ...(item.groupId !== undefined && { groupId: item.groupId }),
       ...(item.kind === 'countdown' && { countdown: item.mode === 'until' ? 'Until ' + item.until : clockText(item.seconds) }),
       cues: cuesOf(item).map((cue) => ({
         cueIndex: cue.cueIndex,
@@ -190,7 +193,9 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
       })),
       ...(item.kind === 'song' || item.kind === 'text' ? songParts(state, item) : { linesPerSlide: 1, sections: [], background: null, arrangement: [], style: null, notes: [] }),
     })),
+    groups: service.groups ?? [],
     selectedItemId: state.selectedItemId,
+    selectedGroupId: selectedGroup(state)?.id ?? null,
     live: itemId !== null && cueIndex !== null ? { itemId, cueIndex } : null,
     next:
       next && nextItem
@@ -199,6 +204,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
             cueIndex: next.cueIndex,
             lines: slideLines(next.slide),
             section: next.sectionName,
+            ...(nextGroup && { group: nextGroup.name }),
             thumb: cueThumb(state, nextItem, next),
           }
         : null,
