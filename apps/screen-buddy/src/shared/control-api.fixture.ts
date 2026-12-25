@@ -13,7 +13,7 @@ const [LIVE, SERVICE, REVISION] = [STARTED + 41, STARTED + 36, STARTED + 42]
 const revisions = { revision: REVISION, liveRevision: LIVE, serviceRevision: SERVICE }
 
 const capabilities: Capabilities = {
-  cues: true, layers: true, hold: true, graphics: true, countdownPause: true, video: true, music: true, stageMessage: true, stream: true, macros: true, slideText: false,
+  cues: true, layers: true, hold: true, graphics: true, countdownPause: true, video: true, music: true, stageMessage: true, stream: false, macros: true, slideText: false,
 }
 const host = { id: 'b7c1f0de-5a34-4c1b-9b7e-2f6d1c0a8e55', name: 'Studio Mac' }
 const clientId = '3f0c8a1e-2d3b-4d57-9a2e-0e5b6c8f1a11'

@@ -19,7 +19,7 @@
       "video": true,
       "music": true,
       "stageMessage": true,
-      "stream": true,
+      "stream": false,
       "macros": true,
       "slideText": false
     },

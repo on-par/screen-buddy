@@ -3,6 +3,7 @@ import { tools } from '../main/mcp-tools'
 import { knowsAction } from '../main/show'
 import { CATALOG, computeCapabilities, lanActionsWithScope, specOf } from './catalog'
 import { CAPABILITIES, TOKEN_SCOPES } from './control-api'
+import { FIXTURES } from './control-api.fixture'
 
 const listed = Object.keys(CATALOG)
 const guarded = (guard: string) => lanActionsWithScope('live').filter((type) => specOf(type).guard === guard).toSorted()
@@ -69,6 +70,10 @@ describe('capabilities', () => {
 
   it('never offers a device the livestream switch, which stays at the Mac', () => {
     expect(computeCapabilities(() => true).stream).toBe(false)
+  })
+
+  it('is what the golden files tell the Swift tests', () => {
+    expect(FIXTURES['hello.json'].capabilities).toEqual(computeCapabilities(knowsAction))
   })
 
   it('needs every action of a capability', () => {
