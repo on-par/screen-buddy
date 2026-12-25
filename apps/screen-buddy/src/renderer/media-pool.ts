@@ -124,6 +124,8 @@ interface Cue {
   /** When this page first saw the cue live (for the 3 s wait), or null while it is only preloaded. */
   takenAt: number | null
   clock: VideoClock | null
+  /** The version of the last picture handed out, or null before the first. */
+  drawn: number | null
 }
 
 interface Still {
@@ -143,7 +145,7 @@ export function mediaPool(): MediaPool {
     let cue = cues.get(url)
     if (!cue) {
       const element = videoElement(url)
-      const created: Cue = { element, failed: false, takenAt: null, clock: null }
+      const created: Cue = { element, failed: false, takenAt: null, clock: null, drawn: null }
       element.addEventListener('error', () => {
         created.failed = true
         warnMedia('video', element)
@@ -222,6 +224,7 @@ export function mediaPool(): MediaPool {
           if (retry) {
             // Try again: a new clock for a failed video loads it afresh, with a fresh load wait.
             cue.failed = false
+            cue.drawn = null
             cue.element.load()
           }
           if (cue.takenAt === null || retry) cue.takenAt = now
@@ -281,10 +284,13 @@ export function mediaPool(): MediaPool {
       // The same file can be a muted motion background and an independently timed cue.
       if (role === 'background') return loops.get(url)?.frame() ?? null
       const cue = cues.get(url)
-      if (!cue || cue.failed || !ready(cue.element)) return null
+      if (!cue || cue.failed) return null
       const { element } = cue
+      // While it seeks there is no picture to upload: the last one stays up, so a seek never flashes black.
+      if (!ready(element)) return cue.drawn === null ? null : { source: element, width: element.videoWidth, height: element.videoHeight, version: cue.drawn }
       // Last-frame hold (Q-X 3): after the end the texture keeps the last frame uploaded.
       const version = element.ended ? -2 : element.currentTime
+      cue.drawn = version
       return { source: element, width: element.videoWidth, height: element.videoHeight, version }
     },
   }
