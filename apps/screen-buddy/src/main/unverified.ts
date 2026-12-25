@@ -23,8 +23,16 @@ function mark(before: SongItem | undefined, song: SongItem, by: Author): SongIte
   if (before?.sections === song.sections) return song
   const old = slidesOf(before)
   const waiting = old.filter((s) => s.unverified).flatMap((s) => s.content.lines.map(pairs))
+  // Each old slide stands for one slide at most: another slide given the same words was edited, not kept.
+  const left = [...old]
+  const kept = new Map<Slide, Slide>()
+  const keep = (slide: Slide, at: number) => {
+    for (const was of at < 0 ? [] : left.splice(at, 1)) kept.set(slide, was)
+  }
+  for (const slide of slidesOf(song)) keep(slide, left.findIndex((s) => s.id === slide.id && words(s) === words(slide)))
+  for (const slide of slidesOf(song)) if (!kept.has(slide)) keep(slide, left.findIndex((s) => words(s) === words(slide)))
   const unverified = (slide: Slide): boolean => {
-    const same = old.find((s) => s.id === slide.id && words(s) === words(slide)) ?? old.find((s) => words(s) === words(slide))
+    const same = kept.get(slide)
     if (same) return same.unverified === true
     // The operator's own words need no review, but splitting or touching up a waiting slide is not a review of it.
     return by === 'assistant' || slide.unverified === true || slide.content.lines.some((line) => waiting.some((was) => touchedUp(pairs(line), was)))

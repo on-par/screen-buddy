@@ -11,6 +11,9 @@
   position: fixed; top: 92px; right: 24px; bottom: 20px; z-index: 12; width: 400px; border-radius: var(--radius-panel);
   display: flex; flex-direction: column; background: var(--color-panel);
 }
+/* The lost display and sound banners stay in reach: the panel starts under them. */
+.banner ~ .side-panel { top: calc(var(--banner-top) + var(--banner-height) + 8px); }
+.banner ~ .banner ~ .side-panel { top: calc(var(--banner-top) + 2 * (var(--banner-height) + 8px)); }
 .side-panel > header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 6px; }
 .side-panel .tab { display: inline-flex; align-items: center; gap: var(--space-6); }
 .side-panel .tab[aria-selected='true'] { background: var(--color-selected); color: var(--color-text); }

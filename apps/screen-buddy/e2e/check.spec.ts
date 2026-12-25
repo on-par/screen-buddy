@@ -46,6 +46,12 @@ test('the count follows the service, the panel fixes and undoes, and rows go to 
   await control.getByRole('status').getByRole('button', { name: 'Undo' }).click()
   await expect(count).toHaveText('2')
 
+  // Seen once: coming back to Build does not go to that slide again.
+  await control.getByRole('button', { name: 'Show', exact: true }).click()
+  await control.getByRole('button', { name: 'Build', exact: true }).click()
+  await expect(control.getByRole('button', { name: /^Slide How swet/ })).toBeVisible()
+  await expect(control.getByRole('button', { name: /^Slide How swet/ })).not.toBeFocused()
+
   // The word menu works from a row too.
   await spelling.getByRole('button', { name: 'More for swet' }).click()
   await control.getByRole('menuitem', { name: 'Ignore in this service' }).click()
@@ -73,6 +79,10 @@ test('text too long and a lost display are found with a way to fix them (78)', a
 
   launched.displays([laptop])
   await expect(fixes.getByRole('button', { name: 'Choose display' })).toBeVisible()
+  // The panel leaves the lost display banner's buttons in reach.
+  await control.getByRole('alert').getByRole('button', { name: 'Pick another display' }).click()
+  await expect(control.getByRole('dialog', { name: 'Pick a display' })).toBeVisible()
+  await control.keyboard.press('Escape')
   await fixes.getByRole('button', { name: 'Choose display' }).click()
   await expect(control.getByRole('dialog', { name: 'Pick a display' })).toBeVisible()
   await control.keyboard.press('Escape')
@@ -107,6 +117,15 @@ test('Go Live asks once per show when something needs a look, and never when the
   await goLive.click()
   await expect(live).toBeVisible()
   await expect.poll(() => slides(launched)).toEqual({ '2': 'How swet the sound' })
+  // A key pressed in a row's word menu stays in the menu: it never clears a layer or takes a cue.
+  const more = panel.getByRole('button', { name: 'More for swet' })
+  await more.click()
+  await expect(control.getByRole('menu')).toBeFocused()
+  await control.keyboard.press('F2')
+  await expect(control.getByRole('menu')).toHaveCount(0)
+  await expect(more).toBeFocused()
+  await expect(control.getByRole('button', { name: /^Restore/ })).toHaveCount(0)
+  expect(await slides(launched)).toEqual({ '2': 'How swet the sound' })
   // On air, Esc clears the screens at once, even with the panel open.
   await control.keyboard.press('Escape')
   await expect.poll(() => slides(launched)).toEqual({ '2': '-' })

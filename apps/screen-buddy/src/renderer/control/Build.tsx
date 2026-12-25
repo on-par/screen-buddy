@@ -35,10 +35,10 @@ interface Cluster {
   slides: { id: string; lines: string[]; thumb: Snapshot; unverified?: true }[]
 }
 
-/** A slide to bring into view, from Check service; a new `at` brings it back again. */
+/** A slide to bring into view once, from Check service. */
 export interface Reveal {
   slideId: string
-  at: number
+  done: () => void
 }
 
 /** One section: its chip and its slide cards. Item slides can be edited in place (AC 12). */
@@ -47,13 +47,13 @@ function SectionCluster({ cluster, color, itemId, onScreen, edit, reveal }: { re
   const [text, setText] = useState('')
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState('')
-  // A new `at` makes a new callback, so React calls it again for the same slide.
-  const at = reveal?.at
   const revealed = useCallback((card: HTMLButtonElement | null) => {
-    if (!card || at === undefined) return
+    if (!card || !reveal) return
     card.scrollIntoView({ block: 'center' })
     card.focus()
-  }, [at])
+    // Once only: the card comes back after an edit or a visit to Show, and must not take the focus then.
+    reveal.done()
+  }, [reveal])
   const save = (slideId: string, confirmed = false) => {
     setEditing(null)
     if (!itemId) return
@@ -108,6 +108,7 @@ function SectionCluster({ cluster, color, itemId, onScreen, edit, reveal }: { re
               type="button"
               className="slide-card"
               aria-label={`Slide ${slide.lines.join(' / ')}`}
+              aria-describedby={slide.unverified && `unverified-${slide.id}`}
               disabled={!itemId || Boolean(pending)}
               onClick={() => {
                 setError('')
@@ -116,7 +117,7 @@ function SectionCluster({ cluster, color, itemId, onScreen, edit, reveal }: { re
               }}
             >
               <Preview snapshot={slide.thumb} label={slide.lines.join('\n')} />
-              {slide.unverified && <span className="unverified">Unverified</span>}
+              {slide.unverified && <span id={`unverified-${slide.id}`} className="unverified">Unverified</span>}
             </button>
           ),
         )}

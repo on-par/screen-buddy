@@ -1,5 +1,6 @@
 // The word menu's state and keys (spec 12.2). The field keeps the focus while the menu is open: slide editors save when
-// they lose it. So the menu's keys are caught here, before any other shortcut or dialog sees them.
+// they lose it. So the menu's keys are caught here, before any other shortcut or dialog sees them. Opened from a Check
+// service row there is no field, and the menu has the focus.
 import { useSyncExternalStore } from 'react'
 import { warn } from '../../../shared/warn'
 
@@ -75,13 +76,15 @@ window.addEventListener('keydown', (event) => {
   const runs = menuRuns(state)
   const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
   if (step) set({ ...state, active: (state.active + step + runs.length) % runs.length })
-  else if (event.key === 'Enter') {
+  else if (event.key === 'Enter' || (event.key === ' ' && !state.field)) {
     // Not before the suggestions are in: Return must pick the best one, never Ignore.
     const run = state.suggestions && runs[state.active]
     if (run) choose(run)
   } else {
+    const { field } = state
     closeSpellMenu()
-    if (event.key !== 'Escape') return // typing goes on in the field
+    // Typing goes on in the field. Without one, a plain key only closes the menu: it must never take a cue or clear a layer.
+    if (event.key !== 'Escape' && (field || event.metaKey || event.key === 'Tab')) return
   }
   event.preventDefault()
   event.stopImmediatePropagation()

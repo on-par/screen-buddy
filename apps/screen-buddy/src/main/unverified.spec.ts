@@ -47,6 +47,16 @@ describe('unverified lyrics: created or edited by the assistant and not yet revi
     expect(findings()).toMatchObject([{ slideId: 'song-1-s2-1', slideIds: ['song-1-s2-1'] }])
   })
 
+  it('a slide the assistant gives the words of another, reviewed slide still waits', () => {
+    const { ok, waiting } = setUp()
+    ok(ADD)
+    ok({ type: 'update_slide', itemId: 'song-1', slideId: 'song-1-s1-1', lines: ['I once was lost', 'But now am found'] }, 'assistant')
+    expect(waiting()).toEqual(['I once was lost'])
+    // Again, now that both slides read the same: the one that waits still does.
+    ok({ type: 'edit_lyrics', itemId: 'song-1', linesPerSlide: 2, scope: 'service', lyrics: 'I once was lost\nBut now am found\n\nI once was lost\nBut now am found' })
+    expect(waiting()).toEqual(['I once was lost'])
+  })
+
   it('an assistant rewrite marks the changed slides and leaves the others; saving the same words marks nothing', () => {
     const { ok, waiting } = setUp()
     ok(ADD)

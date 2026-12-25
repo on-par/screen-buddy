@@ -206,10 +206,12 @@ function Fixes({ finding, view, jump, send, relink }: RowProps) {
  * and never waits for a pass. `documentId` starts a new show when another service opens.
  */
 export function useGoLive(view: ControlView) {
-  const findings = useCheck()?.findings ?? []
+  const count = blocking(useCheck()?.findings ?? []).length
   const [asking, setAsking] = useState(false)
   const asked = useRef<number | null>(null)
   const { onAir, documentId } = view
+  // Nothing left to ask about: closed for good, or the next misspelling would bring it back in the middle of typing.
+  if (asking && (onAir || !count)) setAsking(false)
   const wasOnAir = useRef(onAir)
   useEffect(() => {
     if (wasOnAir.current && !onAir) asked.current = null
@@ -220,12 +222,12 @@ export function useGoLive(view: ControlView) {
     void act({ type: 'go_live' })
   }
   return {
-    count: blocking(findings).length,
-    asking: asking && !onAir,
+    count,
+    asking,
     dismiss: () => setAsking(false),
     go,
     press: () => {
-      if (asked.current === documentId || !blocking(findings).length) {
+      if (asked.current === documentId || !count) {
         go()
         return
       }

@@ -321,7 +321,7 @@ export function App() {
   const jump = ({ tab: to, itemId, slideId }: Jump) => {
     if (itemId) void act({ type: 'select_item', itemId })
     if (to === 'build') setBuildMode('item')
-    setReveal(slideId ? { slideId, at: Date.now() } : null)
+    setReveal(slideId ? { slideId, done: () => setReveal(null) } : null)
     setTab(to)
   }
   // The song being styled: the selected one, except while a new song is being pasted in Build.

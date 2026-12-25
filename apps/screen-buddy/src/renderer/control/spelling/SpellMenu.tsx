@@ -25,8 +25,17 @@ function Menu({ menu }: { menu: MenuState }) {
     return undefined
   }, [x, y, rows])
   useLayoutEffect(() => {
-    field?.setAttribute('aria-activedescendant', itemId(active))
-    return () => field?.removeAttribute('aria-activedescendant')
+    if (field) return undefined
+    const opener = document.activeElement
+    ref.current?.focus()
+    return () => {
+      if (opener instanceof HTMLElement) opener.focus()
+    }
+  }, [field])
+  useLayoutEffect(() => {
+    const focused = field ?? ref.current
+    focused?.setAttribute('aria-activedescendant', itemId(active))
+    return () => focused?.removeAttribute('aria-activedescendant')
   }, [field, active])
   useLayoutEffect(() => {
     const el = ref.current
@@ -54,7 +63,7 @@ function Menu({ menu }: { menu: MenuState }) {
       onClick={() => choose(run)}>{label}</button>
   )
   return (
-    <div ref={ref} popover="manual" role="menu" aria-label={`Spelling of ${menu.word}`} className="spell-menu">
+    <div ref={ref} popover="manual" role="menu" tabIndex={-1} aria-label={`Spelling of ${menu.word}`} className="spell-menu">
       {suggestions?.map((suggestion, n) => item(suggestion, n, () => menu.pick(suggestion), 'suggestion'))}
       {!rows && <span className="mute">{suggestions ? 'No suggestions' : 'Looking…'}</span>}
       <hr />
