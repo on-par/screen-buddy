@@ -16,14 +16,16 @@ npm run dev --workspace screen-buddy
 
 Drag images, videos or audio from Finder onto the control window. Screen Buddy checks each file and appends playable cues in drop order. Supported formats include PNG, JPEG, WebP, GIF, MP4, MOV, M4V, WebM, MP3, WAV, M4A, AAC, FLAC, OGG and Opus. Playback depends on the codec.
 
+Right-click a slide in Show to edit its text, add a slide after it, duplicate it or delete it. **Edit slides** opens every slide of the song or text item: change words, add, duplicate, split at the cursor or delete, then save them together. Both work during a service. Typing never reaches the audience. When the slide on screen has changes, the button turns red and reads **Update screen** or **Save and update screen**, and the audience sees them when you press it. Use **Back** and **Next** at the top of the editor to keep the service moving. The slide on screen can't be deleted until you take another. Edits stay in this service unless you tick **Also update the song library**.
+
+To paste a new version of a song's words or change its lines per slide (one to four), choose **Edit slides → Lyrics and order… → Edit lyrics**. Review the new slide breaks before saving to this service or updating the library song. This rebuilds every slide, so take another cue first if the song is on air.
+
 To bring songs over, choose **Import songs** in Build, or **Song library → Import songs…** in Show, and pick one or more files:
 
 - **ProPresenter**: export songs as text (`.txt`). Group labels such as Verse 1 become sections, and blank lines stay slide breaks, up to four lines a slide. A `Title:` line starts a song, so one file can hold many. Without one, the file name is the title. Native `.pro` files, backgrounds and formatting do not import.
 - **SongSelect**: download the lyrics as `.txt` or `.usr`. Authors, copyright and the CCLI song number are saved with the song.
 
 Review the songs before adding them. Importing never overwrites a library song: identical songs are skipped, and one with the same CCLI number, title or words is left out unless you tick it.
-
-Select a song in Show, then choose **Edit slides → Edit lyrics**. Change the words or choose one to four lines per slide. Review the new slide breaks before saving to this service or updating the library song. Take another cue before editing the song currently on air.
 
 In Show, choose **Add item → Scripture** and type a reference such as `John 3:16-18`, `1 cor 13` or `Psalm 23`. **Preview** shows the passage as slides, each with its verses and translation. **Add to service** puts them after the selected item without changing what is live. The text is the [Berean Standard Bible](apps/screen-buddy/resources/bible/README.md), which is in the public domain and works offline.
 

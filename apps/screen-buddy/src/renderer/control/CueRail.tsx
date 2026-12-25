@@ -1,12 +1,13 @@
 import { MusicToggle } from './MusicBar'
 import { VideoEndPicker } from './VideoEndPicker'
 import { MediaThumbnail } from './MediaThumbnail'
+import type { CueRef } from '../../shared/model'
 import type { ControlView } from '../../shared/view'
 import { Preview } from './Preview'
 import { act } from './parts'
 
 /** Cue rail (spec 4.2, 13.5): the service's item tabs, and the selected item's cues. */
-export function CueRail({ view, railRef, onEdit, onPaste }: { view: ControlView; railRef: (el: HTMLElement | null) => (() => void) | undefined; onEdit: () => void; onPaste: () => void }) {
+export function CueRail({ view, railRef, onEdit, onSlideMenu, onPaste }: { view: ControlView; railRef: (el: HTMLElement | null) => (() => void) | undefined; onEdit: (itemId: string) => void; onSlideMenu: (cue: CueRef & { slideId: string }, x: number, y: number) => void; onPaste: () => void }) {
   const item = view.items.find((i) => i.id === view.selectedItemId)
   const selectedVideo = item?.cues.length === 1 ? item.cues[0]?.video : undefined
   const selectedMusic = item?.cues.length === 1 ? item.cues[0]?.music : undefined
@@ -20,7 +21,7 @@ export function CueRail({ view, railRef, onEdit, onPaste }: { view: ControlView;
           {item ? `${liveHere === undefined ? '–' : liveHere + 1} / ${item.cues.length}` : `${view.items.length} items`}
         </span>
         {(item?.kind === 'song' || item?.kind === 'text') &&
-          <button type="button" className="btn" onClick={onEdit}>Edit slides</button>}
+          <button type="button" className="btn" onClick={() => onEdit(item.id)}>Edit slides</button>}
         {item && selectedVideo && liveHere === undefined && <VideoEndPicker itemId={item.id} {...selectedVideo} />}
         {item && selectedMusic && view.video?.itemId !== item.id && <MusicToggle itemId={item.id} {...selectedMusic} />}
         <div className="rail-hints">
@@ -59,6 +60,11 @@ export function CueRail({ view, railRef, onEdit, onPaste }: { view: ControlView;
               aria-label={`Cue ${cue.number} ${cue.section}`}
               aria-current={state === 'live' || state === 'selected' ? 'true' : undefined}
               onClick={() => void act({ type: 'go_to_cue', itemId: item.id, cueIndex: cue.cueIndex })}
+              onContextMenu={(event) => {
+                if (cue.media) return
+                event.preventDefault()
+                onSlideMenu({ itemId: item.id, cueIndex: cue.cueIndex, slideId: cue.slideId }, event.clientX, event.clientY)
+              }}
             >
               <div className="thumb">
                 {cue.media ? <MediaThumbnail cue={cue} /> : <Preview snapshot={cue.thumb} label={cue.lines.join('\n')} />}
