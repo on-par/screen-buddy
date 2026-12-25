@@ -99,13 +99,9 @@
   --card-width: 380px;
   --add-card-width: 220px;
   --add-card-height: 124px;
-  --next-width: 340px;
-  --next-thumb-width: 150px;
-  --next-thumb-height: 84px;
   --rail-inset: 24px;
   --rail-bottom: 20px;
-  --cues-across: 8;
-  --cue-min-width: 200px;
+  --slide-min-width: 230px;
   --popover-min-width: 250px;
   --banner-top: calc(var(--toolbar-top) + var(--toolbar-height) + 10px);
   --banner-width: 960px;
@@ -121,7 +117,7 @@
     --puck-thumb-width: 72px;
     --puck-thumb-height: 40px;
     --card-width: 320px;
-    --cues-across: 5;
+    --slide-min-width: 200px;
   }
 }
 

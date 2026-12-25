@@ -102,6 +102,25 @@ describe('the .screenbuddy file (Q-G, 16 rule 8)', () => {
     expect(parseFile(JSON.stringify(Object.assign({}, damaged, { ignoredWords: [7] })), path)).toMatchObject({ code: 'BAD_SERVICE' })
   })
 
+  it('keeps the media bin and media put on a slide, stored relative to the file, and refuses a broken one', () => {
+    const dir = folder()
+    const { show, ok } = app()
+    const file = fileRef(join(dir, 'media', 'sunrise.png'))
+    ok(
+      { type: 'add_text_item', title: 'Sermon', text: 'One' },
+      { type: 'add_to_bin', file, duration: null },
+      { type: 'set_slide_background', itemId: 'text-1', slideId: 'text-1-1', spec: { media: { type: 'media', ref: file }, dim: 0.3 } },
+    )
+    const { service } = show.state()
+    const path = join(dir, 'Sunday.screenbuddy')
+    const text = fileText(service, path)
+    expect(text).toContain('"path": "media/sunrise.png"')
+    expect(text).not.toContain(dir)
+    expect(parseFile(text, path)).toEqual({ service, extra: {} })
+    expect(parseFile(text.replace('"dim": 0.3', '"dim": 3'), path)).toMatchObject({ code: 'BAD_SERVICE' })
+    expect(parseFile(text.replace('"duration": null', '"duration": "long"'), path)).toMatchObject({ code: 'BAD_SERVICE' })
+  })
+
   it('AC 50, 51: refuses a broken file or one from a newer version, says why, and never writes to it', () => {
     const valid = { schemaVersion: 1, ...emptyService() }
     const { layers } = valid

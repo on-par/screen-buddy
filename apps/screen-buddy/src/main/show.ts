@@ -8,13 +8,13 @@ import { isLowerThird } from './overlays'
 import { isOpacity, screenNameError } from '../shared/model'
 import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, LowerThird, SavedLowerThird, Screen, ScreenStatus, Service } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
-import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, keepsLines, librarySlides, sameSplit, songFromLyrics, withoutSlide, withSlideLines, withSlides } from './songs'
+import { songIdentity, keepBackgrounds, catalogSong, copySong, countdownTime, insertAfter, keepsLines, librarySlides, sameSplit, songFromLyrics, withoutSlide, withSlideLines, withSlides } from './songs'
 import { slideText } from '../shared/slide-draft'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
 import { pageName, retitled } from '../shared/deck'
-import type { MediaItem, MusicPlayback, VideoPlayback } from '../shared/media'
-import { applyMedia, backgroundFor, isAudioCue, MEDIA_SHAPES, videoForCue } from './media/media-show'
+import type { BackgroundSpec, MediaItem, MusicPlayback, VideoPlayback } from '../shared/media'
+import { applyMedia, backgroundFor, backgroundUnder, followBackground, isAudioCue, MEDIA_SHAPES, returningBackground, sameBackground, shownBackground, videoForCue } from './media/media-show'
 import { settleMusic } from './media/music'
 import { findPassage } from './bible'
 import { notesDocOf, type NotesDoc } from '../shared/notes'
@@ -65,6 +65,8 @@ export interface ShowState {
   appStyle: LyricStyle
   /** The live video cue's clock, if one is live (A3). */
   video: VideoPlayback | null
+  /** The background that returns when the shown slide's own media is taken off (runtime only). */
+  backgroundUnder?: BackgroundSpec | null
   /** The music bed: it plays on while cues change. */
   music: MusicPlayback | null
   /** The `.screenbuddy` file this service belongs to (null: not saved yet), its text as last read or written, and the fields this app does not know. */
@@ -220,7 +222,7 @@ const setLayer = (service: Service, kind: LayerKind, change: (layer: Layer) => L
   layers: service.layers.map((l) => (l.kind === kind ? change(l) : l)),
 })
 
-/** Spec 13.5: the cue goes on the Slide layer; entering another item also brings that item's background. */
+/** Spec 13.5: the cue goes on the Slide layer; entering another item, or a slide with a different one, also brings its background. */
 function goToCue(state: ShowState, cue: Cue, now: number): ShowState {
   let service: Service = { ...state.service, live: { itemId: cue.itemId, cueIndex: cue.cueIndex } }
   service = setLayer(service, 'slide', (l) => ({
@@ -230,12 +232,16 @@ function goToCue(state: ShowState, cue: Cue, now: number): ShowState {
     opacity: l.opacity,
   }))
   const item = service.items.find((i) => i.id === cue.itemId)
-  const background = backgroundFor(service, item)
-  if (background && state.service.live.itemId !== cue.itemId) {
+  const background = backgroundFor(service, item, cue.slide)
+  if (background && (state.service.live.itemId !== cue.itemId || !sameBackground(background, shownBackground(state.service)))) {
     service = setLayer(service, 'background', (l) => ({ kind: 'background', content: background, cleared: false, opacity: l.opacity }))
+  } else if (!background) {
+    // Media on a song's slide stays with that slide: a cue that brings none keeps the song's own background instead.
+    const returning = returningBackground(state.service)
+    if (returning) service = setLayer(service, 'background', (l) => (l.kind === 'background' ? { ...l, content: returning } : l))
   }
   const video = videoForCue(item, cue.slide.id, now, state.onAir)
-  return { ...state, service, selectedItemId: cue.itemId, changedAt: now, video }
+  return { ...state, service, selectedItemId: cue.itemId, changedAt: now, video, backgroundUnder: backgroundUnder(state) }
 }
 
 const setCleared = (state: ShowState, kinds: LayerKind[], cleared: boolean, now: number): ShowState => ({
@@ -500,16 +506,13 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
   if (current && !restored) {
     next.video = null
     next.service = setLayer({ ...next.service, live: { itemId: null, cueIndex: null } }, 'slide', l => ({ ...l, content: null }))
-  } else if (current?.kind === 'song' && restored?.kind === 'song' && current.background !== restored.background) {
-    const background = backgroundFor(next.service, restored)
-    if (background) next.service = setLayer(next.service, 'background', layer =>
-      layer.kind === 'background' ? { ...layer, content: background } : layer)
+    return { ok: true, state: next }
   }
   // The slide last shown is not in the restored item: nothing is showing, and a later slide with its id can't take its place.
   if (restored && 'sections' in restored && !slideIn(restored, showing?.slideId)) {
     next.service = setLayer(next.service, 'slide', l => ({ ...l, content: null }))
   }
-  return { ok: true, state: next }
+  return { ok: true, state: followBackground(state, next) }
 }
 
 function perform(state: ShowState, action: Action | null, now: number): Applied {
@@ -710,6 +713,10 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       return { ok: true, state: { ...state, service: levels.service, appStyle: levels.appStyle, changedAt: now } }
     }
     case 'add_media':
+    case 'add_to_bin':
+    case 'remove_from_bin':
+    case 'add_bin_cue':
+    case 'set_slide_background':
     case 'set_item_background':
     case 'set_default_background':
     case 'play_video':
@@ -941,8 +948,8 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       if (typeof rebuilt === 'string') return fail(rebuilt)
       const arrangement = keepArrangement(item, rebuilt) ? item.arrangement.map(id =>
         rebuilt.sections[item.sections.findIndex(section => section.id === id)]?.id ?? id) : rebuilt.arrangement
-      const next = { ...item, sections: rebuilt.sections, arrangement, linesPerSlide: action.linesPerSlide }
-      const updated = withItem(next, liveAfterReorder(state.service.live, item, next))
+      const next = { ...item, sections: keepBackgrounds(item.sections, rebuilt.sections), arrangement, linesPerSlide: action.linesPerSlide }
+      const updated = followBackground(state, withItem(next, liveAfterReorder(state.service.live, item, next)))
       if (showing && updated.service.live.itemId !== item.id) {
         updated.service = setLayer(updated.service, 'slide', layer => ({ ...layer, content: null }))
       }
@@ -983,7 +990,7 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       if (gone && state.onAir) return fail('That slide is on screen. Take another slide first.')
       const edited = withItem(next, liveAfterReorder(state.service.live, item, next))
       if (gone) edited.service = setLayer(edited.service, 'slide', l => ({ ...l, content: null }))
-      return { ok: true, state: edited }
+      return { ok: true, state: followBackground(state, edited) }
     }
     case 'set_arrangement': {
       if (item.kind !== 'song') return fail('Only songs have lyrics to edit.')

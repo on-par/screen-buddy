@@ -1,4 +1,4 @@
-import type { Item, SectionEdit, Service, SongItem, TextItem } from '../shared/model'
+import type { Item, Section, SectionEdit, Service, SongItem, TextItem } from '../shared/model'
 import { slideText } from '../shared/slide-draft'
 import { splitLyrics, type LinesPerSlide } from '../shared/lyrics'
 import type { ParsedSong, SongMatch } from '../shared/song-import'
@@ -54,6 +54,24 @@ export function songFromLyrics(id: string, title: string, lyrics: string, linesP
     arrangement: split.arrangement.flatMap((index) => sections[index]?.id ?? []),
     themeId: 'deep',
   }
+}
+
+const words = (slide: Section['slides'][number]) => slide.content.lines.join('\n')
+
+/**
+ * Slides whose words are unchanged keep the media put on them when the lyrics are split again. Slides with the same
+ * words are matched in order, so media on one of them stays on that one.
+ */
+export function keepBackgrounds(before: Section[], after: Section[]): Section[] {
+  const old = before.flatMap((s) => s.slides)
+  return after.map((section) => ({
+    ...section,
+    slides: section.slides.map((slide) => {
+      const match = old.findIndex((o) => words(o) === words(slide))
+      const background = match < 0 ? undefined : old.splice(match, 1)[0]?.background
+      return background ? { ...slide, background } : slide
+    }),
+  }))
 }
 
 /** Inserts `item` after the item `after` (spec 13: after the selected item), or at the end. */
@@ -171,7 +189,7 @@ export function copySong(song: SongItem, id: string): SongItem {
     const numbers = slideNumbers(section.slides)
     return {
       id: sectionId, name: section.name,
-      slides: section.slides.map((slide, i) => ({ ...slide, id: sectionId + '-' + numbers[i] })),
+      slides: section.slides.map(({ background: _media, ...slide }, i) => ({ ...slide, id: sectionId + '-' + numbers[i] })),
     }
   })
   const arrangement = song.arrangement.flatMap(key => sectionIds.get(key) ?? [])

@@ -310,7 +310,7 @@ export function Build({
       )}
 
       {songImport.review}
-      {editingSong && <LyricEditor item={editingSong} live={view.onAir && view.onScreenItem === editingSong.id}
+      {editingSong && <LyricEditor item={editingSong} live={view.onAir && view.onScreen?.itemId === editingSong.id}
         close={() => setEditingSong(null)} />}
       {pending && <SongScope title={item?.title ?? ''} onChoose={scope => {
         setPending(null)
@@ -319,7 +319,7 @@ export function Build({
       {item && error && <div role="alert" className="warn-text">{error}</div>}
       <div className="clusters" aria-label="Sections">
         {clusters.length ? (
-          clusters.map((cluster) => <SectionCluster reveal={reveal} edit={edit} onScreen={view.onAir && view.onScreenItem === item?.id} key={`${item?.id ?? 'draft'}-${cluster.key}`} cluster={cluster} color={colorOf(cluster.key) ?? ''} itemId={item?.id ?? null} />)
+          clusters.map((cluster) => <SectionCluster reveal={reveal} edit={edit} onScreen={view.onAir && view.onScreen?.itemId === item?.id} key={`${item?.id ?? 'draft'}-${cluster.key}`} cluster={cluster} color={colorOf(cluster.key) ?? ''} itemId={item?.id ?? null} />)
         ) : (
           <div className="ghost-cluster">Slides appear here</div>
         )}

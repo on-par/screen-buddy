@@ -14,6 +14,7 @@ How to work in this repo, for coding agents and people.
 - Stage screens: `src/main/stage.ts` (what each screen shows, the private message) and `src/shared/stage.ts` (views and where the parts go).
 - `examples/`: example `.screenbuddy` files, checked by the `schema` stage.
 - `src/main/media/`: media cues, the default background, the `sb-media` door, the audio window and the sound output port (ADR-005). `src/renderer/audio/` is the hidden audio window; `src/renderer/media-pool.ts` holds each page's muted media elements.
+- Show's main area is `SlideGrid.tsx` (one `SlideTile` per cue), with `MediaBin.tsx` under it; pictures of the screens are on the Screens tab only. A slide's own `background` wins over its song's; `service.mediaBin` keeps files nothing uses yet.
 - Finished PDF decks (issue 15): `src/shared/deck.ts` (page review, limits, messages), `src/renderer/control/deck-pdf.ts` (pdf.js draws pages, loaded only when a deck opens; its fonts, character maps and decoders ship in the build) and `src/main/media/deck-import.ts` (keeps page pictures in the data folder's `deck-pages/`, adds them in one `add_deck`). Notes PDFs are read as text by `src/main/notes-read.ts`.
 - Watching from other devices (ADR-006): `src/main/watch.ts` is the view-only web server (off by default, own port and keys, never the MCP ones), `src/main/watch-pictures.ts` asks the output windows for JPEGs only while someone watches, and `src/renderer/watch/` is the page it serves, bundled into main as text. Stage pictures say they are private, and are withheld unless the operator shares them.
 - `packages/`: shared packages (`@buddy/*`), pure data and functions only. Empty in M0.
@@ -52,7 +53,7 @@ CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck,
 - Screens view (its tab is inert), Looks and the routing UI (dragging layers, wires). Stage screens: freeform layout, typing speaker notes, changing view at a section change.
 - Build: Edit lyrics (8.7), changing lines per slide of a song already in the service (8.6, AC 11), dragging sections and undo for non-item edits. `list_fonts` as a catalog action (the control window lists fonts itself until the API door exists). The Lyric style panel's Background tab (A2), the bright-background hint and the font-missing warning.
 - Lower third and Overlay content (their pucks are empty), the Timers card, the Fade transition (Cut only).
-- Media: drag and drop, thumbnails and the Media dock, Find file ("Media not found"), audio cues; video end modes other than hold the last frame, scrubbing, the test tone, per-song background overrides in the UI, dim and opacity controls.
+- Media: Find file ("Media not found"), audio cues; video end modes other than hold the last frame, scrubbing, the test tone, per-song background overrides in the UI, dim and opacity controls.
 - Service file: "Open last autosave" in the can't-open dialog, Try again and Save as… buttons on the save-failed toast, the "Not saved" chip, opening a file from Finder, Looks in the file (kept as an unknown field today), `createdAt`/`modifiedAt`.
 - Service templates: rename and delete, moving them between Macs, File menu entries, empty slots for recurring items.
 - Screen states `missing` ("Display not found"), `opening` and `error` ("Couldn't open output"); the banner's Review button (needs the Screens view).

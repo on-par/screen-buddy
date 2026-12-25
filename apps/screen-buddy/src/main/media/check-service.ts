@@ -21,14 +21,16 @@ export function mediaFiles(service: Service) {
   for (const item of service.items) {
     if (item.kind === 'media') {
       for (const slide of item.slides) add(slide.content.media, item.title, item.id)
-    } else if (item.kind === 'song' && item.background) {
-      if ('media' in item.background) background(item.background, item.title, item.id)
-      else if (item.background.type === 'file') add(item.background, item.title, item.id)
+    } else if (item.kind !== 'countdown') {
+      if (item.background && 'media' in item.background) background(item.background, item.title, item.id)
+      else if (item.background?.type === 'file') add(item.background, item.title, item.id)
+      for (const slide of item.sections.flatMap(section => section.slides)) background(slide.background, item.title, item.id)
     }
   }
   for (const layer of service.layers) {
     if (layer.kind === 'background' && layer.content) background(layer.content, 'Current background')
   }
+  for (const { file } of service.mediaBin ?? []) if (!entries.has(file.path)) add(file, 'Media bin')
   return [...entries.values()]
 }
 
@@ -74,12 +76,15 @@ export class RelinkMedia {
         }
       }
     }
+    for (const entry of service.mediaBin ?? []) if (entry.file.path === this.path) entry.duration = this.duration
     const { path, file: replacement } = this
     function replace(value: unknown) {
       if (isFile(value) && value.path === path) Object.assign(value, replacement)
       else if (value && typeof value === 'object') Object.values(value).forEach(replace)
     }
     replace(service)
+    // The replacement may already be in the bin: keep it once.
+    if (service.mediaBin) service.mediaBin = service.mediaBin.filter((entry, i, bin) => bin.findIndex(b => b.file.path === entry.file.path) === i)
     // A lower third holds no media. Keeping the same one means relinking never starts or restarts its hide time.
     const lowerThird = state.service.layers.find(layer => layer.kind === 'lowerThird')
     service.layers = service.layers.map(layer => layer.kind === 'lowerThird' ? lowerThird ?? layer : layer)

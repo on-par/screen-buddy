@@ -4,7 +4,7 @@ import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
 import type { SpellingFix } from './check-service'
 
 // Show data shared by the main process, the control window and the outputs (spec 16, the parts that exist so far).
-import type { BackgroundSpec, FileRef, MediaAction, MediaItem, MediaSnapshotLayer } from './media'
+import type { BackgroundSpec, BinMedia, FileRef, MediaAction, MediaItem, MediaSnapshotLayer } from './media'
 
 export interface Rect {
   x: number
@@ -35,6 +35,8 @@ export interface Slide {
   reference?: string
   /** A lyric slide the assistant created or edited, until the operator marks it reviewed. */
   unverified?: true
+  /** Media put on this slide: it plays behind the words here instead of the item's own background. */
+  background?: BackgroundSpec
 }
 
 export interface Section {
@@ -131,6 +133,8 @@ export interface Service {
   defaultBackground?: BackgroundSpec
   /** "Ignore in this service" (spec 12.2): words spell check leaves alone for anyone who opens this service. */
   ignoredWords?: string[]
+  /** Media kept ready for this service, whether or not anything uses it yet. */
+  mediaBin?: BinMedia[]
 }
 
 export interface DisplayKey {

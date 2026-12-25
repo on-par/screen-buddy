@@ -115,6 +115,6 @@ export function SlideTools({ tool, view, setTool, onBuild, say }: { tool: SlideT
     return <SlideEditor view={view} item={item} start={tool.slideId} addAfter={tool.addAfter === true} onClose={close} onBuild={onBuild} />
   }
   if (!slides.some((s) => s.id === tool.slideId)) return null
-  const props = { item, slideId: tool.slideId, x: tool.x, y: tool.y, live: view.onAir && view.onScreenSlide === tool.slideId, onClose: close }
+  const props = { item, slideId: tool.slideId, x: tool.x, y: tool.y, live: view.onAir && view.onScreen?.slideId === tool.slideId, onClose: close }
   return tool.kind === 'menu' ? <SlideMenu {...props} open={setTool} say={say} /> : <QuickEdit {...props} />
 }

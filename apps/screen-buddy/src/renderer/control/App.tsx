@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { keyAction } from '../../shared/keys'
 import type { LinesPerSlide } from '../../shared/lyrics'
+import type { Action } from '../../shared/model'
 import { resolveStyle } from '../../shared/style'
 import { Build, Lines, type Draft, type Reveal } from './Build'
 import { StylePanel } from './StylePanel'
 import type { ControlView } from '../../shared/view'
-import { CueRail } from './CueRail'
+import { slideMedia } from '../../shared/media'
+import { SlideGrid } from './SlideGrid'
+import { MediaBin } from './MediaBin'
 import { BrandMark, GearIcon, MonitorIcon } from './icons'
 import { McpSettings } from './McpSettings'
 import { WatchSettings } from './WatchSettings'
@@ -19,12 +22,13 @@ import { StageMessage } from './StageMessage'
 import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
 import { MediaDrop } from './MediaDrop'
-import { MediaControls, useAudioView } from './MediaControls'
-import { act, Popover, useShake } from './parts'
+import { NowPlaying, SoundStatus, useAudioView } from './MediaControls'
+import { act, Popover, useLiveConfirm, useShake } from './parts'
 import { warn } from '../../shared/warn'
-import { Canvas, ScreenMenu } from './Screens'
+import { Canvas, ScreenMenu, ScreenStrip } from './Screens'
 import { ImportBox, ReviewSheet, useNotesReader } from './NotesSheet'
 import { Ask } from './Ask'
+import './show.css'
 import { SlideTools, type SlideTool } from './SlideTools'
 import { DeckSheet } from './DeckSheet'
 
@@ -155,14 +159,6 @@ function Banner({ view, banner, review }: { review: () => void; view: ControlVie
   )
 }
 
-/** Keeps the canvas clear of the cue rail, whatever height the rail has at this window width. */
-function observeRail(el: HTMLElement | null): (() => void) | undefined {
-  if (!el) return undefined
-  const observer = new ResizeObserver(() => document.documentElement.style.setProperty('--rail-height', `${el.offsetHeight}px`))
-  observer.observe(el)
-  return () => observer.disconnect()
-}
-
 function Toast({ text, undo }: { text: string; undo: boolean }) {
   return (
     <div className="toast panel" role="status">
@@ -176,7 +172,9 @@ export function App() {
   const audio = useAudioView()
   const [view, setView] = useState<ControlView | null>(null)
   const [toast, setToast] = useState<{ id: number; text: string; undo?: boolean } | null>(null)
-  const [picking, setPicking] = useState(false)
+  const [settings, setSettings] = useState(false)
+  const [mediaOpen, setMediaOpen] = useState(false)
+  const [request, liveConfirm] = useLiveConfirm(view)
   const lastAudioNotice = useRef<number | null>(null)
   useEffect(() => {
     const notice = audio?.notice
@@ -200,7 +198,6 @@ export function App() {
     runCheck()
   }, [])
   const toggleStyle = useCallback(() => setPanel((open) => (open === 'style' ? null : 'style')), [])
-  const [settings, setSettings] = useState(false)
   const [reveal, setReveal] = useState<Reveal | null>(null)
   // Another service may use the same ids: a slide draft belongs to the one it was opened in.
   const [openTool, setOpenTool] = useState<{ tool: SlideTool; documentId: number } | null>(null)
@@ -235,6 +232,16 @@ export function App() {
       window.removeEventListener('drop', drop)
     }
   }, [reader])
+  // The media bin sits under the slides, so opening it from the menu also brings up Show.
+  const toggleMedia = useCallback(() => {
+    setMediaOpen((open) => tab !== 'show' || !open)
+    setTab('show')
+  }, [tab])
+  const menuOpen = useRef<(what: 'media' | 'settings') => void>(() => undefined)
+  useEffect(() => {
+    menuOpen.current = (what) => (what === 'media' ? toggleMedia() : setSettings(true))
+  }, [toggleMedia])
+  useEffect(() => window.menu.onOpen((what) => menuOpen.current(what)), [])
   const openBuild = (mode: 'new' | 'item') => {
     setBuildMode(mode)
     setTab('build')
@@ -261,6 +268,19 @@ export function App() {
   }, [toast])
 
 
+  // ⌘, opens Settings and ⇧⌘M the media bin, typing included; the app menu shows the same keys.
+  useEffect(() => {
+    const onMenuKey = (event: KeyboardEvent) => {
+      if (!event.metaKey || event.altKey || event.ctrlKey || event.repeat || document.querySelector('[role="dialog"], dialog[open]')) return
+      const what = event.key === ',' && !event.shiftKey ? 'settings' : event.key.toLowerCase() === 'm' && event.shiftKey ? 'media' : null
+      if (!what) return
+      event.preventDefault()
+      menuOpen.current(what)
+    }
+    window.addEventListener('keydown', onMenuKey)
+    return () => window.removeEventListener('keydown', onMenuKey)
+  }, [])
+
   // ⌘S, ⇧⌘S, ⌘O and ⌘N work anywhere, typing included (13.11); main shows the pickers.
   useEffect(() => {
     const onFileKey = (event: KeyboardEvent) => {
@@ -275,15 +295,13 @@ export function App() {
     return () => window.removeEventListener('keydown', onFileKey)
   }, [])
 
-  // ⇧⌘K opens the Check panel and looks again, ⌘, opens Settings; typing included.
+  // ⇧⌘K opens the Check panel and looks again, typing included.
   useEffect(() => {
     const onPanelKey = (event: KeyboardEvent) => {
       if (!event.metaKey || event.altKey || event.ctrlKey || event.repeat || document.querySelector('[role="dialog"], dialog[open]')) return
-      if (event.key === ',') setSettings(true)
-      else if (event.shiftKey && event.key.toLowerCase() === 'k') {
-        openCheck()
-      } else return
+      if (!event.shiftKey || event.key.toLowerCase() !== 'k') return
       event.preventDefault()
+      openCheck()
     }
     window.addEventListener('keydown', onPanelKey)
     return () => window.removeEventListener('keydown', onPanelKey)
@@ -345,23 +363,35 @@ export function App() {
   }
   // The song being styled: the selected one, except while a new song is being pasted in Build.
   const styledItem = tab === 'build' && buildMode === 'new' ? null : view.selectedItemId
+  const change = (action: Action) => void act(action).then((result) => {
+    if (!result?.ok) showToast(result?.error ?? 'Could not change the slide.')
+  })
+  // A slide on a live screen asks first; any other slide changes at once.
+  const onSlide = ({ itemId, slideId }: { itemId: string; slideId: string }, question: string, apply: (asked: boolean) => void) => {
+    if (view.onScreen?.itemId === itemId && view.onScreen.slideId === slideId) request(question, () => apply(view.onAir))
+    else apply(false)
+  }
+  const putMedia = (cue: { itemId: string; slideId: string }, path: string) => {
+    const file = view.media.find((m) => m.file.path === path)?.file
+    if (file) onSlide(cue, `Put ${file.name} on the live slide?`, () =>
+      change({ type: 'set_slide_background', ...cue, spec: slideMedia(file, view.defaultBackground.spec) }))
+  }
+  const clearMedia = (cue: { itemId: string; slideId: string }) =>
+    onSlide(cue, 'Take the media off the live slide?', () => change({ type: 'set_slide_background', ...cue, spec: null }))
   return (
     <>
-      <MediaDrop />
+      <MediaDrop onSlide={onSlide} />
       <Toolbar audio={audio} view={view} tab={tab} setTab={setTab} lines={buildMode === 'new' ? lines : null} setLines={setLines} onStyle={toggleStyle}
         checking={checking} setChecking={(open) => (open ? openCheck() : setPanel(null))} onSettings={() => setSettings(true)} />
       {audio?.status === 'missing' && (
         <div className="banner panel" role="status" style={view.banner ? { marginTop: 'calc(var(--banner-height) + 8px)' } : undefined}>
           <strong>Sound output not found</strong>
           <span className="text">Sound is off. The screens keep playing. {audio.label} is not connected.</span>
-          <button type="button" className="btn" onClick={() => {
-            setTab('show')
-            setPicking(true)
-          }}>Choose output</button>
+          <button type="button" className="btn" onClick={() => setSettings(true)}>Choose output</button>
         </div>
       )}
       {view.banner && <Banner key={view.banner.screenId} view={view} banner={view.banner} review={() => setTab('screens')} />}
-      {tab === 'screens' ? <Canvas view={view} managing /> : tab === 'build' ? (
+      {tab === 'screens' ? <Canvas view={view} /> : tab === 'build' ? (
         <Build
           styling={panel !== null}
           reveal={reveal}
@@ -380,14 +410,21 @@ export function App() {
             <ServiceOrder view={view} build={openBuild} />
             <Layers view={view} />
           </div>
-          <MediaControls picking={picking} setPicking={setPicking} audio={audio} view={view} />
-          <Canvas view={view} nextShaking={nextShaking} />
-          <CueRail
-            onEdit={(itemId) => setSlideTool({ kind: 'editor', itemId, slideId: view.onScreenItem === itemId ? view.onScreenSlide : null })}
-            onSlideMenu={({ itemId, slideId }, x, y) => setSlideTool({ kind: 'menu', itemId, slideId, x, y })}
-            view={view} railRef={observeRail} onPaste={() => openBuild('new')} />
+          <main className={`show-main${view.banner || audio?.status === 'missing' ? ' with-banner' : ''}${view.banner && audio?.status === 'missing' ? ' two' : ''}`}>
+            <SlideGrid view={view} nextShaking={nextShaking} mediaOpen={mediaOpen} onMedia={toggleMedia} putMedia={putMedia}
+              clearMedia={clearMedia} onError={showToast} onEdit={(itemId) => setSlideTool({ kind: 'editor', itemId, slideId: view.onScreen?.itemId === itemId ? view.onScreen.slideId : null })}
+              onSlideMenu={({ itemId, slideId }, x, y) => setSlideTool({ kind: 'menu', itemId, slideId, x, y })} onPaste={() => openBuild('new')} />
+            <NowPlaying view={view} audio={audio} request={request} />
+            {mediaOpen && <MediaBin view={view} request={request} onError={showToast} putMedia={putMedia} onClose={toggleMedia} />}
+            <footer className="status-line">
+              <ScreenStrip view={view} />
+              <SoundStatus audio={audio} onOpen={() => setSettings(true)} />
+            </footer>
+          </main>
         </>
       )}
+      {settings && <Settings audio={audio} live={view.onAir} onClose={() => setSettings(false)} />}
+      {liveConfirm}
       {slideTool && (
         <SlideTools tool={slideTool} view={view} setTool={setSlideTool}
           say={(text, undo) => setToast({ id: Date.now(), text, ...(undo && { undo }) })}
@@ -407,7 +444,6 @@ export function App() {
         />
       )}
       {checking && <CheckPanel view={view} audio={audio} jump={jump} toast={showToast} onClose={() => setPanel(null)} />}
-      {settings && <Settings onClose={() => setSettings(false)} />}
       <SpellMenu />
       {importing && !view.review && <ImportBox reader={reader} onClose={() => setImporting(false)} />}
       {view.review && (

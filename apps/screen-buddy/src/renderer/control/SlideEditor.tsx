@@ -97,7 +97,7 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild }: {
   /** A new slide looks like the first one until it is saved. */
   const lookOf = (one: { id?: string } | undefined) => (before.get(one?.id ?? '') ?? item.sections[0]?.slides[0])?.thumb
   const edited = (one: { id?: string; text: string }) => isChanged(one.text, before.get(one.id ?? '')?.lines)
-  const onScreen = view.onAir ? view.onScreenSlide : null
+  const onScreen = view.onAir ? view.onScreen?.slideId : null
   const liveSlide = slides.find((s) => s.id !== undefined && s.id === onScreen)
   const updatesScreen = liveSlide !== undefined && edited(liveSlide)
   const isLive = slide?.id !== undefined && slide.id === onScreen

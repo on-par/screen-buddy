@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
+import type { AudioView } from '../../shared/audio'
 import { isSpellingLanguage, SPELLING_LANGUAGES, type SpellingView } from '../../shared/spelling'
 import { warn } from '../../shared/warn'
+import { SoundSettings } from './MediaControls'
 import { Popover } from './parts'
 import { useSpelling } from './spelling/store'
 
-/** Settings for this Mac (⌘,). */
-export function Settings({ onClose }: { onClose: () => void }) {
+/** Settings for this Mac (⌘,): what is set once, kept out of the way of running a service. */
+export function Settings({ audio, live, onClose }: { audio: AudioView | null; live: boolean; onClose: () => void }) {
   const spelling = useSpelling()
   return createPortal(
     <div className="screen-sheet settings">
@@ -15,6 +17,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
           <h3>Settings</h3>
           <button type="button" className="btn" onClick={onClose}>Done</button>
         </header>
+        {audio ? <SoundSettings audio={audio} live={live} /> : <span className="mute">Looking for sound outputs…</span>}
         {spelling && <SpellingSettings spelling={spelling} />}
       </Popover>
     </div>,
@@ -36,8 +39,8 @@ function SpellingSettings({ spelling }: { spelling: SpellingView }) {
     }, failed)
   }
   return (
-    <section aria-label="Spelling">
-      <h3>Spelling</h3>
+    <section className="settings-section" aria-label="Spelling">
+      <h4>Spelling</h4>
       <label className="switch">Check spelling as I type
         <input type="checkbox" role="switch" checked={spelling.enabled} onChange={(e) => void window.spelling.set({ enabled: e.target.checked }).catch(failed)} />
       </label>
@@ -52,7 +55,7 @@ function SpellingSettings({ spelling }: { spelling: SpellingView }) {
       <label className="switch">Include church words
         <input type="checkbox" role="switch" checked={spelling.churchWords} onChange={(e) => void window.spelling.set({ churchWords: e.target.checked }).catch(failed)} />
       </label>
-      <h3>Personal dictionary</h3>
+      <h4>Personal dictionary</h4>
       {spelling.words.length
         ? <ul className="words" aria-label="Personal dictionary">
             {spelling.words.map((word) => <li key={word} className="row">

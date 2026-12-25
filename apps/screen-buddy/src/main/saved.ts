@@ -9,7 +9,7 @@ import { isPageNumber } from '../shared/deck'
 import { isVideoEnd, type MediaItem } from '../shared/media'
 import { isStageFields } from '../shared/stage'
 import { parseStyle, type LyricStyle } from '../shared/style'
-import { isFile, isSpec } from './media/media-show'
+import { isBinMedia, isFile, isSpec } from './media/media-show'
 import { isLowerThird } from './overlays'
 import type { ShowState } from './show'
 import { countdownTime, emptyService } from './songs'
@@ -24,9 +24,9 @@ export interface Saved {
 
 /** The file's text. Only what the operator built is kept: nothing is live after a relaunch. */
 export function savedText(state: Pick<ShowState, 'service' | 'appStyle'>): string {
-  const { name, items, style, defaultBackground, ignoredWords, transition } = state.service
+  const { name, items, style, defaultBackground, ignoredWords, mediaBin, transition } = state.service
   const layerOpacity = Object.fromEntries(state.service.layers.map(layer => [layer.kind, layer.opacity]))
-  return JSON.stringify({ version: VERSION, service: { name, items, style, defaultBackground, ignoredWords, transition, layerOpacity }, appStyle: state.appStyle })
+  return JSON.stringify({ version: VERSION, service: { name, items, style, defaultBackground, ignoredWords, mediaBin, transition, layerOpacity }, appStyle: state.appStyle })
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -44,6 +44,7 @@ const isTextSlide = (value: unknown): boolean =>
   typeof value['edited'] === 'boolean' &&
   (value['reference'] === undefined || isText(value['reference'])) &&
   (value['unverified'] === undefined || value['unverified'] === true) &&
+  (value['background'] === undefined || isSpec(value['background'])) &&
   isRecord(value['content']) &&
   value['content']['type'] === 'text' &&
   isTextList(value['content']['lines'])
@@ -114,10 +115,11 @@ export function savedFrom(data: unknown): Saved | string {
   if (!isRecord(data) || data['version'] !== VERSION) return 'BAD_VERSION'
   const { service, appStyle } = data
   if (!isRecord(service) || !isText(service['name']) || !listOf(service['items'], isItem)) return 'BAD_SERVICE'
-  const { name, items, style, defaultBackground, ignoredWords } = service
+  const { name, items, style, defaultBackground, ignoredWords, mediaBin } = service
   const transition = service['transition']
   const fade = isRecord(transition) && transition['kind'] === 'fade' && typeof transition['seconds'] === 'number' &&
     transition['seconds'] >= 0 && transition['seconds'] <= 2 ? { kind: 'fade' as const, seconds: transition['seconds'] } : null
+  if (mediaBin !== undefined && !listOf(mediaBin, isBinMedia)) return 'BAD_SERVICE'
   if (new Set(items.map((i) => i.id)).size !== items.length) return 'BAD_SERVICE'
   if (!isStyle(style) || (defaultBackground !== undefined && !isSpec(defaultBackground)) || !isStyle(appStyle)) return 'BAD_STYLE'
   if (ignoredWords !== undefined && !isTextList(ignoredWords)) return 'BAD_SERVICE'
@@ -131,7 +133,7 @@ export function savedFrom(data: unknown): Saved | string {
     }
   }
   return {
-    service: { ...base, name, items, ...(fade && { transition: fade }), ...(style ? { style } : {}), ...(defaultBackground ? { defaultBackground } : {}), ...(ignoredWords ? { ignoredWords } : {}) },
+    service: { ...base, name, items, ...(fade && { transition: fade }), ...(style ? { style } : {}), ...(defaultBackground ? { defaultBackground } : {}), ...(ignoredWords ? { ignoredWords } : {}), ...(mediaBin?.length ? { mediaBin } : {}) },
     appStyle: appStyle ?? {},
   }
 }
