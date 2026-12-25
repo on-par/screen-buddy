@@ -6,7 +6,7 @@ import { keepArrangement } from '../shared/lyrics'
 import { graphicFor, isGraphicAction, pauseCountdown, saveLowerThird } from './graphics'
 import { isLowerThird } from './overlays'
 import { isOpacity, screenNameError } from '../shared/model'
-import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, LowerThird, SavedLowerThird, Screen, ScreenStatus, Service } from '../shared/model'
+import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, LowerThird, SavedLowerThird, Screen, ScreenStatus, Service, Slide } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { songIdentity, keepBackgrounds, catalogSong, copySong, countdownTime, insertAfter, keepsLines, librarySlides, sameSplit, songFromLyrics, withoutSlide, withSlideLines, withSlides } from './songs'
 import { slideText } from '../shared/slide-draft'
@@ -436,13 +436,16 @@ const pictures = (item: MediaItem) => JSON.stringify(retitled(item, '').slides)
 const slideIn = (item: Extract<Item, { sections: unknown }>, slideId: string | undefined) =>
   item.sections.flatMap(s => s.slides).find(s => s.id === slideId)
 
+/** A slide as it is drawn: whether its lyrics were reviewed does not show. */
+const drawn = (slide: Slide | undefined) => JSON.stringify({ ...slide, unverified: undefined })
+
 /** Would `restored` draw the slide on screen just as `current` does? Edits to its other slides don't matter. */
 function samePicture(current: Item, restored: Item | undefined, slideId: string | undefined): boolean {
   if (current.kind === 'media') {
     return restored?.kind === 'media' && pictures(restored) === pictures(current)
   }
   if (current.kind === 'countdown' || restored?.kind !== current.kind) return false
-  return slideIn(current, slideId) === slideIn(restored, slideId) && current.style === restored.style && current.background === restored.background
+  return drawn(slideIn(current, slideId)) === drawn(slideIn(restored, slideId)) && current.style === restored.style && current.background === restored.background
 }
 
 const withoutStage = (screens: Screen[]): string => JSON.stringify(screens.map(s => ({ ...s, stage: undefined })))

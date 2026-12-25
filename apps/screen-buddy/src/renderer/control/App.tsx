@@ -338,7 +338,7 @@ export function App() {
         setPanel(null)
         return
       }
-      // Space activates the focused Check control without also advancing the show.
+      // Space activates the focused Check control without also advancing the show. A mouse click leaves none focused.
       if (event.key === ' ' && target instanceof HTMLButtonElement && target.closest('.side-panel, .check-button')) return
       const action = keyAction(event, view.layers, tab === 'show' ? view.video : null)
       if (!action) return
@@ -355,7 +355,8 @@ export function App() {
 
   if (!view) return null
   /** Goes to what a Check service row is about (spec 12.5). */
-  const jump = ({ tab: to, itemId, slideId }: Jump) => {
+  const jump = ({ tab: to, itemId, slideId, media }: Jump) => {
+    if (media) setMediaOpen(true)
     if (itemId) void act({ type: 'select_item', itemId })
     if (to === 'build') setBuildMode('item')
     setReveal(slideId ? { slideId, done: () => setReveal(null) } : null)

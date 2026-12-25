@@ -102,6 +102,21 @@ describe('unverified lyrics: created or edited by the assistant and not yet revi
     expect(waiting()).toEqual(['I once was lost'])
   })
 
+  it('reviewing the song on screen does not block Undo, which leaves the words on screen alone', () => {
+    const { show, ok, waiting } = setUp()
+    ok(ADD, 'assistant')
+    ok({ type: 'add_screen', name: 'Main', target: { type: 'window' } }, 'operator')
+    ok({ type: 'add_text_item', title: 'Welcome', text: 'Hello' })
+    ok({ type: 'rename_item', itemId: 'text-2', title: 'Greeting' })
+    ok({ type: 'go_live' })
+    ok({ type: 'go_to_cue', itemId: 'song-1', cueIndex: 0 })
+    ok({ type: 'mark_lyrics_reviewed', itemId: 'song-1' })
+    expect(waiting()).toEqual([])
+    const live = show.view().live
+    ok({ type: 'undo' })
+    expect(show.view().live).toEqual(live)
+  })
+
   it('a later assistant edit needs a new review', () => {
     const { ok, waiting } = setUp()
     ok(ADD, 'assistant')

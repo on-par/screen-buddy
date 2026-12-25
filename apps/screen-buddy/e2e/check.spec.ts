@@ -1,10 +1,23 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { fileText } from '../src/main/service-file'
 import { emptyService, songFromLyrics } from '../src/main/songs'
+import { fileRef } from '../src/shared/media'
 import { markUnverified } from '../src/main/unverified'
 import { addScreen, addSong, laptop, launch, pickNext, projector, slides, type Launched } from './app'
+
+/** Adds a word to the dictionary from its row, with the keyboard alone. */
+async function addWord(control: Page, word: string): Promise<void> {
+  await control.getByRole('button', { name: `More for ${word}` }).focus()
+  await control.keyboard.press('Space')
+  const menu = control.getByRole('menu')
+  await expect(menu).toBeFocused()
+  await expect(menu.getByText('Looking…')).toHaveCount(0)
+  await control.keyboard.press('ArrowUp')
+  await control.keyboard.press('Enter')
+  await expect(control.getByRole('button', { name: `More for ${word}` })).toHaveCount(0)
+}
 
 let launched: Launched
 test.afterEach(async () => {
@@ -147,6 +160,56 @@ test('Go Live asks once per show when something needs a look, and never when the
   await goLive.click()
   await expect(live).toBeVisible()
   await expect(reminder).toHaveCount(0)
+})
+
+test('on air, Space takes the next cue after a click, and stays in the panel for the keyboard', async () => {
+  launched = await launch()
+  const { control } = launched
+  await addScreen(control, 'Main', 'Projector')
+  await addSong(control, 'Grace', 'How swet the sound\n\nThat saved a wrech\n\nI once was lost\n\nWas blynd')
+  await expect(control.getByRole('button', { name: /^Check service/ }).getByTestId('check-count')).toHaveText('3')
+  await control.getByRole('button', { name: 'Go Live', exact: true }).click()
+  await control.getByRole('dialog', { name: 'Before you go live' }).getByRole('button', { name: 'Go Live anyway' }).click()
+  await control.keyboard.press('Space')
+  await expect.poll(() => slides(launched)).toEqual({ '2': 'How swet the sound' })
+
+  // A clicked button keeps the focus, but Space still belongs to the show.
+  await control.getByRole('button', { name: /^Check service/ }).click()
+  const panel = control.getByRole('complementary', { name: 'Side panel' })
+  await expect(panel).toBeVisible()
+  await control.keyboard.press('Space')
+  await expect.poll(() => slides(launched)).toEqual({ '2': 'That saved a wrech' })
+  await expect(panel).toBeVisible()
+
+  // Reached with Tab, a button is pressed by Space, and the focus goes on to the next row when its own row is done.
+  await addWord(control, 'swet')
+  const rows = panel.getByRole('region', { name: 'Spelling' }).getByRole('listitem')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first().getByRole('button').first()).toBeFocused()
+  await addWord(control, 'wrech')
+  await addWord(control, 'blynd')
+  await expect(panel.getByRole('tab')).toBeFocused()
+  await control.keyboard.press('Space')
+  // Looking again must not let go of the focus either.
+  await panel.getByRole('button', { name: 'Check again' }).focus()
+  await control.keyboard.press('Space')
+  await control.keyboard.press('Space')
+  await expect(panel.getByRole('button', { name: 'Check again' })).toBeEnabled()
+  expect(await slides(launched)).toEqual({ '2': 'That saved a wrech' })
+})
+
+test('a missing file only the media bin holds is shown in the bin', async () => {
+  launched = await launch()
+  const { control } = launched
+  const file = join(launched.userData, 'Bin.screenbuddy')
+  const missing = join(launched.userData, 'gone.png')
+  writeFileSync(file, fileText({ ...emptyService(), mediaBin: [{ file: fileRef(missing), duration: null }] }, file))
+  await pickNext(launched, 'open', file)
+  await control.keyboard.press('Meta+O')
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Bin')
+  await control.keyboard.press('Meta+Shift+K')
+  await control.getByRole('region', { name: 'Needs a fix' }).getByRole('button', { name: /^Media not found/ }).click()
+  await expect(control.getByRole('region', { name: 'Media bin' })).toBeVisible()
 })
 
 test('lyrics an assistant adds are unverified until someone reviews them', async () => {

@@ -419,6 +419,32 @@ describe('quick fixes (AC 80)', () => {
     expect(after?.kind === 'text' && after.sections[0]?.slides[0]?.content.lines).toEqual(lines)
   })
 
+  it('leaves Bible text alone on a duplicated or split slide too', async () => {
+    const { ok, show, check } = setUp([])
+    ok({ type: 'add_scripture', reference: 'Numbers 21:25-26' })
+    const verses = () => {
+      const item = show.state().service.items[0]
+      const section = item?.kind === 'text' ? item.sections[0] : undefined
+      if (!item || !section) throw new Error('No scripture')
+      return { item, section, slides: section.slides.map(({ id, content: { lines } }) => ({ id, lines })) }
+    }
+    const { item, section, slides } = verses()
+    const [first] = slides
+    const long = first?.lines.find((text) => text.includes('Heshbon'))
+    if (!first || !long) throw new Error('No Heshbon')
+    const cut = long.indexOf('Heshbon')
+    const sections = [{ id: section.id, slides: [...slides, { lines: first.lines }, { lines: [long.slice(cut)] }, { lines: ['Heshbonn stood'] }] }]
+    ok({ type: 'edit_slides', itemId: item.id, sections })
+    const found = (await check.run()).findings.filter((f) => f.kind === 'misspelled')
+    expect(found.map((f) => f.title)).toEqual(['Heshbonn'])
+    // An old suggestion for the copy is refused as well.
+    const copy = verses().slides[slides.length]
+    const line = first.lines.indexOf(long)
+    const fix = { place: { at: 'slide' as const, itemId: item.id, slideId: copy?.id ?? '', line }, start: cut, word: 'Heshbon', replacement: 'Hebron' }
+    expect(show.act({ type: 'fix_spelling', fixes: [fix] }).ok).toBe(false)
+    expect(verses().slides[slides.length]?.lines).toEqual(first.lines)
+  })
+
   it('Undo of a fix puts back only words: a later opacity change stays, and other layers are left alone', async () => {
     const { ok, show, check } = setUp(misspelt())
     ok(MAIN,

@@ -1,6 +1,6 @@
 // Check service (spec 12.5): the panel, its toolbar button, and the reminder before going live. Main finds the problems
 // (src/main/check-rules.ts); this lists them and sends each one to its fix.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import type { AudioView } from '../../shared/audio'
 import { blocking, FINDING_GROUPS, firstFixes, type CheckView, type Finding, type FindingGroup } from '../../shared/check-service'
 import type { Action, ActionResult } from '../../shared/model'
@@ -19,12 +19,21 @@ const things = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'}`
 
 const Badge = ({ count }: { count: number }) => count > 0 && <span className="check-badge" data-testid="check-count">{count}</span>
 
+/** A mouse click leaves no Check control focused, so Space goes on taking cues. A key press (detail 0) keeps the focus. */
+function releaseClicked({ detail, target }: MouseEvent) {
+  const button = target instanceof Element ? target.closest<HTMLElement>('button') : null
+  if (detail > 0 && button === document.activeElement && !button?.closest('[role="dialog"]')) button?.blur()
+}
+
 /** Toolbar button with the live count (AC 79). */
 export function CheckButton({ open, onClick }: { open: boolean; onClick: () => void }) {
   const count = useCheck()?.findings.length ?? 0
   return (
     <button type="button" className="btn icon check-button" title="Check service (⇧⌘K)" aria-pressed={open}
-      aria-label={count ? `Check service, ${things(count)} to check` : 'Check service'} onClick={onClick}>
+      aria-label={count ? `Check service, ${things(count)} to check` : 'Check service'} onClick={(event) => {
+        releaseClicked(event)
+        onClick()
+      }}>
       <CheckIcon />
       <Badge count={count} />
     </button>
@@ -36,11 +45,13 @@ export interface Jump {
   tab: 'build' | 'show' | 'screens'
   itemId?: string
   slideId?: string
+  /** Opens the media bin: no item uses the file. */
+  media?: true
 }
 
 function jumpTo({ kind, group, itemId, slideId }: Finding): Jump {
   if (kind === 'screen_missing' || (group === 'look' && !itemId)) return { tab: 'screens' }
-  if (!itemId) return { tab: 'show' }
+  if (!itemId) return { tab: 'show', ...(group === 'fix' && { media: true }) }
   return slideId || kind === 'no_slides' ? { tab: 'build', itemId, ...(slideId && { slideId }) } : { tab: 'show', itemId }
 }
 
@@ -56,8 +67,10 @@ interface PanelProps {
 export function CheckPanel(props: PanelProps) {
   const check = useCheck()
   const count = check?.findings.length ?? 0
+  const panel = useRef<HTMLElement>(null)
+  useKeptFocus(panel)
   return (
-    <aside className="side-panel panel" aria-label="Side panel">
+    <aside ref={panel} className="side-panel panel" aria-label="Side panel" onClick={releaseClicked}>
       <header>
         <div className="tabs" role="tablist" aria-label="Side panel">
           <button type="button" role="tab" id="side-tab-check" className="tab" aria-selected="true" aria-controls="side-panel-check">
@@ -71,6 +84,35 @@ export function CheckPanel(props: PanelProps) {
       </div>
     </aside>
   )
+}
+
+/**
+ * A fixed row goes away with the focus in it. The row that takes its place gets the focus, else the tab, so the next
+ * Space stays in the panel instead of taking a live cue.
+ */
+function useKeptFocus(panel: RefObject<HTMLElement | null>) {
+  const last = useRef<{ button: Element; row: number } | null>(null)
+  useEffect(() => {
+    const listening = new AbortController()
+    const { signal } = listening
+    document.addEventListener('focusin', ({ target }) => {
+      const el = panel.current
+      last.current = target instanceof HTMLButtonElement && el?.contains(target) && target.matches(':focus-visible')
+        ? { button: target, row: [...el.querySelectorAll('.check-row')].findIndex((row) => row.contains(target)) } : null
+    }, { signal })
+    // The mouse has taken over: the panel must not take the focus back.
+    document.addEventListener('pointerdown', () => { last.current = null }, { signal, capture: true })
+    return () => listening.abort()
+  }, [panel])
+  useLayoutEffect(() => {
+    if (!last.current || last.current.button.isConnected) return
+    const { row } = last.current
+    last.current = null
+    if (document.activeElement !== document.body) return
+    const rows = panel.current?.querySelectorAll<HTMLElement>('.check-row .go')
+    const next = row < 0 ? undefined : rows?.[Math.min(row, rows.length - 1)]
+    ;(next ?? panel.current?.querySelector<HTMLElement>('[role="tab"]'))?.focus()
+  })
 }
 
 /** "just now", or the time of the last pass. */

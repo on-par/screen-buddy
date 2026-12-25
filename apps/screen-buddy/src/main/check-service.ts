@@ -3,13 +3,12 @@
 // looks at every media file again.
 import type { CheckView, FitQuestion, MediaCheck } from '../shared/check-service'
 import { warn } from '../shared/warn'
-import { isBibleText } from './bible'
 import { findingsOf, type Learned, type Misspelling } from './check-rules'
 import { mediaFiles } from './media/check-service'
 import type { Show } from './outputs'
 import type { ShowState } from './show'
 import type { Spelling } from './spelling'
-import { serviceTexts } from './spelling-texts'
+import { isScripture, serviceTexts } from './spelling-texts'
 import { styleOf } from './styling'
 
 /** How long after a change the counts are worked out again. */
@@ -93,8 +92,7 @@ export function serviceCheck(show: Show, spelling: Spelling, ports: CheckPorts, 
     const { service, documentId } = show.state()
     for (const where of serviceTexts(service)) {
       const words = await spelling.misspellings(where.text)
-      // Scripture stays as it is: a fix must never reword the bundled Bible text.
-      if (words.length && where.reference && isBibleText(where.reference, where.text)) continue
+      if (words.length && isScripture(where.references, where.text)) continue
       for (const { text: word, start } of words) {
         if (stopped || show.state().documentId !== documentId) return []
         found.push({ where, word, start, suggestions: await spelling.suggest(word) })

@@ -8,31 +8,41 @@ import { stepCue } from './cues'
 import type { ShowState } from './show'
 import { fieldsOf, nextStageItem } from './stage'
 import { isBibleText } from './bible'
-import type { Item, Service } from '../shared/model'
+import type { Item, Service, Slide } from '../shared/model'
 
 export interface ServiceText {
   place: SpellingPlace
   text: string
   /** "Amazing Grace · Verse 1 · slide 1" */
   location: string
-  /** The canonical reference stays with the slide even when the operator edits the last line. */
-  reference?: string
+  /** The passages this text may come from, its own slide's first. */
+  references: string[]
 }
 
 /** A media item keeps its file's name as its title until someone renames it. */
 const isFileTitle = (item: Item): boolean =>
   item.kind === 'media' && item.slides.some((s) => s.content.media.name.replace(/\.[^.]+$/, '') === item.title)
 
+/** A duplicated or split Scripture slide has no reference of its own, so the item's other references count too. */
+function referencesFor(item: Item, slide: Slide): string[] {
+  if (item.kind !== 'text') return []
+  const all = item.sections.flatMap((s) => s.slides.flatMap(({ reference }) => reference ?? []))
+  return [...new Set(slide.reference ? [slide.reference, ...all] : all)]
+}
+
+/** Scripture stays as it is: a fix must never reword the bundled Bible text. */
+export const isScripture = (references: string[], text: string): boolean => references.some((reference) => isBibleText(reference, text))
+
 export function serviceTexts(service: Service): ServiceText[] {
   const texts: ServiceText[] = []
   for (const item of service.items) {
-    if (!isFileTitle(item)) texts.push({ place: { at: 'title', itemId: item.id }, text: item.title, location: `${item.title} · title` })
+    if (!isFileTitle(item)) texts.push({ place: { at: 'title', itemId: item.id }, text: item.title, location: `${item.title} · title`, references: [] })
     if (item.kind !== 'song' && item.kind !== 'text') continue
     for (const section of item.sections) {
       for (const [n, slide] of section.slides.entries()) {
-        const reference = item.kind === 'text' && slide.reference ? { reference: slide.reference } : {}
+        const references = referencesFor(item, slide)
         for (const [line, text] of slide.content.lines.entries()) {
-          texts.push({ place: { at: 'slide', itemId: item.id, slideId: slide.id, line }, text, location: `${item.title} · ${section.name} · slide ${n + 1}`, ...reference })
+          texts.push({ place: { at: 'slide', itemId: item.id, slideId: slide.id, line }, text, location: `${item.title} · ${section.name} · slide ${n + 1}`, references })
         }
       }
     }
@@ -40,12 +50,12 @@ export function serviceTexts(service: Service): ServiceText[] {
   for (const layer of service.layers) {
     if (layer.kind === 'lowerThird' && layer.content) {
       texts.push(
-        { place: { at: 'lowerThird', field: 'title' }, text: layer.content.title, location: 'Lower third · title' },
-        { place: { at: 'lowerThird', field: 'subtitle' }, text: layer.content.subtitle, location: 'Lower third · subtitle' },
+        { place: { at: 'lowerThird', field: 'title' }, text: layer.content.title, location: 'Lower third · title', references: [] },
+        { place: { at: 'lowerThird', field: 'subtitle' }, text: layer.content.subtitle, location: 'Lower third · subtitle', references: [] },
       )
     }
     if (layer.kind === 'overlay' && layer.content?.type === 'message') {
-      texts.push({ place: { at: 'message' }, text: layer.content.text, location: 'Overlay · message' })
+      texts.push({ place: { at: 'message' }, text: layer.content.text, location: 'Overlay · message', references: [] })
     }
   }
   return texts
@@ -84,7 +94,7 @@ function fixOne(service: Service, fix: SpellingFix): Service | null {
                 content: { type: 'text' as const, lines: slide.content.lines.map((line, n) => {
                   if (n !== place.line) return line
                   // An old suggestion can outlive the edit it was for.
-                  if (item.kind === 'text' && slide.reference && isBibleText(slide.reference, line)) return line
+                  if (isScripture(referencesFor(item, slide), line)) return line
                   return change(line)
                 }) },
               }),
