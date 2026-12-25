@@ -1,4 +1,6 @@
 import { basename } from 'node:path'
+import { messageOn, stageMessageFor, type StageMessage } from './stage'
+import { isStageFields } from '../shared/stage'
 import { RelinkMedia } from './media/check-service'
 import { keepArrangement } from '../shared/lyrics'
 import { graphicFor, isGraphicAction, pauseCountdown } from './graphics'
@@ -41,6 +43,8 @@ export interface ShowState {
   notice: { id: number; text: string; undo?: boolean } | null
   /** Notes waiting in the review sheet (spec 9.5); never saved. A new id opens the sheet again. */
   review: { id: number; doc: NotesDoc } | null
+  /** The private message on Stage screens (issue 17); never saved, never on a Full screen. */
+  stageMessage: StageMessage | null
   /** When the visible content last changed. */
   changedAt: number
   nextScreen: number
@@ -109,6 +113,7 @@ export function initialState(service: Service, world: World, now: number, appSty
     appStyle,
     video: null,
     review: null,
+    stageMessage: null,
   }
 }
 
@@ -251,6 +256,10 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   remove_screen: a => isText(a['screenId']),
   rename_screen: a => isText(a['screenId']) && isText(a['name']),
   set_screen_layout: a => isText(a['screenId']) && (a['layout'] === 'full' || a['layout'] === 'stage'),
+  set_stage_fields: a => isText(a['screenId']) && isStageFields(a['fields']),
+  set_stage_message: a => isText(a['text']) && (a['screenId'] === null || isText(a['screenId'])) &&
+    (a['seconds'] === undefined || (typeof a['seconds'] === 'number' && a['seconds'] > 0 && a['seconds'] <= 86_400)),
+  clear_stage_message: () => true,
   reconnect: (a) => isText(a['screenId']),
   set_transition: a => (a['kind'] === 'cut' || a['kind'] === 'fade') &&
     (a['seconds'] === undefined || (typeof a['seconds'] === 'number' && a['seconds'] >= 0 && a['seconds'] <= 2)),
@@ -360,15 +369,18 @@ function samePicture(current: Item, restored: Item | undefined): boolean {
   return current.sections === restored.sections && current.style === restored.style && current.background === restored.background
 }
 
+const withoutStage = (screens: Screen[]): string => JSON.stringify(screens.map(s => ({ ...s, stage: undefined })))
+
 function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Applied {
   const target = state[direction].at(-1)
   if (!target) return fail('Nothing to ' + direction + '.')
   const other = direction === 'undo' ? 'redo' : 'undo'
   const { service } = state
   if ('screens' in target) {
-    if (state.onAir) return fail('End the show before undoing screen changes.')
+    // What a Stage screen shows changes live, so it also comes back live.
+    if (state.onAir && withoutStage(state.screens) !== withoutStage(target.screens)) return fail('End the show before undoing screen changes.')
     return { ok: true, state: syncWorld({
-      ...state, screens: target.screens,
+      ...state, screens: target.screens, stageMessage: messageOn(target.screens, state.stageMessage),
       [direction]: state[direction].slice(0, -1),
       [other]: [...state[other], { screens: state.screens }],
     }, state.world, now) }
@@ -421,7 +433,7 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       if (state.onAir) return fail('End the show before removing a screen.')
       const screens = state.screens.filter(s => s.id !== action.screenId)
       if (screens.length === state.screens.length) return fail('No such screen.')
-      return { ok: true, state: syncWorld({ ...state, screens }, state.world, now) }
+      return { ok: true, state: syncWorld({ ...state, screens, stageMessage: messageOn(screens, state.stageMessage) }, state.world, now) }
     }
     case 'rename_screen':
     case 'add_screen': {
@@ -441,8 +453,20 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     case 'set_screen_layout': {
       if (!state.screens.some(s => s.id === action.screenId)) return fail('No such screen.')
       const screens = state.screens.map(s => s.id === action.screenId ? { ...s, layout: action.layout } : s)
-      return { ok: true, state: { ...state, screens, changedAt: now } }
+      return { ok: true, state: { ...state, screens, stageMessage: messageOn(screens, state.stageMessage), changedAt: now } }
     }
+    case 'set_stage_fields': {
+      if (!state.screens.some(s => s.id === action.screenId)) return fail('No such screen.')
+      const { next, nextItem, notes, clock, countdown } = action.fields
+      const screens = state.screens.map(s => s.id === action.screenId ? { ...s, stage: { next, nextItem, notes, clock, countdown } } : s)
+      return { ok: true, state: { ...state, screens } }
+    }
+    case 'set_stage_message': {
+      const stageMessage = stageMessageFor(action, state.screens, now)
+      return typeof stageMessage === 'string' ? fail(stageMessage) : { ok: true, state: { ...state, stageMessage } }
+    }
+    case 'clear_stage_message':
+      return { ok: true, state: { ...state, stageMessage: null } }
     case 'assign_display': {
       if (!state.screens.some((s) => s.id === action.screenId)) return fail('No such screen.')
       const target = action.displayId === null ? { type: 'window' as const } : displayTarget(state, action.displayId, action.screenId)

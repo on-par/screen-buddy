@@ -93,10 +93,10 @@ function start(): void {
   const presentations = presentationFiles(control, show, session)
   const title = () => {
     if (control.isDestroyed()) return
-    control.setTitle(session.title())
+    control.setTitle(`${app.name} – ${session.title()}`)
     control.setDocumentEdited(session.dirty())
   }
-  // The title is the service's, not the page's.
+  // The title is set here, not by the page.
   control.on('page-title-updated', (event) => event.preventDefault())
   const offTitle = show.onChange(title)
   const filters = [{ name: 'Screen Buddy service', extensions: [EXTENSION] }]

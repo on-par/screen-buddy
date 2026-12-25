@@ -40,7 +40,7 @@ test('a new service from a template asks before discarding work, and editing it 
   await startFrom(control, 'Sunday worship')
   const discard = control.getByRole('dialog', { name: 'Discard unsaved changes?' }).getByRole('button', { name: 'Discard changes' })
   await discard.click()
-  await expect.poll(() => launched.title()).toBe('Sunday worship')
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Sunday worship')
   await expect(tabs(control)).toHaveText(['Grace'])
   await expect(control.getByLabel('Transition')).toHaveValue('0.8')
 
@@ -48,7 +48,7 @@ test('a new service from a template asks before discarding work, and editing it 
   await expect(tabs(control)).toHaveCount(0)
   await pickNext(launched, 'save', join(mkdtempSync(join(tmpdir(), 'screen-buddy-services-')), 'This week.screenbuddy'))
   await control.keyboard.press('Meta+S')
-  await expect.poll(() => launched.title()).toBe('This week')
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – This week')
   await startFrom(control, 'Sunday worship')
   await expect(tabs(control)).toHaveText(['Grace'])
 })
@@ -61,7 +61,7 @@ test('templates are refused while on air and are still there after a relaunch', 
   await control.getByRole('button', { name: 'Go Live' }).click()
   await startFrom(control, 'Youth')
   await expect(control.getByRole('status').filter({ hasText: 'End the show before opening another service.' })).toBeVisible()
-  await expect.poll(() => launched.title()).toBe('Untitled service')
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Untitled service')
   await control.getByRole('button', { name: 'LIVE', exact: true }).click()
   await control.getByRole('dialog', { name: 'End show' }).getByRole('button', { name: 'End show' }).click()
   await expect(control.getByRole('button', { name: 'Go Live' })).toBeVisible()
@@ -69,5 +69,5 @@ test('templates are refused while on air and are still there after a relaunch', 
 
   launched = await launch(undefined, undefined, userData)
   await startFrom(launched.control, 'Youth')
-  await expect.poll(() => launched.title()).toBe('Youth')
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Youth')
 })

@@ -63,6 +63,10 @@ export const tools = [
   tool('set_clock', 'Replace the live overlay with the presentation Mac’s clock on full screens immediately.', false, {
     hour24: { type: 'boolean' },
   }),
+  tool('set_stage_message', 'Show a private one-line message on every Stage screen. It never reaches Full screens. Use 0 seconds to keep it until cleared.', false, {
+    text: requiredLine, seconds: { type: 'integer', minimum: 0, maximum: 86_400 },
+  }),
+  tool('clear_stage_message', 'Take the private message off the Stage screens.', false),
   tool('start_countdown', 'Replace the live overlay with a countdown on full and stage screens, starting now.', false, {
     seconds: { type: 'integer', minimum: 1 },
   }),
@@ -178,6 +182,9 @@ export function callTool(show: Show, toolName: string, args: Record<string, unkn
       const type = toolName === 'set_message' ? 'message' : toolName === 'set_clock' ? 'clock' : 'countdown'
       return act({ type: 'set_layer_content', layer: 'overlay', content: { type, ...args } })
     }
+    case 'set_stage_message':
+      return act({ type: toolName, text: args.text, screenId: null, ...(args.seconds !== 0 && { seconds: args.seconds }) })
+    case 'clear_stage_message':
     case 'set_countdown_paused':
     case 'go_to_cue':
     case 'next':

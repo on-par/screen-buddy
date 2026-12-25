@@ -50,6 +50,7 @@ export function forScreen(snapshot: Snapshot, next: Cue | null, layout: 'stage' 
     stage: {
       ...(media && { currentOpacity: media.opacity }),
       current: slide?.lines ?? (media ? [media.media.name] : []),
+      clock: true,
       next: !next ? ['End of service'] : next.slide.content.type === 'media' ? [next.slide.content.media.name] : next.slide.content.lines,
     },
   }
