@@ -86,11 +86,20 @@ describe('the .screenbuddy file (Q-G, 16 rule 8)', () => {
   it('keeps fields it does not know when the file is saved again', () => {
     const path = join(folder(), 'Later.screenbuddy')
     const saved: unknown = JSON.parse(fileText(emptyService(), path))
-    const later = Object.assign({}, saved, { looks: [{ id: 'look-1' }], ignoredWords: ['Selah'] })
+    const later = Object.assign({}, saved, { looks: [{ id: 'look-1' }], cloudId: ['a'] })
     const opened = parseFile(JSON.stringify(later), path)
-    expect(opened).toMatchObject({ extra: { looks: [{ id: 'look-1' }], ignoredWords: ['Selah'] } })
+    expect(opened).toMatchObject({ extra: { looks: [{ id: 'look-1' }], cloudId: ['a'] } })
     if ('code' in opened) throw new Error(opened.code)
     expect(JSON.parse(fileText(opened.service, path, opened.extra))).toEqual(later)
+  })
+
+  it('keeps the words ignored in this service, and refuses a file where they are not a list of words (AC 73)', () => {
+    const path = join(folder(), 'Words.screenbuddy')
+    const service = { ...emptyService(), ignoredWords: ['Kaytlin', 'Zoë'] }
+    expect(parseFile(fileText(service, path), path)).toMatchObject({ service: { ignoredWords: ['Kaytlin', 'Zoë'] }, extra: {} })
+    expect(JSON.parse(fileText(emptyService(), path))).not.toHaveProperty('ignoredWords')
+    const damaged: unknown = JSON.parse(fileText(service, path))
+    expect(parseFile(JSON.stringify(Object.assign({}, damaged, { ignoredWords: [7] })), path)).toMatchObject({ code: 'BAD_SERVICE' })
   })
 
   it('keeps the media bin and media put on a slide, stored relative to the file, and refuses a broken one', () => {

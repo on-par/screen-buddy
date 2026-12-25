@@ -39,6 +39,14 @@ In Show, choose **Templates** in the Service panel. Name the current service, su
 
 The new service is a separate copy. **Save** asks where to put it, and editing it never changes the template. To update a template, save a service under the template's name and confirm **Replace**. Templates stay on this Mac and refer to media where it is now, so keep those files in place.
 
+## Check spelling and the service
+
+- Words on slides, titles, lower thirds, messages and pasted notes are checked as you type. Right-click an underlined word for suggestions, **Ignore**, **Ignore in this service** or **Add to dictionary**. ⌘; goes to the next one. Spelling is checked on this Mac only, and nothing changes by itself.
+- Open **Settings** (⌘,) to turn underlines off, pick English (US) or English (UK), leave out church words, or edit your personal dictionary.
+- Open **Check service** (⇧⌘K) before you go live. It lists misspelled words, missing media, text that is too long, empty slides and screens with no display, each with a way to fix it. The number on the button follows the service.
+- Lyrics an assistant added or changed over MCP are marked **Unverified** in Build and listed in Check service until you choose **Mark reviewed**.
+- **Go Live** reminds you once per show when something needs a fix or is misspelled.
+
 ## Run media and timers
 
 - In Show, choose **Media** (⇧⌘M, or **View → Media Bin**) to open the media bin under the slides. **Add media…** or a drop from Finder puts files in the bin without adding cues.
@@ -48,7 +56,7 @@ The new service is a separate copy. **Save** asks where to put it, and editing i
 - Preview **Dim** from 0% to 80% for **This song** or **All songs**, then choose **Apply dim**. To remove dimming, choose **No dim** and apply it.
 - Open **Layers → Opacity** to adjust Background, Slide, Lower third and Overlay independently. Changes appear immediately on live screens. Click a percentage to restore that layer to 100%.
 - Choose **Lower third** in the Layers dock to prepare names ahead of time. **Save for later** keeps one on this Mac for every service without showing it. Choose a saved name to show it, or replace the one on screen. Set **Hide after** to take it down by itself after that many seconds, counted from when it shows and again from **Go Live**. Restoring it starts the time again.
-- While off air, choose a sound output and start with the master volume low. In **Check Service** or **Settings** (⌘,), choose **Play test tone** to hear a 440 Hz tone for 1.5 seconds. Going live stops the tone.
+- While off air, choose a sound output and start with the master volume low. In **Check service** or **Settings** (⌘,), choose **Play test tone** to hear a 440 Hz tone for 1.5 seconds. Going live stops the tone.
 - Choose a sound output before playing audio. Taking an audio cue replaces the slide and keeps the background and overlays. Audio waits off air at the queued position until **Go Live**. Use **Unqueue** to prevent that start. Taking another cue stops the previous track. Clearing the Slide layer pauses it.
 - For background music, take or select an audio cue and turn on **Keep playing across slides**. The track repeats while you change slides, clear layers or switch views. Use **Fade out** (five seconds) or **Stop** (immediate) in the toolbar. **Keep playing** cancels a fade. Music goes quiet under a video or audio cue with its own sound, even while that cue is paused, and returns when it ends or you take another cue. End show stops the music. To turn the setting off while the music plays under another slide, stop the music first.
 - Drag the video or audio timeline to preview the destination time. Release to seek or press Escape to cancel. With the timeline focused, use the left and right arrows for one second or hold Shift for five seconds. K toggles playback or queuing, R restarts and M toggles sound.
@@ -113,6 +121,7 @@ The adapter trusts the supplied certificate and forwards commands in order. Turn
 
 ### Presentation controls
 
+- Look for problems with `check_service`: misspelled words, missing media, text that is too long, empty slides and screens with no display. It changes nothing.
 - Inspect the service with `get_show`, then pass an `itemId` to `list_cues` for slide text and zero-based cue indices.
 - Use `search_library`, `add_library_song` or `add_song_from_lyrics` to prepare the service. Added songs are saved without going live.
 - Use `preview_scripture` with a `reference` such as `John 3:16-18` to read a passage as slides, then `add_scripture` to add it without going live.

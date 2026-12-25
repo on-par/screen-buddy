@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { activityLog } from './activity'
 import { fixtureShow } from './assistant.fixture'
+import { isUnverified } from '../songs'
 import { codeOf, recorder, YOU } from './recorder'
 
 function setUp() {
@@ -12,6 +13,8 @@ function setUp() {
   const record = recorder(world.show, log)
   return { ...world, log, record, client: record.door({ kind: 'client', name: 'MCP client' }), last: () => log.entries().at(-1) }
 }
+
+const add = (title: string, lyrics: string) => ({ type: 'add_song_from_lyrics', title, lyrics })
 
 describe('why an action failed, as a code', () => {
   it.each([
@@ -61,6 +64,15 @@ describe('another door to the show', () => {
     expect(t.log.entries()).toEqual([])
     you.act({ type: 'clear_all' })
     expect(t.last()).toMatchObject({ actor: { kind: 'operator' }, action: 'clear_all' })
+  })
+
+  it('passes on who asks, so lyrics from a client wait for a review and the operator\'s own do not', () => {
+    const t = setUp()
+    t.client.act(add('Theirs', 'Holy holy'), 'assistant')
+    expect(isUnverified(t.show.state().service.items.at(-1))).toBe(true)
+    expect(t.last()).toMatchObject({ action: 'add_song_from_lyrics', result: 'done' })
+    t.record.door(YOU, new Set(['add_song_from_lyrics'])).act(add('Mine', 'Forever'))
+    expect(isUnverified(t.show.state().service.items.at(-1))).toBe(false)
   })
 
   it('lets a client\'s edit be undone once, and only while it is the latest', () => {

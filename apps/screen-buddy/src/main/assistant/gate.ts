@@ -146,7 +146,7 @@ export function createGate(options: {
     if (breaksScripture(entry, parsed.data, state, request)) return { code: 'scripture_refused', error: SCRIPTURE_REFUSED }
     const plan = entry.plan(parsed.data, state)
     if (isRefusal(plan)) return plan
-    const tried = entry.untried ? { ok: true as const, state } : apply(state, plan.act, at)
+    const tried = entry.untried ? { ok: true as const, state } : apply(state, plan.act, at, undefined, 'assistant')
     if (!tried.ok) return { code: codeOf(tried.error), error: tried.error }
 
     const starts = call.name === 'go_live' || call.name === 'end_show'
@@ -180,7 +180,7 @@ export function createGate(options: {
       steps.push(again)
       state = again.leaves
     }
-    const applied = apply(real, applyAll(steps), now())
+    const applied = apply(real, applyAll(steps), now(), undefined, 'assistant')
     return applied.ok ? { state, steps, effects: effects(real, applied.state) } : null
   }
 
@@ -244,7 +244,7 @@ export function createGate(options: {
     const result = recorder.perform(applyAll(again.steps), (r) => {
       logId = log.add({ actor: ASSISTANT, action: 'apply_changes', summary, result: r.ok ? 'done' : 'failed', errorCode: r.ok ? null : codeOf(r.error), detail: r.ok ? null : r.error })
       return logId
-    }, rows)
+    }, 'assistant', rows)
     if (!result.ok) {
       draft = steps
       onChange()
@@ -331,7 +331,7 @@ export function createGate(options: {
         logId = waiting ?? log.add({ actor: ASSISTANT, action: call.name, summary: text, inputs: call.input, result: r.ok ? 'done' : 'failed', errorCode: failure?.code ?? null, detail: failure?.error ?? null })
         if (waiting) log.settle(waiting, r.ok ? 'done' : 'failed', failure?.code ?? null, failure?.error ?? null)
         return logId
-      })
+      }, 'assistant')
       onRow(call, { summary: text, risk: entry.risk, status: result.ok ? 'done' : 'failed', error: result.ok ? null : result.error, logId })
       outcomes.push(result.ok
         ? { ok: true, data: { done: text, ...entry.result?.(show.state()) } }

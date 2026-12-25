@@ -32,7 +32,8 @@ canvas[role='img'] { display: block; width: 100%; height: 100%; }
 
 /* Toolbar */
 .toolbar {
-  position: fixed; top: var(--toolbar-top); left: 0; right: 0; z-index: 10;
+  position: fixed; top: var(--toolbar-top); left: 0; right: 0;
+  z-index: 13; /* over the right side panels, so End show is never covered */
   height: var(--toolbar-height); padding: 0 var(--toolbar-inset);
   display: flex; align-items: center; gap: var(--toolbar-gap); white-space: nowrap;
   background: var(--color-panel); border-bottom: 1px solid var(--color-edge);
@@ -323,6 +324,3 @@ button.card-title:hover { background: rgba(255, 255, 255, 0.08); }
 .mcp-access { display: flex; gap: var(--space-8); }
 .mcp-access select { flex: 1; color: var(--color-text); }
 .mcp-fingerprint { overflow-wrap: anywhere; user-select: text; }
-.popover.service-check { width: 368px; max-height: calc(100vh - 88px); overflow: auto; white-space: normal; overflow-wrap: anywhere; }
-.service-check > * { flex-shrink: 0; }
-.service-check .row > div { min-width: 0; }

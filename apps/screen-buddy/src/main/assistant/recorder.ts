@@ -3,6 +3,7 @@ import type { CommandResult } from '../../shared/assistant'
 import type { ActionResult } from '../../shared/model'
 import type { Show } from '../outputs'
 import type { ShowState } from '../show'
+import type { Author } from '../unverified'
 import type { ActivityLog, Entry } from './activity'
 import { entryFor } from './catalog'
 import { isRecord } from './records'
@@ -42,10 +43,10 @@ export function recorder(show: Show, log: ActivityLog) {
   /** The rows of the edits a row applied together: they are undone with it. */
   const parts = new Map<string, string[]>()
 
-  /** Runs `action` and remembers its edit under the row `log` answers. */
-  function perform(action: unknown, row: (result: ActionResult) => string, together: string[] = []): ActionResult {
+  /** Runs `action` as `by` and remembers its edit under the row `log` answers. */
+  function perform(action: unknown, row: (result: ActionResult) => string, by: Author, together: string[] = []): ActionResult {
     const before = show.state().undo
-    const result = show.act(action)
+    const result = show.act(action, by)
     const edit = show.state().undo.at(-1)
     const id = row(result)
     // An undo leaves an older edit on top: that one is not this row's.
@@ -76,14 +77,14 @@ export function recorder(show: Show, log: ActivityLog) {
     door(actor: Actor, only?: ReadonlySet<string>): Show {
       return {
         ...show,
-        act(action) {
+        act(action, by = 'operator') {
           const type = isRecord(action) ? action['type'] : null
-          if (!isRecord(action) || typeof type !== 'string' || (only && !only.has(type))) return show.act(action)
+          if (!isRecord(action) || typeof type !== 'string' || (only && !only.has(type))) return show.act(action, by)
           const summary = summaryOf(type, action, show.state())
           return perform(action, (result) => log.add({
             actor, action: type, summary, inputs: { ...action, type: undefined },
             ...(result.ok ? { result: 'done' } : { result: 'failed', errorCode: codeOf(result.error), detail: result.error }),
-          }))
+          }), by)
         },
       }
     },

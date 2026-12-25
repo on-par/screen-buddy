@@ -1,6 +1,7 @@
 import type { LyricStyle, ResolvedStyle } from './style'
 import type { StageFields } from './stage'
 import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
+import type { SpellingFix } from './check-service'
 
 // Show data shared by the main process, the control window and the outputs (spec 16, the parts that exist so far).
 import type { BackgroundSpec, BinMedia, FileRef, MediaAction, MediaItem, MediaSnapshotLayer } from './media'
@@ -32,7 +33,7 @@ export interface Slide {
   edited: boolean
   /** A scripture slide's canonical reference, shown as its last line (spec 9.4, 16). */
   reference?: string
-  /** Lyrics the assistant wrote or changed, until the operator edits or reviews the slide. For Check service. */
+  /** A lyric slide the assistant created or edited, until the operator marks it reviewed or puts their own words there. */
   unverified?: true
   /** Media put on this slide: it plays behind the words here instead of the item's own background. */
   background?: BackgroundSpec
@@ -130,6 +131,8 @@ export interface Service {
   style?: LyricStyle
   /** Plays behind every song without its own background (A2). */
   defaultBackground?: BackgroundSpec
+  /** "Ignore in this service" (spec 12.2): words spell check leaves alone for anyone who opens this service. */
+  ignoredWords?: string[]
   /** Media kept ready for this service, whether or not anything uses it yet. */
   mediaBin?: BinMedia[]
 }
@@ -211,7 +214,7 @@ export type Action =
   | { type: 'restore_layer'; layer: LayerKind }
   | { type: 'clear_all' }
   | { type: 'add_library_song'; libraryId: string }
-  | { type: 'add_song_from_lyrics'; title: string; lyrics: string; linesPerSlide?: 1 | 2 | 3 | 4; after?: string; unverified?: true }
+  | { type: 'add_song_from_lyrics'; title: string; lyrics: string; linesPerSlide?: 1 | 2 | 3 | 4; after?: string }
   /** Adds songs to the library only; the service stays as it is. A song already there word for word is left alone. */
   | { type: 'import_songs'; songs: SongInput[] }
   | { type: 'add_countdown'; title: string; seconds?: number; until?: string; after?: string }
@@ -221,12 +224,15 @@ export type Action =
   | { type: 'add_notes'; items: NotesItemInput[]; after?: string }
   /** Adds a Bible passage, found and split in main (passage.ts), as a text item. Never changes what is live. */
   | { type: 'add_scripture'; reference: string; after?: string }
-  | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4; unverified?: true }
-  /** The operator has read these lyrics: clears `unverified` on the whole song. */
-  | { type: 'verify_lyrics'; itemId: string }
+  | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4 }
+  /** Clears the mark on unverified lyrics: these slides, or the whole song. The operator only. */
+  | { type: 'mark_lyrics_reviewed'; documentId?: number; itemId: string; slideIds?: string[] }
   /** Several edits of the service as one step: all of them or none, and one Undo. `from` is the item new ones go after. */
   | { type: 'apply_edits'; from: string | null; actions: Action[] }
-  | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[]; unverified?: true }
+  | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[] }
+  | { type: 'delete_slide'; documentId?: number; itemId: string; slideId: string }
+  | { type: 'fix_spelling'; documentId?: number; fixes: SpellingFix[] }
+  | { type: 'ignore_word'; word: string }
   /** Replaces the slides of the sections named; other sections stay. A slide without an id is new; a section left empty goes. */
   | { type: 'edit_slides'; scope?: 'service' | 'library'; itemId: string; sections: SectionEdit[] }
   | { type: 'set_arrangement'; scope?: 'service' | 'library'; itemId: string; sectionIds: string[] }

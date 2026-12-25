@@ -232,7 +232,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
     writes: (a) => ({ text: a.lyrics, label: a.title, song: true }),
     plan: ({ title: name, lyrics, linesPerSlide: per, after: at }, state) => {
       const place = placeOf(state, at)
-      return place === null ? NO_ITEM : { act: { type: 'add_song_from_lyrics', title: name, lyrics, ...(per && { linesPerSlide: per }), ...(at && { after: at }), unverified: true }, text: `Add the song ${quote(name)}${place}.` }
+      return place === null ? NO_ITEM : { act: { type: 'add_song_from_lyrics', title: name, lyrics, ...(per && { linesPerSlide: per }), ...(at && { after: at }) }, text: `Add the song ${quote(name)}${place}.` }
     },
   }),
   add_text_item: change({
@@ -268,13 +268,13 @@ export const CATALOG: Record<string, CatalogEntry> = {
       const item = itemOf(state, itemId)
       return item ? { text: lines.join('\n'), slide: { item, slideId, lines } } : null
     },
-    plan: ({ itemId, slideId, lines }, state) => ({ act: { type: 'update_slide', scope: 'service', itemId, slideId, lines, unverified: true }, text: `Change a slide of ${nameOf(state, itemId)} to ${quote(lines.join(' / '))}.` }),
+    plan: ({ itemId, slideId, lines }, state) => ({ act: { type: 'update_slide', scope: 'service', itemId, slideId, lines }, text: `Change a slide of ${nameOf(state, itemId)} to ${quote(lines.join(' / '))}.` }),
   }),
   edit_lyrics: change({
     risk: 'edit', staged: true, description: 'Replace all slides of a song in this service with new lyrics.',
     input: z.strictObject({ itemId: id, lyrics: z.string().trim().min(1).max(MAX_LYRICS), linesPerSlide }),
     writes: ({ itemId, lyrics }, state) => ({ text: lyrics, label: itemOf(state, itemId)?.title ?? '', song: true, replaces: itemOf(state, itemId) }),
-    plan: ({ itemId, lyrics, linesPerSlide: per }, state) => ({ act: { type: 'edit_lyrics', scope: 'service', itemId, lyrics, linesPerSlide: per, unverified: true }, text: `Replace every slide of ${nameOf(state, itemId)} with new lyrics.` }),
+    plan: ({ itemId, lyrics, linesPerSlide: per }, state) => ({ act: { type: 'edit_lyrics', scope: 'service', itemId, lyrics, linesPerSlide: per }, text: `Replace every slide of ${nameOf(state, itemId)} with new lyrics.` }),
   }),
   rename_item: change({
     risk: 'edit', staged: true, description: 'Rename an item in this service.', input: z.strictObject({ itemId: id, title }),
@@ -401,7 +401,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
   }),
 }
 
-/** In the spec's catalog, but the app has nothing behind them yet. Not offered to the model; a call says so. */
+/** In the spec's catalog, but not in the assistant's yet. Not offered to the model; a call says so. */
 const NOT_YET = new Set(['list_looks', 'switch_look', 'edit_look', 'route_layer', 'set_wire_override', 'set_item_theme', 'add_slide', 'delete_slide', 'check_service'])
 
 /** The entry for a name the model sent, or why there is none. */

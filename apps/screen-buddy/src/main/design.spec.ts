@@ -6,8 +6,8 @@ import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const control = resolve(import.meta.dirname, '../renderer/control')
-const read = (name: string) => readFileSync(join(control, name), 'utf8')
 const stylesheets = readdirSync(control, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.css'))
+const read = (name: string) => readFileSync(join(control, name), 'utf8')
 
 /** Hex and rgb() colors other than plain black and white, which only lighten or darken what is behind them. */
 function ownColors(css: string): string[] {

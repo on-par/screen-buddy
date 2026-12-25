@@ -80,36 +80,34 @@ export function insertAfter(items: Item[], item: Item, after: string | null): It
   return at === -1 ? [...items, item] : [...items.slice(0, at + 1), item, ...items.slice(at + 1)]
 }
 
+/** The slide without its mark. `apply` puts it back when the new words are the assistant's, or only a waiting line touched up. */
 function verified(slide: Slide): Slide {
   const { unverified: _, ...rest } = slide
   return rest
 }
 
-/** Lyrics the operator still has to read: every slide of `song`, or only those whose words `before` did not have. */
-export function markUnverified(song: SongItem, before?: SongItem): SongItem {
-  const known = new Map(before?.sections.flatMap((s) => s.slides.map((slide) => [slide.content.lines.join('\n'), slide.unverified === true] as const)))
-  return mapSlides(song, (slide) => (known.get(slide.content.lines.join('\n')) === false ? slide : { ...slide, unverified: true }))
-}
-
 export const isUnverified = (item: Item | undefined): boolean =>
   item?.kind === 'song' && item.sections.some((s) => s.slides.some((slide) => slide.unverified))
 
-/** The same song with nothing left to review. */
-export const markVerified = (song: SongItem): SongItem => mapSlides(song, verified)
-
-const mapSlides = (song: SongItem, change: (slide: Slide) => Slide): SongItem =>
-  ({ ...song, sections: song.sections.map((s) => ({ ...s, slides: s.slides.map(change) })) })
-
 /** Replaces one slide's lines; the section is shared, so the edit shows wherever it repeats (AC 12). */
-export function withSlideLines<T extends SongItem | TextItem>(item: T, slideId: string, lines: string[], unverified = false): T | null {
+export function withSlideLines<T extends SongItem | TextItem>(item: T, slideId: string, lines: string[]): T | null {
   if (!item.sections.some((s) => s.slides.some((slide) => slide.id === slideId))) return null
   return {
     ...item,
     sections: item.sections.map((s) => ({
       ...s,
-      slides: s.slides.map((slide) => (slide.id === slideId ? { ...verified(slide), content: { type: 'text' as const, lines }, edited: true, ...(unverified && { unverified }) } : slide)),
+      slides: s.slides.map((slide) => (slide.id === slideId ? { ...verified(slide), content: { type: 'text' as const, lines }, edited: true } : slide)),
     })),
   }
+}
+
+/** The item without one slide. A section left with no slides goes too, wherever the arrangement plays it. */
+export function withoutSlide<T extends SongItem | TextItem>(item: T, slideId: string): T | null {
+  const sections = item.sections
+    .map((s) => (s.slides.some((slide) => slide.id === slideId) ? { ...s, slides: s.slides.filter((slide) => slide.id !== slideId) } : s))
+  if (sections.every((s, n) => s === item.sections[n])) return null
+  const kept = sections.filter((s, n) => s === item.sections[n] || s.slides.length > 0)
+  return { ...item, sections: kept, arrangement: item.arrangement.filter((id) => kept.some((s) => s.id === id)) }
 }
 
 const sameLines = (a: string[], b: string[]): boolean => a.length === b.length && a.every((line, i) => line === b[i])
@@ -222,8 +220,7 @@ export function catalogSong(library: SongItem[], song: SongItem) {
   const match = library.find(entry => songIdentity(entry) === key)
   const libraryId = match?.id ?? 'library-' + (library.length + 1)
   return {
-    // Words the operator adds themselves are words they know, also when the assistant wrote the same ones before.
-    library: match ? (isUnverified(song) ? library : library.map((entry) => (entry === match && isUnverified(entry) ? markVerified(entry) : entry))) : [...library, copySong(song, libraryId)],
+    library: match ? library : [...library, copySong(song, libraryId)],
     song: { ...song, libraryId },
   }
 }

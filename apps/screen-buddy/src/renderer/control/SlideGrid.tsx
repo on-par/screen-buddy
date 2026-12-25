@@ -123,7 +123,7 @@ export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onPas
           <button type="button" className="btn" onClick={() => onEdit(item.id)}>Edit slides</button>}
         {item?.cues.some((cue) => cue.unverified) &&
           <button type="button" className="btn warn" title="The assistant wrote some of these lyrics. Read them, then mark them as reviewed."
-            onClick={() => void act({ type: 'verify_lyrics', itemId: item.id })}>Mark lyrics reviewed</button>}
+            onClick={() => void act({ type: 'mark_lyrics_reviewed', itemId: item.id })}>Mark lyrics reviewed</button>}
         {item && selectedMusic && view.video?.itemId !== item.id && <MusicToggle itemId={item.id} {...selectedMusic} />}
         {item && selectedVideo && liveHere === undefined && <VideoEndPicker itemId={item.id} {...selectedVideo} />}
         <div className={`next-up${nextShaking ? ' shake' : ''}`} aria-label="Next">

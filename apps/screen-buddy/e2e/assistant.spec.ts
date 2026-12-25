@@ -207,7 +207,10 @@ test('the top bar holds the assistant beside Stage message, Watch and Go Live in
 test('with the panel open the slides stay in reach, and only words the operator changed lose the Unverified mark', async () => {
   const { control, app } = run
   await connect(control)
-  await act(control, { type: 'add_song_from_lyrics', title: 'Holy Night', lyrics: 'O holy night\n\nThe stars are bright\n\nIt is the night', linesPerSlide: 1, unverified: true })
+  play({ calls: [{ name: 'add_song_from_lyrics', input: { title: 'Holy Night', lyrics: 'O holy night\n\nThe stars are bright\n\nIt is the night', linesPerSlide: 1 } }] }, { text: 'I propose a song.' })
+  await say(control, 'Add Holy Night')
+  await proposal(control).getByRole('button', { name: 'Apply' }).click()
+  await expect(proposal(control)).toHaveCount(0)
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('/control/'))?.setSize(1280, 800))
   await expect.poll(() => control.evaluate(() => innerWidth)).toBeLessThanOrEqual(1280)
   await expect(panel(control)).toBeVisible()
