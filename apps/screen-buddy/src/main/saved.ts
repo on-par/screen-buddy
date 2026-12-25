@@ -75,6 +75,7 @@ const isMediaSlide = (value: unknown): boolean => {
   const videoOk =
     video === undefined ||
     (isRecord(video) && (video['end'] === undefined || (content['media'].kind === 'video' && isVideoEnd(video['end']))) &&
+      (video['music'] === undefined || (content['media'].kind === 'audio' && typeof video['music'] === 'boolean')) &&
       typeof video['sound'] === 'boolean' && typeof video['volume'] === 'number' && video['volume'] >= 0 && video['volume'] <= 1)
   return videoOk && (duration === undefined || (typeof duration === 'number' && Number.isFinite(duration) && duration >= 0))
 }

@@ -12,8 +12,9 @@ import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, songFr
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
 import { pageName } from '../shared/deck'
-import type { MediaItem, VideoPlayback } from '../shared/media'
+import type { MediaItem, MusicPlayback, VideoPlayback } from '../shared/media'
 import { applyMedia, backgroundFor, isAudioCue, MEDIA_SHAPES, videoForCue } from './media/media-show'
+import { settleMusic } from './media/music'
 import { findPassage } from './bible'
 import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
@@ -59,6 +60,8 @@ export interface ShowState {
   appStyle: LyricStyle
   /** The live video cue's clock, if one is live (A3). */
   video: VideoPlayback | null
+  /** The music bed: it plays on while cues change. */
+  music: MusicPlayback | null
   /** The `.screenbuddy` file this service belongs to (null: not saved yet), its text as last read or written, and the fields this app does not know. */
   file: { path: string | null; saved: string; extra: Extra }
   /** Service files opened or saved, newest first. */
@@ -118,6 +121,7 @@ export function initialState(service: Service, world: World, now: number, appSty
     nextItem: nextSongNumber(service),
     appStyle,
     video: null,
+    music: null,
     review: null,
     stageMessage: null,
   }
@@ -335,6 +339,11 @@ const cannotRead: OpenFile = () => openError('READ_FAILED')
 
 /** The one action layer: every change to the show goes through here, whichever door it came in by. */
 export function apply(state: ShowState, input: unknown, now: number, open: OpenFile = cannotRead): Applied {
+  const result = applyAction(state, input, now, open)
+  return result.ok ? settleMusic(state, result.state, now) : result
+}
+
+function applyAction(state: ShowState, input: unknown, now: number, open: OpenFile): Applied {
   if (input instanceof ImportPresentation) return replaceService(state, input, now, open)
   if (input instanceof RelinkMedia) return input.apply(state, now)
   if (input instanceof HideLowerThird) {
@@ -631,6 +640,9 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     case 'seek_video':
     case 'restart_video':
     case 'set_cue_video':
+    case 'fade_out_music':
+    case 'keep_music':
+    case 'stop_music':
       return applyMedia(state, action, now)
     default:
       return fail('Unknown action.')

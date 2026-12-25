@@ -1,3 +1,4 @@
+import { FADE_OUT_MS } from '../shared/audio'
 import type { ActionResult, Rect, Service, Snapshot } from '../shared/model'
 import type { LyricStyle } from '../shared/style'
 import type { ControlView } from '../shared/view'
@@ -181,6 +182,18 @@ export function runShow(
     }, Math.min(Math.ceil(remaining), 2_147_483_647))
   }
 
+  // A faded-out bed is stopped, so it leaves the controls and cannot come back by itself.
+  let fadeEnd: ReturnType<typeof setTimeout> | undefined
+  const scheduleFadeEnd = () => {
+    clearTimeout(fadeEnd)
+    const fadeAt = state.music?.fadeAt
+    if (fadeAt === undefined) return
+    fadeEnd = setTimeout(() => {
+      if (now() < fadeAt + FADE_OUT_MS) scheduleFadeEnd()
+      else act({ type: 'stop_music' })
+    }, fadeAt + FADE_OUT_MS - now())
+  }
+
   // A timed lower third counts from when it shows, and again from Go Live. Clearing or replacing it cancels the wait.
   const showingLowerThird = () => {
     const layer = state.service.layers.find(l => l.kind === 'lowerThird')
@@ -214,6 +227,7 @@ export function runShow(
 
   const render = (): void => {
     scheduleEnd()
+    scheduleFadeEnd()
     scheduleHide()
     scheduleMessageEnd()
     const wanted = new Map(placements(state).map((p) => [p.screenId, p]))
@@ -285,6 +299,7 @@ export function runShow(
     },
     stop() {
       clearTimeout(deadline)
+      clearTimeout(fadeEnd)
       clearTimeout(hideTimer)
       clearTimeout(messageEnd)
       unsubscribe()

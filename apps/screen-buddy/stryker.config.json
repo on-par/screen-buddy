@@ -30,6 +30,7 @@
     "src/shared/style.ts",
     "src/main/media/media-show.ts",
     "src/main/media/media-view.ts",
+    "src/main/media/music.ts",
     "src/main/media/media-scheme.ts",
     "src/main/media/media-import.ts",
     "src/main/media/deck-import.ts",

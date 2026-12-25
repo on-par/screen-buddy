@@ -11,6 +11,7 @@ import { McpSettings } from './McpSettings'
 import { WatchSettings } from './WatchSettings'
 import { CheckService } from './CheckService'
 import { Timers } from './Timers'
+import { MusicBar } from './MusicBar'
 import { StageMessage } from './StageMessage'
 import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
@@ -53,6 +54,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
       </select>}
       <CheckService view={view} audio={audio} />
       <Timers view={view} />
+      <MusicBar music={view.music} audio={audio} />
       <StageMessage view={view} />
       <WatchSettings />
       <McpSettings />
