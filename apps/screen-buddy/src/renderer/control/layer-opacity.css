@@ -5,3 +5,6 @@
 .opacity-row input { width: 100%; min-width: 0; margin: 0; accent-color: var(--layer); cursor: pointer; }
 .opacity-row button { width: 46px; height: 24px; background: var(--color-selected); border: none; border-radius: 6px; font: var(--type-mono); }
 .opacity-row button:enabled, .opacity-badge { color: var(--layer); }
+/* Room for the whole layer name in the narrow dock. */
+.service-column .puck { gap: var(--space-8); }
+.service-column .puck .text { padding-right: 0; }

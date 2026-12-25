@@ -42,7 +42,7 @@ test('a background for all songs, an image cue, a refused file and the media doo
   // G7: a file the probe cannot play is refused and adds nothing.
   await pickNext(join(dir, 'broken.mp4'))
   await control.getByRole('button', { name: 'Add media…' }).click()
-  await expect(control.getByRole('status')).toHaveText("broken.mp4: Media can't be played. Convert it to H.264 MP4.")
+  await expect(control.getByRole('status').filter({ hasText: "broken.mp4: Media can't be played. Convert it to H.264 MP4." })).toBeVisible()
   await expect(control.getByRole('tab')).toHaveCount(0)
 
   // A3: an image cue goes on the Slide layer over the background.

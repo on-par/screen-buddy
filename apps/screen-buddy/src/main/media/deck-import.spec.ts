@@ -155,6 +155,29 @@ describe('adding a finished PDF deck (issue 15)', () => {
     expect(picture()).toEqual(['Mercy · page 2'])
   })
 
+  it('names its pages after the item, also once a spelling fix corrects its title', async () => {
+    const { deck, ok, picture } = setUp()
+    await deck.start()
+    await deck.page(2, png('two'))
+    await deck.add('Grase', 'text-1')
+    ok({ type: 'fix_spelling', fixes: [{ place: { at: 'title', itemId: 'media-3' }, start: 0, word: 'Grase', replacement: 'Grace' }] }, { type: 'next' })
+    expect(picture()).toEqual(['Grace · page 2'])
+  })
+
+  it('a spelling fix cannot rename the next or current page on a Stage screen', async () => {
+    const { deck, ok, show, shown } = setUp()
+    await deck.start()
+    await deck.page(2, png('two'))
+    await deck.add('Grase', 'text-1')
+    ok({ type: 'end_show' }, { type: 'set_screen_layout', screenId: 'screen-1', layout: 'stage' }, { type: 'go_live' })
+    const fix = { type: 'fix_spelling', fixes: [{ place: { at: 'title', itemId: 'media-3' }, start: 0, word: 'Grase', replacement: 'Grace' }] }
+    expect(show.act(fix)).toMatchObject({ ok: false })
+    expect(shown.at(-1)?.stage?.next).toEqual(['Grase · page 2'])
+    ok({ type: 'next' })
+    expect(show.act(fix)).toMatchObject({ ok: false })
+    expect(shown.at(-1)?.stage?.current).toEqual(['Grase · page 2'])
+  })
+
   it('undoes and redoes a rename while a page is on screen, but not the deck itself', async () => {
     const { deck, ok, show, titles, picture } = setUp()
     await deck.start()

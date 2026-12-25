@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { copyOfSlide, isChanged, linesToSave, replaceSlide, draftOf, changesIn } from '../../shared/slide-draft'
 import type { ControlView, ItemView } from '../../shared/view'
 import { act } from './parts'
+import { SpellTextarea } from './spelling/SpellField'
 import { failure, LibraryChoice, repeats, SlideEditor } from './SlideEditor'
 import './slides.css'
 
@@ -87,7 +88,7 @@ function QuickEdit({ item, slideId, live, x, y, onClose }: { item: ItemView; sli
   }
   return (
     <AtPoint x={x} y={y} label="Edit text" className="quick-edit" onClose={onClose}>
-      <textarea aria-label="Slide text" autoFocus rows={5} value={text}
+      <SpellTextarea aria-label="Slide text" autoFocus rows={5} value={text}
         onFocus={(event) => event.target.setSelectionRange(text.length, text.length)}
         onChange={(event) => { setError(null); setText(event.target.value) }}
         onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void save() }} />

@@ -7,10 +7,14 @@
 .popover.music .music-volume input { flex: 1; min-width: 0; padding: 0; accent-color: var(--color-accent); }
 .btn.music-toggle { height: 32px; }
 .btn.music-toggle[aria-pressed='true'] { background: var(--color-selected); border-color: var(--layer-slide); }
-/* With music and a Stage message both showing, LIVE must still fit in the smallest window (1280 px). */
+/* With music and a Stage message both showing, LIVE must still fit at 1280 px, and in the smallest window (1200 px) below. */
 @media (max-width: 1599px) {
   .toolbar:has(.music-bar) { gap: 6px; }
   .toolbar:has(.music-bar) .brand .word { display: none; }
   .toolbar:has(.music-bar) :is(.tab, .anchor > .btn, .style-button, .music-bar .btn) { padding-inline: 8px; }
   .toolbar:has(.music-bar) .transition { width: 88px; padding-inline: 8px; }
+}
+@media (max-width: 1279px) {
+  .toolbar:has(.music-bar) { gap: 4px; }
+  .toolbar:has(.music-bar) :is(.tab, .anchor > .btn, .style-button, .music-bar .btn) { padding-inline: 5px; }
 }

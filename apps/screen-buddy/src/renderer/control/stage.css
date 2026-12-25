@@ -5,3 +5,6 @@
 .stage-fields { display: grid; gap: 6px; border: 0; margin: 0; padding: 0; min-width: 0; }
 .popover .stage-fields label { flex-direction: row; align-items: center; gap: 8px; color: var(--color-text); }
 .popover .stage-fields input { width: 16px; height: 16px; margin: 0; }
+.stream-choice { display: grid; gap: 6px; }
+.stream-choice > span, .stream-choice small { color: var(--color-mute); font-size: 12px; }
+.stream-choice .media-row { flex-wrap: wrap; }

@@ -56,6 +56,7 @@ const HEADERS = {
 
 const DETAIL: Record<ReturnType<typeof statusOf>, string> = {
   live: '',
+  stopped: 'Stopped',
   ready: 'Not live',
   opening: 'Opening',
   lost: 'Display disconnected',

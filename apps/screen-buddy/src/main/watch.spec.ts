@@ -167,6 +167,15 @@ describe('watching from another device', () => {
     expect(await list()).toEqual([{ id: 'screen-1', name: 'Main', state: 'off', detail: 'Display disconnected' }, band])
   })
 
+  it('says when the livestream is stopped', async () => {
+    const { act, device, watch } = setUp()
+    await watch.enable(true)
+    const headers = await device()
+    act({ type: 'set_screen_layout', screenId: 'screen-1', layout: 'stream' }, { type: 'go_live' },
+      { type: 'set_stream_running', screenId: 'screen-1', running: false })
+    expect((await send('/screens', { headers })).body).toContain('"state":"off","detail":"Stopped"')
+  })
+
   it('never passes off an old picture as current', async () => {
     const { act, camera, clock, device, picture, watch } = setUp()
     await watch.enable(true)

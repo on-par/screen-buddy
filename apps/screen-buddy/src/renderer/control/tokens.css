@@ -21,6 +21,7 @@
   --color-warn-tint: var(--buddy-check-tint);
   --color-warn-edge: var(--buddy-check-border);
   --color-ok: var(--buddy-good-text);
+  --color-spell: var(--buddy-issue-text);
   --color-accent: var(--buddy-accent);
   --color-accent-hover: var(--buddy-accent-hover);
   --color-accent-text: var(--buddy-accent-text);
@@ -109,7 +110,7 @@
   --toast-width: 520px;
 }
 
-/* Narrow windows, 1280 to 1599 wide (spec 5). */
+/* Narrow windows, 1200 to 1599 wide (spec 5). */
 @media (max-width: 1599px) {
   :root {
     --dock-width: 240px;

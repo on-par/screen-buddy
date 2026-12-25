@@ -5,6 +5,7 @@ import type { ActionResult, Snapshot } from '../../shared/model'
 import { allSlides, changesIn, copyOfSlide, draftOf, isChanged, linesOf, neighbour, replaceSlide, splitText, type DraftSection } from '../../shared/slide-draft'
 import type { ControlView, ItemView } from '../../shared/view'
 import { act } from './parts'
+import { SpellTextarea } from './spelling/SpellField'
 import { Preview } from './Preview'
 
 export const failure = (result: ActionResult | null, unsent = 'Could not save the slide. Try again.'): string | null =>
@@ -182,7 +183,7 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild }: {
         </nav>
         <div className="editor-main">
           <div className={`editor-preview${isLive ? ' live' : ''}`}><DraftPreview look={look} text={slide?.text ?? ''} /></div>
-          <textarea key={selected} ref={words} autoFocus aria-label="Slide text" placeholder="Type the words for this slide" value={slide?.text ?? ''}
+          <SpellTextarea key={selected} ref={words} autoFocus aria-label="Slide text" placeholder="Type the words for this slide" value={slide?.text ?? ''}
             onChange={(event) => edit(replaceSlide(draft, selected, (s) => [{ ...s, text: event.target.value }]))} />
           <div className="editor-tools">
             <button type="button" className="btn" onClick={() => insert(false)}>New slide</button>
