@@ -152,6 +152,10 @@ test('media dragged from the bin goes behind the words of one slide, or into the
   // Another slide changes at once and the live picture stays.
   await tile.dragTo(cue('02'))
   await expect(control.getByRole('button', { name: 'Remove sunrise.png from slide 02' })).toBeVisible()
+  // A duplicate keeps it.
+  await cue('02').click({ button: 'right' })
+  await control.getByRole('menuitem', { name: 'Duplicate' }).click()
+  await expect(control.getByRole('button', { name: 'Remove sunrise.png from slide 03' })).toBeVisible()
   await expect.poll(async () => (await layersOf())?.[0]).toBe('background:aurora')
   await cue('02').click()
   await expect.poll(async () => (await layersOf())?.[0]).toBe('background:sunrise.png')

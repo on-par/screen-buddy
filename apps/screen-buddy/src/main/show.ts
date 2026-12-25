@@ -262,7 +262,8 @@ const isNotesItem = (i: unknown) =>
   isRecord(i) && isText(i['title']) && isTextList(i['notes']) && Array.isArray(i['sections']) && i['sections'].every(isNotesSection)
 
 const isSectionEdit = (s: unknown) => isRecord(s) && isText(s['id']) && Array.isArray(s['slides']) &&
-  s['slides'].every((slide) => isRecord(slide) && isTextList(slide['lines']) && (slide['id'] === undefined || isText(slide['id'])))
+  s['slides'].every((slide) => isRecord(slide) && isTextList(slide['lines']) && (slide['id'] === undefined || isText(slide['id'])) &&
+    (slide['copyOf'] === undefined || isText(slide['copyOf'])))
 
 function isTarget(target: unknown): boolean {
   return isRecord(target) && (target['type'] === 'window' || (target['type'] === 'display' && isText(target['displayId'])))

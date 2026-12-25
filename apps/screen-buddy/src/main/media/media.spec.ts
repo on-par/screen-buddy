@@ -347,6 +347,16 @@ describe('media put on one slide', () => {
   const picture: BackgroundSpec = { media: { type: 'media', ref: PICTURE }, dim: 0 }
   const put = (itemId: string, slideId: string, spec: BackgroundSpec | null = picture): Action => ({ type: 'set_slide_background', itemId, slideId, spec })
 
+  it('goes with a slide that is duplicated or split, and not onto other new slides', () => {
+    const { ok, show } = setUp()
+    ok(put('hymn', 'hymn-2'), { type: 'edit_slides', itemId: 'hymn', sections: [{ id: 'v', slides: [
+      { id: 'hymn-1', lines: ['hymn one'] }, { id: 'hymn-2', lines: ['hymn'] }, { copyOf: 'hymn-2', lines: ['two'] }, { lines: ['new'] },
+    ] }] })
+    expect(show.view().items[0]?.cues.map((c) => [c.lines[0], c.background])).toEqual([
+      ['hymn one', undefined], ['hymn', 'welcome.png'], ['two', 'welcome.png'], ['new', undefined],
+    ])
+  })
+
   it('restores the prior background when the editor removes the previewed slide', () => {
     const { ok, last } = setUp()
     ok({ type: 'end_show' }, { type: 'set_default_background', spec: loopSpec },

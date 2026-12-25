@@ -131,12 +131,14 @@ export function withSlides<T extends SongItem | TextItem>(item: T, edits: Sectio
       continue
     }
     const kept = edit.slides.flatMap((slide) => slide.id ?? [])
-    if (new Set(kept).size !== kept.length || !kept.every((id) => section.slides.some((slide) => slide.id === id))) return 'No such slide.'
+    const named = [...kept, ...edit.slides.flatMap((slide) => slide.copyOf ?? [])]
+    if (new Set(kept).size !== kept.length || !named.every((id) => section.slides.some((slide) => slide.id === id))) return 'No such slide.'
     let last = Math.max(0, ...section.slides.map((slide) => slideNumber(slide.id)))
     const slides = edit.slides.map((slide) => {
       const old = section.slides.find((s) => s.id === slide.id)
       if (old && keepsLines(old.content.lines, slide.lines)) return old
-      return { ...old, id: old?.id ?? `${section.id}-${++last}`, content: { type: 'text' as const, lines: slideText(slide.lines) }, edited: true }
+      const background = (old ?? section.slides.find((s) => s.id === slide.copyOf))?.background
+      return { ...old, ...(background && { background }), id: old?.id ?? `${section.id}-${++last}`, content: { type: 'text' as const, lines: slideText(slide.lines) }, edited: true }
     })
     if (slides.some((slide) => !slide.content.lines.length)) return 'A slide needs at least one line.'
     changed ||= slides.length !== section.slides.length || slides.some((slide, i) => slide !== section.slides[i])
