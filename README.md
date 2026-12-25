@@ -2,7 +2,9 @@
 
 Lyrics and slides for worship, church and events. An Electron app for macOS that puts content on any number of screens.
 
-First launch previews Amazing Grace. Choose Use a window to rehearse, or add a detected display. Choose Full for the audience or Stage for current and upcoming words and a clock. Go Live opens the outputs. Show fills the window with the selected item’s slides and lists each screen’s state along the bottom. Screens shows what each one is displaying, and lets you move or rename them. A disconnected display automatically rejoins the current cue when it can be identified safely.
+First launch previews a sample Sunday service: a countdown, a welcome slide, a hymn and announcements. To get it back later, choose **Open sample service** in an empty service or **File → Open Sample Service**. Press **?** for the keyboard shortcuts.
+
+Choose Use a window to rehearse, or add a detected display. Choose Full for the audience, Stage for current and upcoming words and a clock, or Stream for a livestream. Go Live opens the outputs. Show fills the window with the selected item’s slides and lists each screen’s state along the bottom. Screens shows what each one is displaying, and lets you move or rename them. A disconnected display automatically rejoins the current cue when it can be identified safely.
 
 ## Run
 
@@ -54,6 +56,14 @@ A macro runs several actions in order with one press, such as fading the music, 
 - **Edit → Recent runs** shows what ran, what was skipped and why.
 - Macros are saved in the service file, so a template brings its macros along. They can't start or end the show.
 
+## Check spelling and the service
+
+- Words on slides, titles, lower thirds, messages and pasted notes are checked as you type. Right-click an underlined word for suggestions, **Ignore**, **Ignore in this service** or **Add to dictionary**. ⌘; goes to the next one. Spelling is checked on this Mac only, and nothing changes by itself.
+- Open **Settings** (⌘,) to turn underlines off, pick English (US) or English (UK), leave out church words, or edit your personal dictionary.
+- Open **Check service** (⇧⌘K) before you go live. It lists misspelled words, missing media, text that is too long, empty slides and screens with no display, each with a way to fix it. The number on the button follows the service.
+- Lyrics an assistant added or changed over MCP are marked **Unverified** in Build and listed in Check service until you choose **Mark reviewed**.
+- **Go Live** reminds you once per show when something needs a fix or is misspelled.
+
 ## Run media and timers
 
 - In Show, choose **Media** (⇧⌘M, or **View → Media Bin**) to open the media bin under the slides. **Add media…** or a drop from Finder puts files in the bin without adding cues.
@@ -63,12 +73,13 @@ A macro runs several actions in order with one press, such as fading the music, 
 - Preview **Dim** from 0% to 80% for **This song** or **All songs**, then choose **Apply dim**. To remove dimming, choose **No dim** and apply it.
 - Open **Layers → Opacity** to adjust Background, Slide, Lower third and Overlay independently. Changes appear immediately on live screens. Click a percentage to restore that layer to 100%.
 - Choose **Lower third** in the Layers dock to prepare names ahead of time. **Save for later** keeps one on this Mac for every service without showing it. Choose a saved name to show it, or replace the one on screen. Set **Hide after** to take it down by itself after that many seconds, counted from when it shows and again from **Go Live**. Restoring it starts the time again.
-- While off air, choose a sound output and start with the master volume low. In **Check Service** or **Settings** (⌘,), choose **Play test tone** to hear a 440 Hz tone for 1.5 seconds. Going live stops the tone.
+- While off air, choose a sound output and start with the master volume low. In **Check service** or **Settings** (⌘,), choose **Play test tone** to hear a 440 Hz tone for 1.5 seconds. Going live stops the tone.
 - Choose a sound output before playing audio. Taking an audio cue replaces the slide and keeps the background and overlays. Audio waits off air at the queued position until **Go Live**. Use **Unqueue** to prevent that start. Taking another cue stops the previous track. Clearing the Slide layer pauses it.
+- Press **B** to cover the audience screens with black, or **L** for your logo. Press the same key again to bring the current slide back. Nothing underneath changes: you can move to another slide first, and video, sound and timers keep running. Stage screens keep the words. Choose the logo image in **Settings** (⌘, or the toolbar button). It stays on this Mac. Ending the show lets go.
 - For background music, take or select an audio cue and turn on **Keep playing across slides**. The track repeats while you change slides, clear layers or switch views. Use **Fade out** (five seconds) or **Stop** (immediate) in the toolbar. **Keep playing** cancels a fade. Music goes quiet under a video or audio cue with its own sound, even while that cue is paused, and returns when it ends or you take another cue. End show stops the music. To turn the setting off while the music plays under another slide, stop the music first.
 - Drag the video or audio timeline to preview the destination time. Release to seek or press Escape to cancel. With the timeline focused, use the left and right arrows for one second or hold Shift for five seconds. K toggles playback or queuing, R restarts and M toggles sound.
 - Select a video and set **At end** to **Hold last frame** (the default), **Loop**, **Clear slide** or **Next cue**. The setting applies in rehearsal and live. **Next cue** holds the last frame if the video ends the service.
-- Open **Timers** to start a preset or save a duration or local deadline in the service. One timer at a time occupies the overlay on Full and Stage screens. **Hide** keeps it counting. Duration timers can pause and resume. A deadline counts down to the next occurrence of the chosen local time.
+- Open **Timers** to start a preset or save a duration or local deadline in the service. One timer at a time occupies the overlay on Full and Stage screens, and on Stream screens set to show it. **Hide** keeps it counting. Duration timers can pause and resume. A deadline counts down to the next occurrence of the chosen local time.
 
 ## Stage screens
 
@@ -78,7 +89,22 @@ A Stage screen shows the current words large, plus the parts you choose. Open th
 - **Sermon** shows the next slide, the item's speaker notes, the clock and a running countdown.
 - Turn single parts on or off below the two views. Each Stage screen keeps its own choice on this Mac.
 
-Speaker notes come from **Import sermon** in Build. While there is a Stage screen, **Stage message** on the toolbar sends a private line to one or all of them, until you dismiss it or for a set time. Notes and stage messages never appear on Full screens.
+Speaker notes come from **Import sermon** in Build. While there is a Stage screen, **Stage message** on the toolbar sends a private line to one or all of them, until you dismiss it or for a set time. Notes and stage messages never appear on Full or Stream screens.
+
+## Livestream output
+
+A Stream screen sends the livestream its own version of the live slide: small words at the bottom, over a flat color that your video switcher replaces with the camera. The room keeps its full lyrics and background.
+
+1. Connect the Mac to an HDMI input on the switcher or capture device. It appears as a display. Set it to 1920×1080 in macOS Display settings, at the frame rate your switcher uses.
+2. In Screen Buddy, choose **Add screen → Stream**, then that display. To rehearse without a switcher, choose **Window on this Mac**. OBS can capture that window.
+3. On the switcher, turn on a chroma key for green on that input. If it only has a luma key, open the screen's settings and set **Background** to **Black**.
+
+In the screen's settings, choose how large the words are, and whether the stream gets names, pictures and videos, and the clock, countdown and messages. That last one starts off, so a message meant for the room stays there. While live, each change is confirmed first.
+
+- **Stop** on the Stream screen's card, in **Screens**, closes only that output. The room and Stage screens carry on, and **Start** returns on the current slide. Stopping it, or ending the show, uncovers the Mac's desktop on that display, so turn off the key on the switcher first.
+- If the switcher is unplugged, the other screens keep going, and the stream returns by itself on the current slide.
+- Over green or black, changes always cut, layer opacity is ignored and words are white with a black edge, so the key color never shows through. Media placed behind a slide's words is a background, so the stream gets it only with **Background** set to **Room**.
+- Speaker notes and stage messages never reach a Stream screen, and it has no sound. Send sound to the stream from your sound desk.
 
 ## Watch from a phone or laptop
 
@@ -88,6 +114,18 @@ A producer can see what every screen is showing from any device on the same netw
 - Stage screens stay private unless you tick **Include Stage screens**, because they can show speaker notes and private messages.
 - Pictures update about four times a second, without sound. A picture that stops arriving is dimmed and marked.
 - The device must be on the same network as the Mac. Guest Wi-Fi is often kept separate. The connection is not encrypted, so use a network you trust.
+
+## Assistant
+
+The assistant can build the service and run it with you. It uses your own account with Claude, ChatGPT or Grok, and your provider bills you.
+
+1. Choose the sparkle button on the toolbar, then **Open settings**. Choose **Add API key** beside a provider and paste a key from its site. A chat subscription is not the same as API access. The key is encrypted on this Mac and only its last four characters are shown.
+2. Ask in plain words, such as "Add a five minute countdown before the first song". The provider receives your messages and the parts of the service it reads.
+3. Its edits are only a proposal. Read **Proposed changes**, then choose **Apply** or **Discard**. One Undo takes back everything you applied.
+4. Live actions wait for you too: read the card, then choose **Allow** or **Deny**. It expires after one minute.
+5. Lyrics it wrote are marked **Unverified**. Read them, then edit the slide or choose **Mark lyrics reviewed**.
+
+**Activity** lists what the assistant, MCP clients and you did. Use **Undo** there while a change is still the latest. The assistant can't write or change Bible text, and it can be wrong about that in both directions: check anything it adds, and paste a song yourself if it refuses one.
 
 ## MCP control
 
@@ -116,6 +154,7 @@ The adapter trusts the supplied certificate and forwards commands in order. Turn
 
 ### Presentation controls
 
+- Look for problems with `check_service`: misspelled words, missing media, text that is too long, empty slides and screens with no display. It changes nothing.
 - Inspect the service with `get_show`, then pass an `itemId` to `list_cues` for slide text and zero-based cue indices.
 - Use `search_library`, `add_library_song` or `add_song_from_lyrics` to prepare the service. Added songs are saved without going live.
 - Use `preview_scripture` with a `reference` such as `John 3:16-18` to read a passage as slides, then `add_scripture` to add it without going live.
@@ -127,6 +166,7 @@ The adapter trusts the supplied certificate and forwards commands in order. Turn
 - Use `set_lower_third`, `set_message`, `set_clock` or `start_countdown`. The operator can also choose **Lower third** or **Overlay** in the Layers dock.
 - Use `set_stage_message` with `text` and `seconds` (0 keeps it up) for a private line on Stage screens, and `clear_stage_message` to remove it.
 - Use `list_macros` to see macros, their steps and recent runs, `preview_macro` to try one without changing anything, `run_macro` to run it and `stop_macro` to drop the steps left. Only the operator can turn **Auto** on.
+- Use `set_stream_running` with a Stream screen's `screenId` from `list_screens` and a boolean `running` to stop or start only the livestream output.
 - Use `clear_layer` and `restore_layer` with a `layer` of `background`, `slide`, `lowerThird` or `overlay`. `clear_all` hides every layer while leaving the show running.
 
 **Cue and graphic commands affect live screens immediately.** Rehearse with a window first. Only the operator can start and end the show.

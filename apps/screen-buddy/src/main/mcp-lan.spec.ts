@@ -25,7 +25,7 @@ function setUp() {
   const windows = { open: () => ({ show: () => undefined, close: () => undefined }) }
   const control = { getBounds: () => ({ x: 10, y: 10, width: 1440, height: 900 }), setBounds: () => undefined }
   const show = runShow(new FakeDisplays([laptop]), windows, control, emptyService())
-  const mcp = controlMcp(show)
+  const mcp = controlMcp(show, () => Promise.reject(new Error('unused')))
   cleanUp.push(() => mcp.stop(), () => show.stop())
   return { mcp, titles: () => show.state().service.items.map((i) => i.title) }
 }

@@ -56,5 +56,6 @@ describe('slide text fitting', () => {
 
   it('uses a 5% safe area and a theme size of 4.6% of the output width', () => {
     expect(slideTextBox(1920, 1080)).toEqual({ x: 96, y: 54, width: 1728, height: 972, size: 88.32 })
+    expect(slideTextBox(1000, 1000, { top: 0.6, height: 0.3 })).toMatchObject({ x: 50, y: 600, width: 900, height: 300 })
   })
 })

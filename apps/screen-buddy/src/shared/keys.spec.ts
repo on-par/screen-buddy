@@ -72,3 +72,13 @@ it('A3 transport keys operate on the current video without advancing the service
   expect(action('ArrowRight')).toEqual({ type: 'seek_video', seconds: 13 })
   expect(keyAction(press('k'), showing, video, 22000)).toEqual({ type: 'play_video' })
 })
+
+const held = (key: string, hold: 'black' | 'logo' | null) => keyAction(press(key), showing, null, 0, hold)
+
+it('B and L hold the audience on Black or Logo, switch between them, and let go when pressed again', () => {
+  expect(held('b', null)).toEqual({ type: 'set_hold', hold: 'black' })
+  expect(held('B', 'black')).toEqual({ type: 'set_hold', hold: null })
+  expect(held('l', 'black')).toEqual({ type: 'set_hold', hold: 'logo' })
+  expect(held('L', 'logo')).toEqual({ type: 'set_hold', hold: null })
+  for (const more of [{ metaKey: true }, { altKey: true }, { ctrlKey: true }]) expect(keyAction(press('b', more), showing)).toBeNull()
+})

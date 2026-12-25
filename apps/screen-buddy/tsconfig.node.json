@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/main", "src/shared", "src/preload", "e2e", "electron.vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
+  "include": ["src/main", "src/shared", "src/preload", "e2e", "dictionary-alias.ts", "electron.vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
 }

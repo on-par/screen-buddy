@@ -1,3 +1,4 @@
+import type { Author } from './unverified'
 import { FADE_OUT_MS } from '../shared/audio'
 import type { ActionResult, Overlay, Rect, Service, Snapshot } from '../shared/model'
 import type { LyricStyle } from '../shared/style'
@@ -11,6 +12,7 @@ import type { DisplayProvider } from './displays'
 import { apply, HideLowerThird, initialState, rehearseMacro, statusOf, syncWorld, withNotice, type OpenFile, type ShowState, type World } from './show'
 import { snapshotOf } from './snapshot'
 import { screenSnapshot } from './stage'
+import { withHold } from './hold'
 import { buildView } from './view'
 
 /** Where a screen's output window goes. `covers` means a borderless window over the whole display. */
@@ -41,7 +43,8 @@ export interface ControlWindow {
 
 export interface Show {
   /** Takes anything: a malformed action is answered, not trusted. */
-  act(action: unknown): ActionResult
+  /** `by` is who asks; anything but the assistant's door is the operator. */
+  act(action: unknown, by?: Author): ActionResult
   view(): ControlView
   /** The show as it is now, for main's own media and audio doors. */
   state(): ShowState
@@ -53,10 +56,10 @@ export interface Show {
    */
   controlMoved(): void
   /**
-   * File bookkeeping only, never show content: which file the service belongs to, the recent list, the templates, the question the control
-   * window asks and a toast about saving (service-session.ts). Content changes go through `act`.
+   * File bookkeeping only, never show content: which file the service belongs to, the recent list, the templates, the logo kept
+   * from last time, the question the control window asks and a toast about saving (service-session.ts). Content changes go through `act`.
    */
-  setFile(patch: Partial<Pick<ShowState, 'file' | 'recent' | 'templates' | 'ask' | 'notice'>>): void
+  setFile(patch: Partial<Pick<ShowState, 'file' | 'recent' | 'templates' | 'ask' | 'notice' | 'logo'>>): void
   /** Calls `listener` after every change. Returns an unsubscribe. */
   onChange(listener: () => void): () => void
   stop(): void
@@ -273,7 +276,7 @@ export function runShow(
       if (placement && samePlace(placement, output.placement)) continue
       close(screenId)
     }
-    const full = snapshotOf(state.service, state.changedAt, state.appStyle, state.video, clockOffset)
+    const full = withHold(snapshotOf(state.service, state.changedAt, state.appStyle, state.video, clockOffset), state)
     const next = stepCue(state.service, state.selectedItemId, 1)
     for (const [screenId, placement] of wanted) {
       const screen = state.screens.find(s => s.id === screenId)
@@ -296,9 +299,9 @@ export function runShow(
     render()
   }
 
-  function act(action: unknown): ActionResult {
+  function act(action: unknown, by?: Author): ActionResult {
     state = syncWorld(state, world(), now()) // a Reconnect looks at the displays as they are now
-    const result = apply(state, action, now(), openFile)
+    const result = apply(state, action, now(), openFile, by)
     if (result.state) state = result.state
     render()
     return result.ok ? { ok: true } : { ok: false, error: result.error, ...(result.detail !== undefined && { detail: result.detail }) }

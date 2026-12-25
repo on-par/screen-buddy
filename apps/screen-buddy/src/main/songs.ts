@@ -1,4 +1,4 @@
-import type { Item, Section, SectionEdit, Service, SongItem, TextItem } from '../shared/model'
+import type { Item, Section, SectionEdit, Service, Slide, SongItem, TextItem } from '../shared/model'
 import { slideText } from '../shared/slide-draft'
 import { splitLyrics, type LinesPerSlide } from '../shared/lyrics'
 import type { ParsedSong, SongMatch } from '../shared/song-import'
@@ -80,6 +80,15 @@ export function insertAfter(items: Item[], item: Item, after: string | null): It
   return at === -1 ? [...items, item] : [...items.slice(0, at + 1), item, ...items.slice(at + 1)]
 }
 
+/** The slide without its mark. `apply` puts it back when the new words are the assistant's, or only a waiting line touched up. */
+function verified(slide: Slide): Slide {
+  const { unverified: _, ...rest } = slide
+  return rest
+}
+
+export const isUnverified = (item: Item | undefined): boolean =>
+  item?.kind === 'song' && item.sections.some((s) => s.slides.some((slide) => slide.unverified))
+
 /** Replaces one slide's lines; the section is shared, so the edit shows wherever it repeats (AC 12). */
 export function withSlideLines<T extends SongItem | TextItem>(item: T, slideId: string, lines: string[]): T | null {
   if (!item.sections.some((s) => s.slides.some((slide) => slide.id === slideId))) return null
@@ -87,9 +96,18 @@ export function withSlideLines<T extends SongItem | TextItem>(item: T, slideId: 
     ...item,
     sections: item.sections.map((s) => ({
       ...s,
-      slides: s.slides.map((slide) => (slide.id === slideId ? { ...slide, content: { type: 'text' as const, lines }, edited: true } : slide)),
+      slides: s.slides.map((slide) => (slide.id === slideId ? { ...verified(slide), content: { type: 'text' as const, lines }, edited: true } : slide)),
     })),
   }
+}
+
+/** The item without one slide. A section left with no slides goes too, wherever the arrangement plays it. */
+export function withoutSlide<T extends SongItem | TextItem>(item: T, slideId: string): T | null {
+  const sections = item.sections
+    .map((s) => (s.slides.some((slide) => slide.id === slideId) ? { ...s, slides: s.slides.filter((slide) => slide.id !== slideId) } : s))
+  if (sections.every((s, n) => s === item.sections[n])) return null
+  const kept = sections.filter((s, n) => s === item.sections[n] || s.slides.length > 0)
+  return { ...item, sections: kept, arrangement: item.arrangement.filter((id) => kept.some((s) => s.id === id)) }
 }
 
 const sameLines = (a: string[], b: string[]): boolean => a.length === b.length && a.every((line, i) => line === b[i])
@@ -136,7 +154,12 @@ export function withSlides<T extends SongItem | TextItem>(item: T, edits: Sectio
     const slides = edit.slides.map((slide) => {
       const old = section.slides.find((s) => s.id === slide.id)
       if (old && keepsLines(old.content.lines, slide.lines)) return old
-      return { ...old, id: old?.id ?? `${section.id}-${++last}`, content: { type: 'text' as const, lines: slideText(slide.lines) }, edited: true }
+      // Words the operator typed are read. A copy of a slide still to be read is not.
+      const unread = !old && section.slides.some((s) => s.unverified && keepsLines(s.content.lines, slide.lines))
+      return {
+        ...(old && verified(old)), id: old?.id ?? `${section.id}-${++last}`, content: { type: 'text' as const, lines: slideText(slide.lines) }, edited: true,
+        ...(unread && { unverified: true as const }),
+      }
     })
     if (slides.some((slide) => !slide.content.lines.length)) return 'A slide needs at least one line.'
     changed ||= slides.length !== section.slides.length || slides.some((slide, i) => slide !== section.slides[i])

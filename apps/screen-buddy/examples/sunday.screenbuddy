@@ -221,6 +221,9 @@
     },
     "dim": 0.3
   },
+  "ignoredWords": [
+    "Kaytlin"
+  ],
   "macros": [
     {
       "id": "macro-1",

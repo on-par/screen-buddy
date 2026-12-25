@@ -71,7 +71,9 @@ const refused = (input: MacroInput) => {
   return result.ok ? null : result.error
 }
 const call = (name: string, args = {}): unknown => {
-  const { content, isError } = callTool(show, name, args)
+  const result = callTool(show, () => Promise.reject(new Error('No macro tool checks the service.')), name, args)
+  if (result instanceof Promise) throw new Error(`${name} did not answer at once.`)
+  const { content, isError } = result
   const text = content[0]?.text ?? ''
   return isError ? { error: text } : JSON.parse(text)
 }

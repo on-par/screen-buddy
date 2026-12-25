@@ -1,5 +1,6 @@
 // A finished PDF deck (issue 15): each page becomes one picture slide. The checks, messages and the draft the operator
 // reviews before anything reaches the service. Pure data and functions.
+import type { MediaItem } from './media'
 
 export const MAX_DECK_BYTES = 200 * 1024 * 1024
 export const MAX_DECK_PAGES = 300
@@ -23,6 +24,12 @@ export const isPdf = (name: string): boolean => /\.pdf$/i.test(name)
 export const isPageNumber = (value: unknown): value is number => Number.isInteger(value) && Number(value) > 0
 /** What a page's slide is called where a screen or the operator needs words for it. */
 export const pageName = (title: string, page: number): string => `${title} · page ${page}`
+/** A media item under a new title. Its deck pages carry the title too, on Stage screens. */
+export const retitled = (item: MediaItem, title: string): MediaItem => ({
+  ...item, title,
+  slides: item.slides.map((slide) => slide.page === undefined ? slide
+    : { ...slide, content: { ...slide.content, media: { ...slide.content.media, name: pageName(title, slide.page) } } }),
+})
 export const deckTitle = (name: string): string => name.replace(/\.pdf$/i, '').trim() || 'Slides'
 
 /** How much to scale a page so it fits `frame` with its proportions kept. */

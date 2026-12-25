@@ -5,6 +5,7 @@ import { splitLyrics, type LinesPerSlide } from '../../shared/lyrics'
 import type { ImportedSong, SongFiles } from '../../shared/song-import'
 import { warn } from '../../shared/warn'
 import { act } from './parts'
+import { SpellInput } from './spelling/SpellField'
 import './song-import.css'
 
 /** The Import songs button's click, and the review it opens. */
@@ -40,7 +41,7 @@ function SongRow({ song, title, setTitle, checked, toggle, lines }: {
     <li aria-label={song.title}>
       <input type="checkbox" aria-label={`Import ${song.title}`} checked={checked} disabled={known} onChange={toggle} />
       <div>
-        <input aria-label="Song title" value={title} disabled={known} onChange={(e) => setTitle(e.target.value)} />
+        <SpellInput aria-label="Song title" value={title} disabled={known} onChange={(e) => setTitle(e.target.value)} />
         {credits && <span className="mute">{credits}</span>}
         {song.match.kind !== 'new' && <span className={known ? 'mute' : 'warn-text'}>{matchText(song)}</span>}
         <details>

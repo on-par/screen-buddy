@@ -12,6 +12,7 @@ import {
 import type { ControlView } from '../../shared/view'
 import { warn } from '../../shared/warn'
 import { act, Popover } from './parts'
+import { SpellTextarea } from './spelling/SpellField'
 import './notes.css'
 import './deck.css'
 
@@ -194,7 +195,7 @@ export function ImportBox({ reader, onClose }: { reader: NotesReader; onClose: (
             </button>
           </div>
         ) : (
-          <textarea aria-label="Notes" placeholder="Paste your notes here" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
+          <SpellTextarea aria-label="Notes" placeholder="Paste your notes here" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
         )}
         {reader.error && <p role="alert" className="warn-text">{reader.error}</p>}
         <div className="buttons">
@@ -241,7 +242,7 @@ function Card({ slide, at, last, change }: { slide: DraftSlide; at: SlideAt; las
   return (
     <div className={`notes-card${slide.noVerse ? ' no-verse' : ''}`}>
       {editing ? (
-        <textarea aria-label="Slide text" autoFocus value={text} onChange={(e) => setText(e.target.value)} onBlur={save}
+        <SpellTextarea aria-label="Slide text" autoFocus value={text} onChange={(e) => setText(e.target.value)} onBlur={save}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.stopPropagation()

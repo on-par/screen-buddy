@@ -188,15 +188,16 @@ describe('stage message (issue 17)', () => {
     expect(show.view().stageMessage).toBeNull()
   })
 
-  it('can be sent and cleared over MCP', () => {
+  it('can be sent and cleared over MCP', async () => {
     const { on, show } = running
-    expect(callTool(show, 'set_stage_message', { text: 'Slow down', seconds: 0 }).isError).toBeUndefined()
+    const call = async (tool: string, args: Record<string, unknown>) => await callTool(show, () => Promise.reject(new Error('unused')), tool, args)
+    expect((await call('set_stage_message', { text: 'Slow down', seconds: 0 })).isError).toBeUndefined()
     expect(on('Pulpit')?.stage?.message).toBe('Slow down')
     vi.advanceTimersByTime(100_000)
     expect(on('Pulpit')?.stage?.message).toBe('Slow down')
-    expect(callTool(show, 'clear_stage_message', {}).isError).toBeUndefined()
+    expect((await call('clear_stage_message', {})).isError).toBeUndefined()
     expect(on('Pulpit')?.stage?.message).toBeUndefined()
-    callTool(show, 'set_stage_message', { text: 'Briefly', seconds: 5 })
+    await call('set_stage_message', { text: 'Briefly', seconds: 5 })
     vi.advanceTimersByTime(5_000)
     expect(on('Pulpit')?.stage?.message).toBeUndefined()
   })

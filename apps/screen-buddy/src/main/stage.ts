@@ -1,9 +1,10 @@
 // Stage screens (issue 17): what each one shows for the live cue, and the private message. Nothing here reaches a Full screen.
-import type { Action, Screen, Snapshot } from '../shared/model'
+import type { Action, Item, Screen, Snapshot } from '../shared/model'
 import { STAGE_PRESETS } from '../shared/stage'
 import { cuesOf, type Cue } from './cues'
 import type { ShowState } from './show'
 import { forScreen } from './snapshot'
+import { streamOf, streamSnapshot } from './stream'
 
 /** A private message on one Stage screen, or on all of them (`screenId` null), until it is dismissed or `until` passes. */
 export interface StageMessage {
@@ -14,21 +15,22 @@ export interface StageMessage {
 
 export const fieldsOf = (screen: Pick<Screen, 'stage'>) => screen.stage ?? STAGE_PRESETS.worship
 
-/** The title of the first item with slides after the live one. With nothing live, the item `next` starts. */
-function nextItemTitle({ service }: ShowState, next: Cue | null): string | undefined {
+/** The first item with slides after the live one. With nothing live, the item `next` starts. */
+export function nextStageItem({ service }: ShowState, next: Cue | null): Item | undefined {
   const at = service.items.findIndex((item) => item.id === service.live.itemId)
-  if (at === -1) return service.items.find((item) => item.id === next?.itemId)?.title
-  return service.items.slice(at + 1).find((item) => cuesOf(item).length > 0)?.title
+  if (at === -1) return service.items.find((item) => item.id === next?.itemId)
+  return service.items.slice(at + 1).find((item) => cuesOf(item).length > 0)
 }
 
-/** The picture for one screen: `full` as it is on a Full screen, or the parts this Stage screen is set to show. */
+/** The picture for one screen: `full` as it is on a Full screen, the livestream's version of it, or the parts this Stage screen is set to show. */
 export function screenSnapshot(state: ShowState, full: Snapshot, next: Cue | null, screen: Screen): Snapshot {
+  if (screen.layout === 'stream') return streamSnapshot(full, streamOf(screen))
   const snapshot = forScreen(full, next, screen.layout)
   if (!snapshot.stage) return snapshot
   const fields = fieldsOf(screen)
   const live = state.service.items.find((item) => item.id === state.service.live.itemId)
   const notes = fields.notes && live?.kind === 'text' ? live.notes : undefined
-  const nextItem = fields.nextItem ? nextItemTitle(state, next) : undefined
+  const nextItem = fields.nextItem ? nextStageItem(state, next)?.title : undefined
   const message = state.stageMessage
   const forThis = message && (message.screenId === null || message.screenId === screen.id)
   return {
