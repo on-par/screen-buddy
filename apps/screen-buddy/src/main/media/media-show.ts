@@ -210,7 +210,8 @@ export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, u
 export function pageMayAct(action: unknown, service: Service): boolean {
   if (isRecord(action) && action['type'] === 'set_logo' && action['file'] !== null) return false
   if (!isRecord(action)) return true
-  if (action['type'] === 'add_media' || action['type'] === 'add_to_bin' || action['type'] === 'add_deck') return false
+  // Edits in a list would not be looked at one by one here. Only the assistant's gate sends them, from main.
+  if (['add_media', 'add_to_bin', 'add_deck', 'apply_edits'].some((type) => type === action['type'])) return false
   const setsBackground = ['set_default_background', 'set_item_background', 'set_slide_background'].some((type) => type === action['type'])
   if (!setsBackground || !isSpec(action['spec'])) return true
   const { media } = action['spec']

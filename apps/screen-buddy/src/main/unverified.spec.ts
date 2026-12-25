@@ -4,7 +4,9 @@ import { findingsOf } from './check-rules'
 import { FakeDisplays } from './fake-displays'
 import { callTool } from './mcp-tools'
 import { runShow } from './outputs'
+import { pageMayAct } from './media/media-show'
 import { savedFrom, savedText } from './saved'
+import { fileText, parseFile } from './service-file'
 import { emptyService } from './songs'
 import type { Author } from './unverified'
 
@@ -153,5 +155,76 @@ describe('unverified lyrics: created or edited by the assistant and not yet revi
     const text = savedText(show.state())
     expect(savedFrom(JSON.parse(text))).toMatchObject({ service: { items: [{ sections: [{ slides: [{ unverified: true }] }, { slides: [{ unverified: true }] }] }] } })
     expect(savedFrom(JSON.parse(text.replace('"unverified":true', '"unverified":"yes"')))).toBe('BAD_SERVICE')
+  })
+
+  it('shows on each cue in Show, comes with the song from the library, and is in the service file', () => {
+    const { show, ok } = setUp()
+    ok(ADD, 'assistant')
+    ok({ type: 'add_library_song', libraryId: String(show.state().library[0]?.id) })
+    expect(show.view().items.map((i) => i.cues.map((c) => c.unverified))).toEqual([[true, true], [true, true]])
+    const read = parseFile(fileText(show.state().service, null), '/tmp/a.screenbuddy')
+    expect('service' in read && read.service.items).toEqual(show.state().service.items)
+  })
+
+  it('goes when the operator puts their own words on the slide, and only there', () => {
+    const { ok, waiting } = setUp()
+    ok(ADD, 'assistant')
+    ok({ type: 'update_slide', itemId: 'song-1', slideId: 'song-1-s1-1', lines: ['Zip'] })
+    expect(waiting()).toEqual(['I once was lost'])
+  })
+
+  it('goes in the slide editor on words typed by hand, and stays on the others and on a copy nobody has read', () => {
+    const { ok, waiting } = setUp()
+    ok({ ...ADD, lyrics: 'One line here\nTwo lines here', linesPerSlide: 1 }, 'assistant')
+    const [one, two] = [{ id: 'song-1-s1-1', lines: ['One line here'] }, { id: 'song-1-s1-2', lines: ['Two lines here'] }]
+    ok({ type: 'edit_slides', itemId: 'song-1', sections: [{ id: 'song-1-s1', slides: [one, { lines: one.lines }, { lines: ['Zip'] }, two] }] })
+    expect(waiting()).toEqual(['One line here', 'One line here', 'Two lines here'])
+    ok({ type: 'edit_slides', itemId: 'song-1', sections: [{ id: 'song-1-s1', slides: [{ id: one.id, lines: ['Zap'] }, two] }] })
+    expect(waiting()).toEqual(['Two lines here'])
+  })
+
+  it('stays on a slide saved without a change, and through media put on it, which a review leaves alone', () => {
+    const { show, ok, waiting } = setUp()
+    ok(ADD, 'assistant')
+    const ids = { itemId: 'song-1', slideId: 'song-1-s1-1' }
+    ok({ type: 'update_slide', ...ids, lines: ['Amazing grace', 'How sweet the sound'] })
+    ok({ type: 'set_slide_background', ...ids, spec: { media: { type: 'color', value: '#102030' }, dim: 0 } })
+    expect(waiting()).toHaveLength(2)
+    ok({ type: 'mark_lyrics_reviewed', itemId: 'song-1' })
+    expect(waiting()).toEqual([])
+    const [song] = show.state().service.items
+    expect(song?.kind === 'song' && song.sections[0]?.slides[0]?.background).toMatchObject({ media: { value: '#102030' } })
+  })
+})
+
+describe('several edits as one step', () => {
+  it('mark the lyrics the assistant writes, and leave a reviewed library song among them reviewed', () => {
+    const { show, ok, waiting, findings } = setUp()
+    ok(ADD)
+    ok({ type: 'apply_edits', from: null, actions: [
+      { type: 'add_library_song', libraryId: String(show.state().library[0]?.id) },
+      { type: 'add_song_from_lyrics', title: 'New', lyrics: 'Holy holy' },
+    ] }, 'assistant')
+    expect(waiting()).toEqual(['Holy holy'])
+    expect(findings()).toMatchObject([{ location: expect.stringContaining('New · 1') as unknown }])
+  })
+
+  it('cannot come from the page, which may not name files', () => {
+    expect(pageMayAct({ type: 'apply_edits', from: null, actions: [] }, emptyService())).toBe(false)
+  })
+
+  it('are all made or none', () => {
+    const { show } = setUp()
+    const before = show.state().service
+    const result = show.act({ type: 'apply_edits', from: null, actions: [{ type: 'add_text_item', title: 'A', text: 'a' }, { type: 'delete_item', itemId: 'nope' }] })
+    expect(result.ok).toBe(false)
+    expect(show.state().service).toBe(before)
+  })
+
+  it('may not hold a live action, a review, or another set of edits', () => {
+    const { show } = setUp()
+    for (const type of ['go_live', 'clear_all', 'undo', 'apply_edits', 'create_service', 'mark_lyrics_reviewed']) {
+      expect(show.act({ type: 'apply_edits', from: null, actions: [{ type, from: null, actions: [], name: 'x', itemId: 'x' }] }).ok).toBe(false)
+    }
   })
 })

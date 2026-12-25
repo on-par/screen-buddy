@@ -1,5 +1,6 @@
 // The keyboard shortcuts the app answers to, as the help list and the tooltips show them. The keys themselves are
-// handled in keys.ts (Show), App.tsx and ShortcutsHelp.tsx (?); shortcuts.spec.ts checks this list against keys.ts.
+// handled in keys.ts (Show), App.tsx, AssistantDock.tsx (⌘J) and ShortcutsHelp.tsx (?); shortcuts.spec.ts checks this
+// list against keys.ts.
 import type { KeyPress } from './keys'
 
 interface Shortcut {
@@ -51,6 +52,7 @@ export const SHORTCUTS = [
       { id: 'importNotes', does: 'Import notes', keys: ['⇧⌘I'] },
       { id: 'media', does: 'Media bin', keys: ['⇧⌘M'] },
       { id: 'check', does: 'Check service', keys: ['⇧⌘K'] },
+      { id: 'assistant', does: 'Assistant', keys: ['⌘J'] },
       { id: 'style', does: 'Lyric style', keys: ['T'] },
       { id: 'settings', does: 'Settings', keys: ['⌘,'] },
       { id: 'help', does: 'Keyboard shortcuts', keys: ['?'] },

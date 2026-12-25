@@ -283,6 +283,11 @@ function isTarget(target: unknown): boolean {
 
 /** The fields each action needs. Actions arrive over IPC (and later the API), so none is trusted before it is checked. */
 const validSongScope = (value: unknown) => value === undefined || value === 'service' || value === 'library'
+/** What `apply_edits` may hold: edits of items, which one checkpoint can undo together. */
+const EDITS = new Set<unknown>([
+  'add_countdown', 'add_text_item', 'add_library_song', 'add_song_from_lyrics', 'edit_lyrics', 'update_slide', 'set_arrangement',
+  'rename_item', 'move_item', 'delete_item', 'set_item_background',
+] satisfies Action['type'][])
 const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolean> = {
   add_screen: (a) => (a['layout'] === undefined || a['layout'] === 'stage' || a['layout'] === 'full') && isText(a['name']) && isTarget(a['target']),
   assign_display: (a) => isText(a['screenId']) && (a['displayId'] === null || isText(a['displayId'])),
@@ -330,6 +335,7 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
     (song['credits'] === undefined || isCredits(song['credits']))),
   edit_lyrics: (a) => (a['scope'] === 'service' || a['scope'] === 'library') && isText(a['itemId']) &&
     isText(a['lyrics']) && LINES.includes(a['linesPerSlide']),
+  apply_edits: (a) => (a['from'] === null || isText(a['from'])) && Array.isArray(a['actions']) && a['actions'].every((one) => isRecord(one) && EDITS.has(one['type'])),
   update_slide: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isText(a['slideId']) && isTextList(a['lines']),
   delete_slide: (a) => isText(a['itemId']) && isText(a['slideId']),
   fix_spelling: isFixAction,
@@ -369,7 +375,8 @@ export class HideLowerThird {
 const cannotRead: OpenFile = () => openError('READ_FAILED')
 
 // These change no lyrics by hand: a library copy, a review, a step back in history or another service keep the marks they have.
-const KEEPS_MARKS: ReadonlySet<unknown> = new Set(['add_library_song', 'mark_lyrics_reviewed', 'undo', 'redo', 'create_service', 'open_service', 'import_presentation'])
+// `apply_edits` marks its edits one by one, so a reviewed library song among them stays reviewed.
+const KEEPS_MARKS: ReadonlySet<unknown> = new Set(['apply_edits', 'add_library_song', 'mark_lyrics_reviewed', 'undo', 'redo', 'create_service', 'open_service', 'import_presentation'])
 
 /**
  * The one action layer: every change to the show goes through here, whichever door it came in by. `by` is who asks:
@@ -378,7 +385,7 @@ const KEEPS_MARKS: ReadonlySet<unknown> = new Set(['add_library_song', 'mark_lyr
 export function apply(state: ShowState, input: unknown, now: number, open: OpenFile = cannotRead, by: Author = 'operator'): Applied {
   const type = isRecord(input) ? input['type'] : null
   if (type === 'mark_lyrics_reviewed' && by === 'assistant') return fail('Only the operator can mark lyrics reviewed.')
-  const applied = applyAction(state, input, now, open)
+  const applied = applyAction(state, input, now, open, by)
   const result = applied.ok ? settleMusic(state, applied.state, now) : applied
   if (!result.ok || KEEPS_MARKS.has(type)) return result
   const items = markUnverified(state.service.items, result.state.service.items, by)
@@ -387,7 +394,7 @@ export function apply(state: ShowState, input: unknown, now: number, open: OpenF
   return { ok: true, state: { ...result.state, library, service: { ...result.state.service, items } } }
 }
 
-function applyAction(state: ShowState, input: unknown, now: number, open: OpenFile): Applied {
+function applyAction(state: ShowState, input: unknown, now: number, open: OpenFile, by: Author): Applied {
   if (input instanceof ImportPresentation) return replaceService(state, input, now, open)
   if (input instanceof RelinkMedia) return input.apply(state, now)
   if (input instanceof HideLowerThird) {
@@ -400,6 +407,7 @@ function applyAction(state: ShowState, input: unknown, now: number, open: OpenFi
       action.documentId !== undefined && action.documentId !== state.documentId) return fail('Those words have changed. Check again.')
   if (action?.type === 'undo' || action?.type === 'redo') return travel(state, action.type, now)
   if (action?.type === 'create_service' || action?.type === 'open_service') return replaceService(state, action, now, open)
+  if (action?.type === 'apply_edits') return applyEdits(state, action, now, by)
   const result = perform(state, action, now)
   if (!result.ok) return result
   if (result.state.screens !== state.screens) {
@@ -422,6 +430,21 @@ function applyAction(state: ShowState, input: unknown, now: number, open: OpenFi
     if (new Set(identities).size !== identities.length) return fail('That song is already in the library. Choose This service only.')
   }
   return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), checkpoint(state)], redo: [] } }
+}
+
+/** All of the edits or none, with one checkpoint for them together. */
+function applyEdits(state: ShowState, { from, actions }: Extract<Action, { type: 'apply_edits' }>, now: number, by: Author): Applied {
+  let next = { ...state, selectedItemId: from }
+  for (const action of actions) {
+    const applied = apply(next, action, now, cannotRead, by)
+    if (!applied.ok) return applied
+    next = applied.state
+  }
+  if (next.service.items === state.service.items) return { ok: true, state }
+  // A new item is selected, as always. Edits alone leave the operator's selection, and so their next cue, where it is.
+  const added = !state.service.items.some((i) => i.id === next.selectedItemId)
+  const kept = next.service.items.some((i) => i.id === state.selectedItemId)
+  return { ok: true, state: { ...next, selectedItemId: !added && kept ? state.selectedItemId : next.selectedItemId, undo: [...state.undo.slice(-99), checkpoint(state)], redo: [] } }
 }
 
 type Edit = ItemEditState | { graphic: Layer } | { screens: Screen[] } | { cleared: Partial<Record<LayerKind, boolean>> }

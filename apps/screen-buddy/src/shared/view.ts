@@ -22,6 +22,8 @@ export interface CueView {
   /** Set on an audio cue: whether it keeps playing as a music bed. */
   music?: { slideId: string; on: boolean }
   duration?: number
+  /** Lyrics the assistant wrote, not reviewed yet. */
+  unverified?: true
 }
 
 export interface LayerView {

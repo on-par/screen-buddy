@@ -1,5 +1,6 @@
 // Control window preload: the only door from the page to the show. It passes actions in and views out, nothing else.
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { AssistantBridge, AssistantCommand, AssistantView, CommandResult } from '../shared/assistant'
 import type { CheckView, FitQuestion } from '../shared/check-service'
 import type { SpellingSettings, SpellingView, Word } from '../shared/spelling'
 import type { McpCopyField, McpStatus } from '../shared/mcp'
@@ -153,3 +154,20 @@ contextBridge.exposeInMainWorld('watch', {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   shareStage: (share: boolean): Promise<WatchStatus> => ipcRenderer.invoke('watch:share-stage', share) as Promise<WatchStatus>,
 })
+
+// The in-app assistant. A key only ever travels in, inside a connect command; views hold its last four characters.
+contextBridge.exposeInMainWorld('assistant', {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  view: () => ipcRenderer.invoke('assistant:view') as Promise<AssistantView>,
+  onView(listener) {
+    const push = (_event: unknown, view: AssistantView) => listener(view)
+    ipcRenderer.on('assistant:view', push)
+    return () => {
+      ipcRenderer.off('assistant:view', push)
+    }
+  },
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  command: (command: AssistantCommand) => ipcRenderer.invoke('assistant:command', command) as Promise<CommandResult>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  paste: () => ipcRenderer.invoke('assistant:paste') as Promise<string>,
+} satisfies AssistantBridge)

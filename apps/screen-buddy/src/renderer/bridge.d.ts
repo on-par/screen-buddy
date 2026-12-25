@@ -1,3 +1,4 @@
+import type { AssistantBridge } from '../shared/assistant'
 import type { CheckView, FitQuestion } from '../shared/check-service'
 import type { SpellingSettings, SpellingView, Word } from '../shared/spelling'
 import type { McpCopyField, McpStatus } from '../shared/mcp'
@@ -13,6 +14,8 @@ import type { Passage } from '../shared/passage'
 // What the preload scripts expose to the pages.
 declare global {
   interface Window {
+    /** The in-app assistant (control window). */
+    assistant: AssistantBridge
     mcp: {
       copy(field: McpCopyField): Promise<boolean>
       status(): Promise<McpStatus>

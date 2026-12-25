@@ -12,6 +12,7 @@ import { SlideGrid } from './SlideGrid'
 import { MediaBin } from './MediaBin'
 import { BrandMark, GearIcon, MonitorIcon } from './icons'
 import { McpSettings } from './McpSettings'
+import { AssistantDock, AssistantToggle } from './assistant/AssistantDock'
 import { WatchSettings } from './WatchSettings'
 import { CheckButton, CheckPanel, GoLiveReminder, useGoLive, type Jump } from './CheckPanel'
 import { runCheck } from './check'
@@ -71,6 +72,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle, checking,
       <StageMessage view={view} />
       <WatchSettings />
       <McpSettings />
+      <AssistantToggle />
       <ShortcutsHelp />
       <button type="button" className="btn icon" aria-label="Settings" title={hint('settings')} aria-haspopup="dialog" onClick={onSettings}><GearIcon /></button>
       {audio?.status === 'missing' && <span className="chip-warn" title="Sound output not found"><span>Sound output not found</span></span>}
@@ -476,6 +478,7 @@ export function App() {
         />
       )}
       {deck && <DeckSheet view={view} name={deck.name} bytes={deck.bytes} onClose={closeDeck} />}
+      <AssistantDock />
       {toast && <Toast key={toast.id} text={toast.text} undo={toast.undo === true} />}
       {view.ask && <Ask key={view.ask.id} ask={view.ask} />}
     </>

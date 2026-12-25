@@ -85,6 +85,18 @@ A producer can see what every screen is showing from any device on the same netw
 - Pictures update about four times a second, without sound. A picture that stops arriving is dimmed and marked.
 - The device must be on the same network as the Mac. Guest Wi-Fi is often kept separate. The connection is not encrypted, so use a network you trust.
 
+## Assistant
+
+The assistant can build the service and run it with you. It uses your own account with Claude, ChatGPT or Grok, and your provider bills you.
+
+1. Choose the sparkle button on the toolbar, then **Open settings**. Choose **Add API key** beside a provider and paste a key from its site. A chat subscription is not the same as API access. The key is encrypted on this Mac and only its last four characters are shown.
+2. Ask in plain words, such as "Add a five minute countdown before the first song". The provider receives your messages and the parts of the service it reads.
+3. Its edits are only a proposal. Read **Proposed changes**, then choose **Apply** or **Discard**. One Undo takes back everything you applied.
+4. Live actions wait for you too: read the card, then choose **Allow** or **Deny**. It expires after one minute.
+5. Lyrics it wrote are marked **Unverified**. Read them, then edit the slide or choose **Mark lyrics reviewed**.
+
+**Activity** lists what the assistant, MCP clients and you did. Use **Undo** there while a change is still the latest. The assistant can't write or change Bible text, and it can be wrong about that in both directions: check anything it adds, and paste a song yourself if it refuses one.
+
 ## MCP control
 
 MCP starts off. Choose **MCP** on the toolbar. For local use, keep **This Mac only** and choose **Enable MCP**. Copy the URL and token into a Streamable HTTP client with the header `Authorization: Bearer <token>`.
