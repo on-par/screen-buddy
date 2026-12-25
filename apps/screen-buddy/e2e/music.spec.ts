@@ -48,6 +48,9 @@ test('issue 16: a music bed plays on through slide changes, fades, and stops at 
   await control.getByRole('button', { name: 'Choose a sound output' }).click()
   await control.getByRole('button', { name: 'Sanctuary' }).click()
   await addScreen(control, 'Main', 'Window on this Mac')
+  await addScreen(control, 'Band', 'Lobby TV')
+  await control.getByRole('button', { name: 'Band settings' }).click()
+  await control.getByRole('button', { name: 'Stage', exact: true }).click()
   await pickNext(launched, 'open', file)
   await control.getByRole('button', { name: 'Add media…' }).click()
   await control.getByRole('button', { name: 'Keep playing across slides' }).click()
@@ -74,9 +77,17 @@ test('issue 16: a music bed plays on through slide changes, fades, and stops at 
     before = bed?.time ?? 0
   }
   expect(await starts()).toBe(1)
+  // At its fullest, in the smallest window, the bar still shows every control through to LIVE.
+  await control.getByRole('button', { name: 'Stage message' }).click()
+  await control.getByLabel('Message', { exact: true }).fill('Five minutes left')
+  await control.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(control.getByRole('button', { name: 'Message on stage' })).toBeVisible()
+  await control.setViewportSize({ width: 1280, height: 800 })
   // A fade gets quieter on its own and can be taken back; Stop is immediate, and the slides stay up.
   await music.getByRole('button', { name: 'Fade out' }).click()
   await expect.poll(async () => (await sounds())[0]?.volume).toBeLessThan(0.9)
+  await expect(music.getByRole('button', { name: 'Keep playing' })).toBeVisible()
+  await expect(control.getByRole('button', { name: 'LIVE', exact: true })).toBeInViewport({ ratio: 1 })
   await music.getByRole('button', { name: 'Keep playing' }).click()
   await expect.poll(async () => (await sounds())[0]?.volume).toBe(1)
   await music.getByRole('button', { name: 'Stop music' }).click()
