@@ -50,7 +50,8 @@ jobs:
         run: |
           # A shard's own score says nothing about the whole, so shards never break; verify-linux applies the break threshold to the merged result.
           node -e "const fs = require('fs'); const c = JSON.parse(fs.readFileSync('stryker.config.json', 'utf8')); c.thresholds = { ...c.thresholds, break: null }; fs.writeFileSync('stryker.shard.config.json', JSON.stringify(c))"
-          npx --no-install stryker run stryker.shard.config.json --mutate "$(node ../../scripts/mutation-shards.mjs shard ${{ matrix.shard }} 4)" --reporters clear-text,json
+          files="$(../../scripts/mutation-shards shard ${{ matrix.shard }} 4)"
+          npx --no-install stryker run stryker.shard.config.json --mutate "$files" --reporters clear-text,json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -86,7 +87,7 @@ jobs:
             echo "verify FAILED: an earlier stage did not pass" >&2
             exit 1
           fi
-      - run: node scripts/mutation-shards.mjs gate 4 mutation-reports
+      - run: scripts/mutation-shards gate 4 mutation-reports
 
   # The Electron smoke tests, headless under a virtual display, split over 2 runners. Packaging runs on the Mac Mini, not here.
   e2e:
