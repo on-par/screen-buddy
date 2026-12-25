@@ -32,7 +32,8 @@ canvas[role='img'] { display: block; width: 100%; height: 100%; }
 
 /* Toolbar */
 .toolbar {
-  position: fixed; top: var(--toolbar-top); left: 0; right: 0; z-index: 10;
+  position: fixed; top: var(--toolbar-top); left: 0; right: 0;
+  z-index: 13; /* over the right side panels, so End show is never covered */
   height: var(--toolbar-height); padding: 0 var(--toolbar-inset);
   display: flex; align-items: center; gap: var(--toolbar-gap); white-space: nowrap;
   background: var(--color-panel); border-bottom: 1px solid var(--color-edge);
@@ -43,6 +44,8 @@ canvas[role='img'] { display: block; width: 100%; height: 100%; }
   display: flex; align-items: center; gap: var(--space-10); font: var(--type-heading); font-size: 17px; margin-right: var(--space-8);
   text-transform: uppercase; letter-spacing: 0.01em;
 }
+/* When the bar is full the name wraps out of sight and the logo stays, so Go Live is never pushed off the window. */
+.toolbar .brand { flex: 0 1 auto; flex-wrap: wrap; align-content: flex-start; min-width: 32px; height: 28px; overflow: hidden; }
 .brand b { font-weight: inherit; color: var(--color-accent-text); }
 .logo { height: var(--logo-height); flex: none; }
 .tabs { display: flex; gap: 2px; padding: 3px; border-radius: var(--radius-control); background: rgba(255, 255, 255, 0.04); }
@@ -220,6 +223,8 @@ canvas[role='img'] { display: block; width: 100%; height: 100%; }
 }
 .pill.live { background: var(--color-live); color: #fff; }
 .pill.selected { background: #fff; color: var(--color-ink); }
+.pill.unverified { flex: none; background: var(--color-warn); color: var(--color-ink); }
+.pill.unverified + .pill { margin-left: 0; }
 .pill.next { background: var(--layer-slide); color: var(--color-ink); }
 
 /* Banner, popovers, toast */
@@ -319,6 +324,3 @@ button.card-title:hover { background: rgba(255, 255, 255, 0.08); }
 .mcp-access { display: flex; gap: var(--space-8); }
 .mcp-access select { flex: 1; color: var(--color-text); }
 .mcp-fingerprint { overflow-wrap: anywhere; user-select: text; }
-.popover.service-check { width: 368px; max-height: calc(100vh - 88px); overflow: auto; white-space: normal; overflow-wrap: anywhere; }
-.service-check > * { flex-shrink: 0; }
-.service-check .row > div { min-width: 0; }

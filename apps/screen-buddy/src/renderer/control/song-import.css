@@ -12,7 +12,7 @@
 .song-import .songs { overflow: auto; min-height: 0; }
 .song-import .songs li { display: flex; align-items: flex-start; gap: 12px; padding: 12px 4px; border-top: 1px solid var(--color-edge); }
 .song-import .songs li > input { margin-top: 9px; }
-.song-import .songs li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; overflow-wrap: anywhere; }
+.song-import .songs li > div { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; overflow-wrap: anywhere; }
 .song-import .songs li > div > input, .song-import select {
   height: 32px; padding: 0 10px; border: 1px solid var(--color-edge); border-radius: var(--radius-input); background: var(--color-inset); color: var(--color-text);
 }

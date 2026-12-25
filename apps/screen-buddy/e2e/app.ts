@@ -18,7 +18,7 @@ export const side: FakeDisplay = { id: '4', label: 'Side TV', bounds: { x: 5352,
 export interface Output {
   screenId: string
   displayId: string | null
-  frame: { layers: { kind: string; text?: string; media?: string; font?: string; color?: string; opacity: number }[]; stage?: { next: string[] | null; notes?: string[]; nextItem?: string; message?: string } } | null
+  frame: { layers: { kind: string; text?: string; media?: string; font?: string; color?: string; opacity: number }[]; key?: string; stage?: { next: string[] | null; notes?: string[]; nextItem?: string; message?: string } } | null
 }
 
 export interface Launched {

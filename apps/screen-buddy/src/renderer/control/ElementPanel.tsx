@@ -4,6 +4,7 @@ import { designFiles, MAX_THEME_NAME, TEXT_SIZE, type DesignElement, type TextEl
 import { change, copyElement, freeName, restack, type DesignDraft } from '../../shared/design-edit'
 import { BUNDLED_FONTS, type ResolvedStyle } from '../../shared/style'
 import type { ControlView } from '../../shared/view'
+import { SpellTextarea } from './spelling/SpellField'
 import { slideMedia } from '../../shared/media'
 import { MediaChoice } from './MediaChoice'
 
@@ -65,7 +66,7 @@ function Words({ element, draft, edit, label = element.name }: Pick<Props, 'draf
   return (
     <label className="design-field">
       <span>{label}</span>
-      <textarea aria-label={label} rows={element.words ? 4 : 2} value={value} onChange={(event) => {
+      <SpellTextarea aria-label={label} rows={element.words ? 4 : 2} value={value} onChange={(event) => {
         const text = event.currentTarget.value
         if (element.words) edit({ words: text }, 'words')
         else edit({ elements: change(draft.elements, element.id, (e) => (e.kind === 'text' ? { ...e, text } : e)) }, `text-${element.id}`)

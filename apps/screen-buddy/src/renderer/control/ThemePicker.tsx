@@ -12,6 +12,7 @@ import { act } from './parts'
 import { Preview } from './Preview'
 import { failure } from './SlideEditor'
 import type { Say } from './SlideTools'
+import { SpellTextarea } from './spelling/SpellField'
 import './design.css'
 
 const picture = ({ elements, background }: Theme, behind: BackgroundSpec): Snapshot => ({
@@ -127,7 +128,7 @@ export function ThemePicker({ view, item, start, onClose, onEdit, onAdded, say }
           <section className="theme-slides" aria-label="Slide">
             <label className="design-field">
               <span>{(theme && wordsField(theme.elements)?.name) ?? 'Words'}</span>
-              <textarea aria-label="Slide words" autoFocus rows={5} value={words} onChange={(event) => setWords(event.currentTarget.value)} />
+              <SpellTextarea aria-label="Slide words" autoFocus rows={5} value={words} onChange={(event) => setWords(event.currentTarget.value)} />
             </label>
             <span className="mute">You fill in the rest next.</span>
           </section>

@@ -41,6 +41,9 @@ function videoElement(url: string): HTMLVideoElement {
   return video
 }
 
+/** The file as chosen: the same logo path chosen again is a new picture. */
+const urlOf = (ref: FileRef): string => mediaUrl(ref.path, ref.chosenAt)
+
 const ready = (video: HTMLVideoElement): boolean => video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
 
 const play = (video: HTMLVideoElement): void => {
@@ -138,7 +141,7 @@ const drawable = ({ image }: Still): boolean => image.complete && image.naturalW
 /** The still pictures a layer shows as cues. */
 const stillsOf = (layer: Snapshot['layers'][number]): string[] => {
   const files = layer.kind === 'media' && layer.media.kind === 'image' ? [layer.media] : layer.kind === 'slide' ? designFiles(layer.design) : []
-  return files.map((file) => mediaUrl(file.path))
+  return files.map(urlOf)
 }
 
 export function mediaPool(): MediaPool {
@@ -203,7 +206,7 @@ export function mediaPool(): MediaPool {
       return steps.find((step) => step === 'hold') ?? steps.find((step) => step === 'error') ?? 'show'
     }
     if (layer.media.kind === 'audio') return 'show'
-    const cue = cues.get(mediaUrl(layer.media.path))
+    const cue = cues.get(urlOf(layer.media))
     if (!cue) return 'hold'
     return loadStep(cue.takenAt ?? now, now, ready(cue.element), cue.failed)
   }
@@ -225,7 +228,7 @@ export function mediaPool(): MediaPool {
             imageOf(url).takenAt ??= now
           }
         } else if (layer.kind === 'media' && layer.media.kind !== 'audio') {
-          const url = mediaUrl(layer.media.path)
+          const url = urlOf(layer.media)
           wanted.cues.add(url)
           const cue = cueOf(url)
           const restarted = JSON.stringify(cue.clock) !== JSON.stringify(layer.clock ?? null)
@@ -240,6 +243,8 @@ export function mediaPool(): MediaPool {
           sync(cue, now)
         }
       }
+      // The logo loads before it is asked for, but is no part of the take that `stepOf` waits for.
+      if (snapshot.logo) wanted.images.add(urlOf(snapshot.logo.media))
       for (const url of wanted.loops) if (!loops.has(url)) loops.set(url, new Loop(url))
       for (const url of wanted.cues) cueOf(url)
       for (const url of wanted.images) imageOf(url)
@@ -252,7 +257,7 @@ export function mediaPool(): MediaPool {
       const holding = stepOf(snapshot, now) === 'hold'
       for (const [url, cue] of cues) {
         if (holding || wanted.cues.has(url)) {
-          if (!snapshot.layers.some((l) => l.kind === 'media' && mediaUrl(l.media.path) === url)) {
+          if (!snapshot.layers.some((l) => l.kind === 'media' && urlOf(l.media) === url)) {
             cue.takenAt = null
             cue.clock = null
             if (!cue.element.paused) cue.element.pause()
@@ -275,7 +280,7 @@ export function mediaPool(): MediaPool {
     loadStep: stepOf,
 
     status(ref, now) {
-      const cue = cues.get(mediaUrl(ref.path))
+      const cue = cues.get(urlOf(ref))
       if (!cue) return 'loading'
       if (!ready(cue.element)) return loadStep(cue.takenAt ?? now, now, false, cue.failed) === 'error' ? 'error' : 'loading'
       if (cue.clock && positionAt(cue.clock, cue.element.duration, now) >= cue.element.duration) return 'ended'
@@ -283,7 +288,7 @@ export function mediaPool(): MediaPool {
     },
 
     frame(ref, role) {
-      const url = mediaUrl(ref.path)
+      const url = urlOf(ref)
       if (ref.kind === 'image') {
         const entry = images.get(url)
         if (!entry || entry.failed || !drawable(entry)) return null

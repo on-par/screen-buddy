@@ -1,6 +1,8 @@
 // Card and thumbnail previews: one shared WebGL2 compositor draws each preview, then it is copied into the
 // preview's own 2D canvas. Animated previews redraw at 15 fps; still ones only when their snapshot changes (spec 1.1).
 import { useEffect, useRef } from 'react'
+import { drawn, loadedLayers } from '../../shared/hold'
+import { mediaUrl } from '../../shared/media'
 import { transitionFrame } from '../../shared/transition'
 import { designFiles } from '../../shared/design'
 import type { Snapshot } from '../../shared/model'
@@ -17,14 +19,14 @@ const animated = new Set<{ canvas: HTMLCanvasElement; snapshot: Snapshot; visibl
 /** Snapshots whose media must stay loaded: mounted previews, plus the live video for the transport. */
 export const mediaUsers = new Set<{ snapshot: Snapshot }>()
 const hasFile = (snapshot: Snapshot): boolean =>
-  snapshot.layers.some((l) => l.kind === 'media' || (l.kind === 'slide' && designFiles(l.design).length > 0) || (l.kind === 'background' && l.media.type === 'media' && l.media.ref.type === 'file'))
+  loadedLayers(snapshot).some((l) => l.kind === 'media' || (l.kind === 'slide' && designFiles(l.design).length > 0) || (l.kind === 'background' && l.media.type === 'media' && l.media.ref.type === 'file'))
 
 /** Feeds the pool every media layer in use; a timed (live) layer wins over an untimed thumbnail of the same file. */
 function updateMedia(): void {
   const layers = new Map<string, Snapshot['layers'][number]>()
   for (const { snapshot } of mediaUsers) {
-    for (const layer of snapshot.layers) {
-      const key = layer.kind === 'media' ? `m:${layer.media.path}` : layer.kind === 'background' ? `b:${JSON.stringify(layer.media)}`
+    for (const layer of loadedLayers(snapshot)) {
+      const key = layer.kind === 'media' ? `m:${mediaUrl(layer.media.path, layer.media.chosenAt)}` : layer.kind === 'background' ? `b:${JSON.stringify(layer.media)}`
         : layer.kind === 'slide' ? designFiles(layer.design).map((file) => file.path).join('\n') : ''
       if (!key || (layers.has(key) && !(layer.kind === 'media' && layer.clock))) continue
       layers.set(key, layer)
@@ -40,7 +42,7 @@ function paint(canvas: HTMLCanvasElement, snapshot: Snapshot, seconds: number): 
   if (!compositor || !width || !height) return
   canvas.width = width
   canvas.height = height
-  compositor.draw(snapshot, width, height, seconds)
+  compositor.draw(drawn(snapshot), width, height, seconds)
   canvas.getContext('2d')?.drawImage(compositor.canvas, 0, 0)
 }
 

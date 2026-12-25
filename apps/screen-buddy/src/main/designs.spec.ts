@@ -259,7 +259,9 @@ it('lets a page use only files that are already in the service or a theme', () =
 it('gives MCP the themes and lets it fill in a slide, but not change the one on screen', () => {
   const { show, ok, itemId, goLive, looks } = start()
   const call = (name: string, args: Record<string, unknown> = {}): unknown => {
-    const { content, isError } = callTool(show, name, args)
+    const result = callTool(show, () => Promise.reject(new Error('unused')), name, args)
+    if (result instanceof Promise) throw new Error('Not answered at once.')
+    const { content, isError } = result
     const text = content[0]?.text ?? ''
     const answer: unknown = isError ? text : JSON.parse(text)
     return answer

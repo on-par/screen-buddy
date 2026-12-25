@@ -10,6 +10,7 @@ import { isOutputId, parseChoice, type AudioChoice, type AudioDevice } from '../
 import { fileRef, MEDIA_SCHEME, mediaUrl, type BackgroundSpec } from '../../shared/media'
 import type { ActionResult } from '../../shared/model'
 import { warn } from '../../shared/warn'
+import type { CheckPorts } from '../check-service'
 import type { Show } from '../outputs'
 import { loadPage, securePreferences } from '../pages'
 import { audioCue, audioMayUse, runAudio, type AudioOutputPort, type ChoiceStore } from './audio-output'
@@ -66,9 +67,9 @@ const readable = async (path: string) => {
   } finally { await handle.close() }
 }
 
-export function startMedia(control: BrowserWindow, show: Show): () => void {
+export function startMedia(control: BrowserWindow, show: Show): { check: CheckPorts['media']; stop: () => void } {
   const probing = new Set<string>()
-  const allowed = (path: string) => probing.has(path) || referencedPaths(show.state().service).has(path) || themePaths(show.state().themes).has(path)
+  const allowed = (path: string) => probing.has(path) || path === show.state().logo?.path || referencedPaths(show.state().service).has(path) || themePaths(show.state().themes).has(path)
 
   protocol.handle(MEDIA_SCHEME, async (request) => {
     if (request.url === toneUrl) return toneResponse(request.headers.get('range'))
@@ -241,13 +242,12 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
   const denied = { ok: false, error: 'Use the control window.' }
   const isControl = (event: Electron.IpcMainInvokeEvent) =>
     event.sender === control.webContents && event.senderFrame === event.sender.mainFrame
-  let scan = 0
-  ipcMain.handle('media:check', (event, decode: unknown) => {
-    if (!isControl(event)) return []
-    const id = ++scan
+  const check = (decode: boolean) => {
     const { service, documentId } = show.state()
-    return checkMedia(service, readable, decode === true ? probe : null, () => scan === id && show.state().documentId === documentId)
-  })
+    // Going live stops the rest: decoding must not compete with the show.
+    const offAir = (path: string) => (show.state().onAir ? Promise.resolve(null) : probe(path))
+    return checkMedia(service, readable, decode ? offAir : null, () => show.state().documentId === documentId)
+  }
   ipcMain.handle('media:relink', async (event, oldPath: unknown) => {
     if (!isControl(event) || typeof oldPath !== 'string') return denied
     const { service, documentId, onAir } = show.state()
@@ -311,6 +311,16 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
       return set.ok ? show.act({ ...action, type: 'add_to_bin' }) : set
     })
   })
+  // Settings > Logo: the native picker names the file; the page can only ask, or take the logo away.
+  ipcMain.handle('media:logo', async (event) => {
+    if (!isControl(event)) return denied
+    const result = await dialog.showOpenDialog(control, {
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: extensions.filter(ext => contentType(ext).startsWith('image/')) }],
+    })
+    return importFile(result.canceled ? null : (result.filePaths[0] ?? null), ({ file }) =>
+      file.kind === 'image' ? show.act({ type: 'set_logo', file }) : { ok: false, error: 'Choose an image for the logo.' })
+  })
   ipcMain.handle('audio:tone', (event, play: unknown): ActionResult => {
     if (!isControl(event) || typeof play !== 'boolean') return denied
     toneFailed = false
@@ -333,11 +343,14 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
   ipcMain.handle('audio:volume', (event, level: unknown) => isControl(event) ? audio.setMasterVolume(level) : denied)
   ipcMain.handle('audio:choose', (event, deviceId: unknown) => isControl(event) ? audio.choose(deviceId) : denied)
 
-  return () => {
-    clearTimeout(toneTimer)
-    offShow()
-    offAudio()
-    audio.stop()
-    if (!audioWindow.isDestroyed()) audioWindow.destroy()
+  return {
+    check,
+    stop() {
+      clearTimeout(toneTimer)
+      offShow()
+      offAudio()
+      audio.stop()
+      if (!audioWindow.isDestroyed()) audioWindow.destroy()
+    },
   }
 }

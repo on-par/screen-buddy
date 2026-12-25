@@ -326,5 +326,8 @@
       }
     },
     "dim": 0.3
-  }
+  },
+  "ignoredWords": [
+    "Kaytlin"
+  ]
 }

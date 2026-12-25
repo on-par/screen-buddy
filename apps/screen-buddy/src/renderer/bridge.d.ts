@@ -1,4 +1,6 @@
-import type { MediaCheck } from '../shared/check-service'
+import type { AssistantBridge } from '../shared/assistant'
+import type { CheckView, FitQuestion } from '../shared/check-service'
+import type { SpellingSettings, SpellingView, Word } from '../shared/spelling'
 import type { McpCopyField, McpStatus } from '../shared/mcp'
 import type { WatchStatus } from '../shared/watch'
 import type { AudioDevice, AudioPlan, AudioView } from '../shared/audio'
@@ -12,6 +14,8 @@ import type { Passage } from '../shared/passage'
 // What the preload scripts expose to the pages.
 declare global {
   interface Window {
+    /** The in-app assistant (control window). */
+    assistant: AssistantBridge
     mcp: {
       copy(field: McpCopyField): Promise<boolean>
       status(): Promise<McpStatus>
@@ -33,7 +37,6 @@ declare global {
     }
     /** Media and sound doors (control window). */
     media: {
-      check(decode: boolean): Promise<MediaCheck[]>
       relink(path: string): Promise<ActionResult>
       /** Opens the native picker, checks the file, and adds it as a cue, or to the media bin. */
       add(toBin?: boolean): Promise<ActionResult>
@@ -41,11 +44,36 @@ declare global {
       dropOnSlide(file: File, itemId: string, slideId: string, confirmed: boolean): Promise<ActionResult>
       /** Opens the native picker for a song override or the service default. */
       background(itemId: string | undefined, confirmed: boolean, dim: number): Promise<ActionResult>
+      /** Opens the native picker for the image the Logo hold shows. */
+      logo(): Promise<ActionResult>
       tone(play: boolean): Promise<ActionResult>
       audioView(): Promise<AudioView>
       onAudioView(listener: (view: AudioView) => void): void
       masterVolume(level: number): Promise<ActionResult>
       chooseAudio(deviceId: string): Promise<ActionResult>
+    }
+    /** Spelling (control window): the engine and its dictionaries are in main. */
+    spelling: {
+      view(): Promise<SpellingView>
+      check(text: string): Promise<Word[]>
+      suggest(word: string): Promise<string[]>
+      set(change: Partial<Omit<SpellingSettings, 'words'>>): Promise<void>
+      /** False when it is not one word. */
+      add(word: string): Promise<boolean>
+      remove(word: string): Promise<void>
+      /** Quiet until the service closes. */
+      ignore(word: string): Promise<void>
+      /** The settings, a dictionary or an ignored word changed: what was underlined may be wrong now. */
+      onChange(listener: (view: SpellingView) => void): void
+    }
+    /** Check service (control window). */
+    check: {
+      view(): Promise<CheckView>
+      run(): Promise<CheckView>
+      onView(listener: (view: CheckView) => void): void
+      /** Main asks which slides are still too big at the smallest size. */
+      onMeasure(listener: (question: FitQuestion) => void): void
+      measured(id: number, tooLong: boolean[]): void
     }
     /** Notes import (control window): main reads the file and hands the notes back for review. */
     notes: {
@@ -67,9 +95,9 @@ declare global {
     songs: { pick(): Promise<SongFiles | null> }
     /** Scripture (control window): the passage as slides, or why it could not be found. Changes nothing. */
     scripture: { find(reference: string): Promise<Passage | string> }
-    /** The service file (control window): ⌘S, Save as, ⌘O, ⌘N, and answers to the open question. */
+    /** The service file (control window): ⌘S, Save as, ⌘O, ⌘N, the sample, and answers to the open question. */
     files: {
-      command(command: 'save' | 'saveAs' | 'open' | 'create'): Promise<void>
+      command(command: 'save' | 'saveAs' | 'open' | 'create' | 'sample'): Promise<void>
       /** Saves the service as a named template; main asks first if the name is taken. */
       saveTemplate(name: string): Promise<ActionResult>
       /** Starts a new service from a template, with the same questions as ⌘N. */

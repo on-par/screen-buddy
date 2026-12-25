@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { addScreen, addSong, launch, pickNext, type Launched } from './app'
 
 let launched: Launched
@@ -25,7 +25,17 @@ function wav(seconds: number): Buffer {
 
 interface Sound { src: string; time: number; volume: number; muted: boolean; paused: boolean }
 
+/** Every toolbar button (not those in a closed dialog) and how much of it is in the window (1 is all of it), measured together in one frame. */
+const toolbarButtons = (control: Page) => control.evaluate<{ text: string; visible: number }[]>(`new Promise(done => {
+  const observer = new IntersectionObserver(entries => {
+    observer.disconnect()
+    done(entries.map(e => ({ text: e.target.textContent.trim(), visible: e.intersectionRatio })))
+  })
+  for (const button of document.querySelectorAll('.toolbar button:not(dialog:not([open]) *)')) observer.observe(button)
+})`)
+
 test('issue 16: a music bed plays on through slide changes, fades, and stops at once', async () => {
+  test.slow() // Several animated previews without a GPU take most of the usual minute.
   const file = join(mkdtempSync(join(tmpdir(), 'screen-buddy-music-')), 'bed.wav')
   writeFileSync(file, wav(60))
   launched = await launch()
@@ -84,12 +94,15 @@ test('issue 16: a music bed plays on through slide changes, fades, and stops at 
   await control.getByLabel('Message', { exact: true }).fill('Five minutes left')
   await control.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(control.getByRole('button', { name: 'Message on stage' })).toBeVisible()
-  await control.setViewportSize({ width: 1280, height: 800 })
+  await control.setViewportSize({ width: 1200, height: 800 })
   // A fade gets quieter on its own and can be taken back; Stop is immediate, and the slides stay up.
   await music.getByRole('button', { name: 'Fade out' }).click()
   await expect.poll(async () => (await sounds())[0]?.volume).toBeLessThan(0.9)
   await expect(music.getByRole('button', { name: 'Keep playing' })).toBeVisible()
-  await expect(control.getByRole('button', { name: 'LIVE', exact: true })).toBeInViewport({ ratio: 1 })
+  // All at one moment: the fade ends after 5 s and takes the music buttons away, so a slow walk along the bar would lose them.
+  const buttons = await toolbarButtons(control)
+  expect(buttons.map(b => b.text)).toEqual(expect.arrayContaining(['Keep playing', 'Stop', 'LIVE']))
+  expect(buttons.filter(b => b.visible < 1)).toEqual([])
   await music.getByRole('button', { name: 'Keep playing' }).click()
   await expect.poll(async () => (await sounds())[0]?.volume).toBe(1)
   await music.getByRole('button', { name: 'Stop music' }).click()

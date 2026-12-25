@@ -8,9 +8,11 @@ export interface TestSeam {
   nowStart: number | null
   /** No window is ever shown and the app stays out of the Dock and focus, from SCREEN_BUDDY_HEADLESS=1 (any unpackaged build). */
   headless: boolean
+  /** The assistant plays this script file instead of calling a provider, from SCREEN_BUDDY_ASSISTANT_SCRIPT. Null outside e2e; empty when e2e gives none. */
+  assistantScript: string | null
 }
 
-const OFF: TestSeam = { fakeDisplaysPath: null, outputHook: false, nowStart: null, headless: false }
+const OFF: TestSeam = { fakeDisplaysPath: null, outputHook: false, nowStart: null, headless: false, assistantScript: null }
 
 export function testSeam(env: Record<string, string | undefined>, isPackaged: boolean): TestSeam {
   if (isPackaged) return OFF
@@ -22,6 +24,7 @@ export function testSeam(env: Record<string, string | undefined>, isPackaged: bo
     outputHook: true,
     nowStart: Number.isNaN(now) ? null : now,
     headless,
+    assistantScript: env['SCREEN_BUDDY_ASSISTANT_SCRIPT'] ?? '',
   }
 }
 

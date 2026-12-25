@@ -18,5 +18,6 @@ A volunteer wants a sermon title, a verse or an announcement to look right witho
 ## Consequences
 
 - A theme's pictures are referenced on this Mac, and themes do not travel to another Mac by themselves. The slides made from them do, with the service file.
-- Text shrinks to 60% of its size and is then cut off, as on other slides. The designer, the slide editor and the slide's tile in Show say so.
+- Text shrinks to 60% of its size and is then cut off, as on other slides. The designer, the slide editor, the slide's tile in Show and Check service say so. Check service does not look at the spelling of a design's other fields; they are underlined while typing.
+- A Stream screen shows the design only with full words on the room background. With small words, or over green or black, it shows the plain words: see-through shapes and soft edges would mix with the key color.
 - No animation, no videos inside a design (a video can be the background) and no editing by several people at once.

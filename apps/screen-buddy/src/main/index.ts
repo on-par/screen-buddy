@@ -5,8 +5,8 @@ import { basename } from 'node:path'
 import { portableFilter, presentationFiles } from './file-menu'
 import { findPassage } from './bible'
 import { controlMcp } from './mcp'
+import { startAssistant } from './assistant/assistant-main'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type WebContents } from 'electron'
-import { amazingGraceService } from './amazing-grace.fixture'
 import type { DisplayProvider } from './displays'
 import { electronDisplays } from './electron-displays'
 import { fileDisplays } from './file-displays'
@@ -14,9 +14,11 @@ import { outputWindows } from './output-window'
 import { runShow } from './outputs'
 import { loadPage, securePreferences } from './pages'
 import { workspaceFiles } from './saved'
-import { EXTENSION, fileText } from './service-file'
+import { SAMPLE_NAME } from './sample-service'
+import { EXTENSION } from './service-file'
 import { readServiceFile, serviceSession } from './service-session'
 import { emptyService } from './songs'
+import { startSpelling } from './spelling-main'
 import { clock, testSeam } from './test-seam'
 import { warn } from '../shared/warn'
 import { loopback, watchServer } from './watch'
@@ -55,7 +57,7 @@ function start(): void {
   const control = new BrowserWindow({
     width: 1440,
     height: 900,
-    minWidth: 1280,
+    minWidth: 1200,
     minHeight: 800,
     title: 'Screen Buddy',
     show: false,
@@ -71,9 +73,11 @@ function start(): void {
   const firstRun = !['service.json', 'service.json.bad', 'songs.json', 'workspace.json', 'preferences.json', 'recovery']
     .some((name) => existsSync(join(folder, name)))
   const files = workspaceFiles(folder)
-  const sample = { ...amazingGraceService(), transition: { kind: 'fade' as const, seconds: 0.4 } }
-  const show = runShow(displays, outputs, control, firstRun ? sample : emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile, files.lowerThirds, files.themes)
-  const mcp = controlMcp(show)
+  const show = runShow(displays, outputs, control, emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile, files.lowerThirds, files.themes)
+  const media = startMedia(control, show)
+  const spelling = startSpelling(control, show, media.check)
+  const assistant = startAssistant(control, show, folder, seam.assistantScript)
+  const mcp = controlMcp(assistant.clientDoor, spelling.check)
   const isControl = (event: Electron.IpcMainInvokeEvent) =>
     event.sender === controlContents && event.senderFrame === event.sender.mainFrame
   ipcMain.handle('mcp:status', event => isControl(event) ? mcp.status() : { enabled: false, addresses: [] })
@@ -99,14 +103,12 @@ function start(): void {
     mcp.stop()
     watch.stop()
   })
-  show.setFile({ recent: files.recent })
-  // The first run shows Amazing Grace on its first cue, as an untouched new service (not unsaved work).
-  if (firstRun) {
-    show.act({ type: 'next' })
-    show.setFile({ file: { ...show.state().file, saved: fileText(show.state().service, null) } })
-  }
+  show.setFile({ recent: files.recent, logo: files.logo })
+  // The first run previews the sample service, as an untouched new service (not unsaved work).
+  if (firstRun) show.act({ type: 'create_service', name: SAMPLE_NAME, sample: true })
   const offSave = show.onChange(() => files.save(show.state()))
-  const session = serviceSession(show, folder, files.legacy(), () => app.quit())
+  // The operator's door: quitting while live ends the show, and that belongs in the Activity log.
+  const session = serviceSession(assistant.operatorDoor, folder, files.legacy(), () => app.quit())
   const presentations = presentationFiles(control, show, session)
   const title = () => {
     if (control.isDestroyed()) return
@@ -132,6 +134,7 @@ function start(): void {
       if (!answer.canceled && path) await presentations.openFile(path)
     },
     create: () => session.create(),
+    sample: () => session.openSample(),
   }
   const openInPage = (what: 'media' | 'settings') => () => {
     if (!control.isDestroyed()) control.webContents.send('menu:open', what)
@@ -159,6 +162,7 @@ function start(): void {
       submenu: [
         { label: 'New Service', accelerator: 'CmdOrCtrl+N', registerAccelerator: false, click: run(commands.create) },
         { label: 'Open…', accelerator: 'CmdOrCtrl+O', registerAccelerator: false, click: run(commands.open) },
+        { label: 'Open Sample Service', click: run(commands.sample) },
         { label: 'Export Portable Presentation…', click: run(presentations.exportFile) },
         { type: 'separator' },
         { label: 'Save', accelerator: 'CmdOrCtrl+S', registerAccelerator: false, click: run(commands.save) },
@@ -186,7 +190,7 @@ function start(): void {
   ]))
   // The page's keys (⌘S, ⌘O, ⌘N) and its dialog answers. The page never names a path: the native pickers live here.
   ipcMain.handle('file:command', (_event, command: unknown) => {
-    if (command === 'save' || command === 'saveAs' || command === 'open' || command === 'create') return commands[command]()
+    if (command === 'save' || command === 'saveAs' || command === 'open' || command === 'create' || command === 'sample') return commands[command]()
     console.warn('[screen-buddy] file-command blocked code=UNKNOWN_COMMAND')
     return undefined
   })
@@ -216,7 +220,7 @@ function start(): void {
   ipcMain.handle('show:act', (_event, action: unknown) => {
     // The page opens files only through the native picker (file:command), never by naming a path.
     if (typeof action === 'object' && action !== null && 'type' in action && action.type === 'open_service') return { ok: false, error: 'Open a service with Open.' }
-    return pageMayAct(action, show.state().service) && pageMayDesign(action, show.state()) ? show.act(action) : { ok: false, error: 'Add media with Add media.' }
+    return pageMayAct(action, show.state().service) && pageMayDesign(action, show.state()) ? assistant.operatorDoor.act(action) : { ok: false, error: 'Add media with Add media.' }
   })
   // Notes import (spec 9.1): the native picker or a dropped file's bytes; main reads, the page reviews, only Add changes the show.
   let picked: string | null = null
@@ -277,7 +281,6 @@ function start(): void {
   // Scripture preview: reads the bundled text and changes nothing; Add sends `add_scripture`.
   ipcMain.handle('scripture:find', (event, reference: unknown) =>
     isControl(event) && typeof reference === 'string' ? findPassage(reference) : 'Use the control window.')
-  const stopMedia = startMedia(control, show)
   if (seam.outputHook) {
     Object.assign(globalThis, { screenBuddyE2E: { outputs: () => outputs.reports() } })
   }
@@ -295,8 +298,10 @@ function start(): void {
     clearTimeout(settle)
     unsubscribe()
     mcp.stop()
+    assistant.stop()
     watch.stop()
-    stopMedia()
+    spelling.stop()
+    media.stop()
     offSave()
     offTitle()
     session.ended()

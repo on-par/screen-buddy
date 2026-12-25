@@ -1,6 +1,7 @@
 import { MusicToggle } from './MusicBar'
 import { useEffect, useRef, useState } from 'react'
 import { AUDIO_ON_SLIDE } from '../../shared/media'
+import { hint } from '../../shared/shortcuts'
 import type { ControlView, CueView, ItemView } from '../../shared/view'
 import { carries, PICTURE_DRAG, SOUND_DRAG } from './media-drag'
 import { MediaThumbnail } from './MediaThumbnail'
@@ -82,6 +83,7 @@ function SlideTile({ item, cue, state, onSlideMenu, putMedia, clearMedia, onErro
           <span className="mono">{cue.number}</span>
           <span className="section">{cue.section}</span>
           {problems.length > 0 && <span className="pill problem" role="img" aria-label={problems.join(' ')} title={problems.join('\n')}>!</span>}
+          {cue.unverified && <span className="pill unverified">Unverified</span>}
           {state && <span className={`pill ${state}`}>{PILLS[state]}</span>}
         </div>
       </button>
@@ -127,6 +129,9 @@ export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onThe
           <button type="button" className="btn" onClick={() => onEdit(item.id)}>Edit slides</button>}
         {(item?.kind === 'song' || item?.kind === 'text') &&
           <button type="button" className="btn" onClick={() => onThemes(item.id)}>Themes</button>}
+        {item?.cues.some((cue) => cue.unverified) &&
+          <button type="button" className="btn warn" title="The assistant wrote some of these lyrics. Read them, then mark them as reviewed."
+            onClick={() => void act({ type: 'mark_lyrics_reviewed', itemId: item.id })}>Mark lyrics reviewed</button>}
         {item && selectedMusic && view.video?.itemId !== item.id && <MusicToggle itemId={item.id} {...selectedMusic} />}
         {item && selectedVideo && liveHere === undefined && <VideoEndPicker itemId={item.id} {...selectedVideo} />}
         <div className={`next-up${nextShaking ? ' shake' : ''}`} aria-label="Next">
@@ -134,7 +139,7 @@ export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onThe
           <span className="mono">Next</span>
           <span className="text">{view.next ? view.next.lines.join(' ') || view.next.section : 'End of service'}</span>
         </div>
-        <button type="button" className="btn" aria-pressed={mediaOpen} title="Show or hide the media bin (⇧⌘M)" onClick={onMedia}>Media</button>
+        <button type="button" className="btn" aria-pressed={mediaOpen} title={hint('media', 'Show or hide the media bin')} onClick={onMedia}>Media</button>
       </header>
       {!view.items.length && (
         <div className="rail-empty">

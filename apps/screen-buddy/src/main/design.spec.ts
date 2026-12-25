@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const control = resolve(import.meta.dirname, '../renderer/control')
+const stylesheets = readdirSync(control, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.css'))
 const read = (name: string) => readFileSync(join(control, name), 'utf8')
 
 /** Hex and rgb() colors other than plain black and white, which only lighten or darken what is behind them. */
@@ -23,11 +24,11 @@ describe('the shared look', () => {
 
   it('points only at shared colors that exist', () => {
     const names = new Set([...read('buddy-tokens.css').matchAll(/(--buddy-[\w-]+):/g)].map((match) => match[1]))
-    const used = readdirSync(control).filter((name) => name.endsWith('.css')).flatMap((name) => read(name).match(/--buddy-[\w-]+/g) ?? [])
+    const used = stylesheets.flatMap((name) => read(name).match(/--buddy-[\w-]+/g) ?? [])
     expect(used.filter((name) => !names.has(name))).toEqual([])
   })
 
-  it.each(readdirSync(control).filter((name) => name.endsWith('.css') && !name.endsWith('tokens.css')))(
+  it.each(stylesheets.filter((name) => !name.endsWith('tokens.css')))(
     '%s has no colors of its own (add them to tokens.css)',
     (name) => expect(ownColors(read(name))).toEqual([]),
   )
