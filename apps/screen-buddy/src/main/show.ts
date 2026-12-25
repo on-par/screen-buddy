@@ -9,11 +9,14 @@ import { isOpacity, screenNameError } from '../shared/model'
 import type { Hold, Logo } from '../shared/hold'
 import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, LowerThird, SavedLowerThird, Screen, ScreenStatus, Service } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
-import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, songFromLyrics, withSlideLines } from './songs'
+import { songIdentity, keepBackgrounds, catalogSong, copySong, countdownTime, insertAfter, keepsLines, librarySlides, sameSplit, songFromLyrics, withSlideLines, withSlides } from './songs'
+import { slideText } from '../shared/slide-draft'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
-import type { VideoPlayback } from '../shared/media'
-import { applyMedia, backgroundFor, isAudioCue, MEDIA_SHAPES, videoForCue } from './media/media-show'
+import { pageName } from '../shared/deck'
+import type { BackgroundSpec, MediaItem, MusicPlayback, VideoPlayback } from '../shared/media'
+import { applyMedia, backgroundFor, backgroundUnder, followBackground, isAudioCue, MEDIA_SHAPES, returningBackground, sameBackground, shownBackground, videoForCue } from './media/media-show'
+import { settleMusic } from './media/music'
 import { findPassage } from './bible'
 import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
@@ -21,6 +24,7 @@ import { EXTENSION, fileText, openError, type Extra, type OpenError, type Opened
 import { emptyService, serviceFromTemplate } from './songs'
 import { sampleService } from './sample-service'
 import { isLogo } from './hold'
+import { isCredits } from './saved'
 
 /** The connected displays and which one is the operator's: the display the control window is on. */
 export interface World {
@@ -64,6 +68,10 @@ export interface ShowState {
   hold: Hold | null
   /** The logo image for this Mac (Settings). */
   logo: Logo | null
+  /** The background that returns when the shown slide's own media is taken off (runtime only). */
+  backgroundUnder?: BackgroundSpec | null
+  /** The music bed: it plays on while cues change. */
+  music: MusicPlayback | null
   /** The `.screenbuddy` file this service belongs to (null: not saved yet), its text as last read or written, and the fields this app does not know. */
   file: { path: string | null; saved: string; extra: Extra }
   /** Service files opened or saved, newest first. */
@@ -123,6 +131,7 @@ export function initialState(service: Service, world: World, now: number, appSty
     nextItem: nextSongNumber(service),
     appStyle,
     video: null,
+    music: null,
     review: null,
     hold: null,
     logo: null,
@@ -218,7 +227,7 @@ const setLayer = (service: Service, kind: LayerKind, change: (layer: Layer) => L
   layers: service.layers.map((l) => (l.kind === kind ? change(l) : l)),
 })
 
-/** Spec 13.5: the cue goes on the Slide layer; entering another item also brings that item's background. */
+/** Spec 13.5: the cue goes on the Slide layer; entering another item, or a slide with a different one, also brings its background. */
 function goToCue(state: ShowState, cue: Cue, now: number): ShowState {
   let service: Service = { ...state.service, live: { itemId: cue.itemId, cueIndex: cue.cueIndex } }
   service = setLayer(service, 'slide', (l) => ({
@@ -228,12 +237,16 @@ function goToCue(state: ShowState, cue: Cue, now: number): ShowState {
     opacity: l.opacity,
   }))
   const item = service.items.find((i) => i.id === cue.itemId)
-  const background = backgroundFor(service, item)
-  if (background && state.service.live.itemId !== cue.itemId) {
+  const background = backgroundFor(service, item, cue.slide)
+  if (background && (state.service.live.itemId !== cue.itemId || !sameBackground(background, shownBackground(state.service)))) {
     service = setLayer(service, 'background', (l) => ({ kind: 'background', content: background, cleared: false, opacity: l.opacity }))
+  } else if (!background) {
+    // Media on a song's slide stays with that slide: a cue that brings none keeps the song's own background instead.
+    const returning = returningBackground(state.service)
+    if (returning) service = setLayer(service, 'background', (l) => (l.kind === 'background' ? { ...l, content: returning } : l))
   }
   const video = videoForCue(item, cue.slide.id, now, state.onAir)
-  return { ...state, service, selectedItemId: cue.itemId, changedAt: now, video }
+  return { ...state, service, selectedItemId: cue.itemId, changedAt: now, video, backgroundUnder: backgroundUnder(state) }
 }
 
 const setCleared = (state: ShowState, kinds: LayerKind[], cleared: boolean, now: number): ShowState => ({
@@ -256,6 +269,9 @@ const isNotesSlide = (s: unknown) => isRecord(s) && isTextList(s['lines']) && (s
 const isNotesSection = (s: unknown) => isRecord(s) && isText(s['name']) && Array.isArray(s['slides']) && s['slides'].every(isNotesSlide)
 const isNotesItem = (i: unknown) =>
   isRecord(i) && isText(i['title']) && isTextList(i['notes']) && Array.isArray(i['sections']) && i['sections'].every(isNotesSection)
+
+const isSectionEdit = (s: unknown) => isRecord(s) && isText(s['id']) && Array.isArray(s['slides']) &&
+  s['slides'].every((slide) => isRecord(slide) && isTextList(slide['lines']) && (slide['id'] === undefined || isText(slide['id'])))
 
 function isTarget(target: unknown): boolean {
   return isRecord(target) && (target['type'] === 'window' || (target['type'] === 'display' && isText(target['displayId'])))
@@ -305,9 +321,13 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
     isText(a['lyrics']) &&
     (a['linesPerSlide'] === undefined || LINES.includes(a['linesPerSlide'])) &&
     (a['after'] === undefined || isText(a['after'])),
+  import_songs: (a) => Array.isArray(a['songs']) && a['songs'].length > 0 && a['songs'].every((song: unknown) => isRecord(song) &&
+    isText(song['title']) && isText(song['lyrics']) && LINES.includes(song['linesPerSlide']) &&
+    (song['credits'] === undefined || isCredits(song['credits']))),
   edit_lyrics: (a) => (a['scope'] === 'service' || a['scope'] === 'library') && isText(a['itemId']) &&
     isText(a['lyrics']) && LINES.includes(a['linesPerSlide']),
   update_slide: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isText(a['slideId']) && isTextList(a['lines']),
+  edit_slides: (a) => validSongScope(a['scope']) && isText(a['itemId']) && Array.isArray(a['sections']) && a['sections'].every(isSectionEdit),
   set_arrangement: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isTextList(a['sectionIds']),
   undo: () => true,
   redo: () => true,
@@ -342,6 +362,11 @@ const cannotRead: OpenFile = () => openError('READ_FAILED')
 
 /** The one action layer: every change to the show goes through here, whichever door it came in by. */
 export function apply(state: ShowState, input: unknown, now: number, open: OpenFile = cannotRead): Applied {
+  const result = applyAction(state, input, now, open)
+  return result.ok ? settleMusic(state, result.state, now) : result
+}
+
+function applyAction(state: ShowState, input: unknown, now: number, open: OpenFile): Applied {
   if (input instanceof ImportPresentation) return replaceService(state, input, now, open)
   if (input instanceof RelinkMedia) return input.apply(state, now)
   if (input instanceof HideLowerThird) {
@@ -391,10 +416,18 @@ function checkpoint(state: ShowState): ItemEditState {
   return { library: state.library, items: state.service.items, selectedItemId: state.selectedItemId }
 }
 
-function samePicture(current: Item, restored: Item | undefined): boolean {
-  if (current.kind === 'media') return restored?.kind === 'media' && restored.slides === current.slides
+const slideIn = (item: Extract<Item, { sections: unknown }>, slideId: string | undefined) =>
+  item.sections.flatMap(s => s.slides).find(s => s.id === slideId)
+
+/** Would `restored` draw the slide on screen just as `current` does? Edits to its other slides don't matter. */
+function samePicture(current: Item, restored: Item | undefined, slideId: string | undefined): boolean {
+  if (current.kind === 'media') {
+    // A deck's pages carry its title; a rename alone does not change the picture.
+    const pictures = (item: MediaItem) => JSON.stringify(retitled(item, '').slides)
+    return restored?.kind === 'media' && pictures(restored) === pictures(current)
+  }
   if (current.kind === 'countdown' || restored?.kind !== current.kind) return false
-  return current.sections === restored.sections && current.style === restored.style && current.background === restored.background
+  return slideIn(current, slideId) === slideIn(restored, slideId) && current.style === restored.style && current.background === restored.background
 }
 
 const withoutStage = (screens: Screen[]): string => JSON.stringify(screens.map(s => ({ ...s, stage: undefined })))
@@ -433,7 +466,7 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
   const showing = service.layers.find(l => l.kind === 'slide')?.content
   const current = service.items.find(i => i.id === showing?.itemId)
   const restored = target.items.find(i => i.id === showing?.itemId)
-  if (state.onAir && current && !samePicture(current, restored)) return fail('That item is on screen. Take another cue first.')
+  if (state.onAir && current && !samePicture(current, restored, showing?.slideId)) return fail('That item is on screen. Take another cue first.')
   const live = current && restored ? liveAfterReorder(service.live, current, restored) : service.live
   const next = {
     ...state,
@@ -447,12 +480,13 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
   if (current && !restored) {
     next.video = null
     next.service = setLayer({ ...next.service, live: { itemId: null, cueIndex: null } }, 'slide', l => ({ ...l, content: null }))
-  } else if (current?.kind === 'song' && restored?.kind === 'song' && current.background !== restored.background) {
-    const background = backgroundFor(next.service, restored)
-    if (background) next.service = setLayer(next.service, 'background', layer =>
-      layer.kind === 'background' ? { ...layer, content: background } : layer)
+    return { ok: true, state: next }
   }
-  return { ok: true, state: next }
+  // The slide last shown is not in the restored item: nothing is showing, and a later slide with its id can't take its place.
+  if (restored && 'sections' in restored && !slideIn(restored, showing?.slideId)) {
+    next.service = setLayer(next.service, 'slide', l => ({ ...l, content: null }))
+  }
+  return { ok: true, state: followBackground(state, next) }
 }
 
 function perform(state: ShowState, action: Action | null, now: number): Applied {
@@ -591,6 +625,8 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
         sections: [{ id, name: 'Text', slides }], arrangement: [id], themeId: 'deep',
       }, action.after)
     }
+    case 'add_deck':
+      return addDeck(state, action)
     case 'add_library_song': {
       const song = state.library.find(entry => entry.id === action.libraryId)
       if (!song) return fail('Song not found.')
@@ -598,6 +634,8 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     }
     case 'add_song_from_lyrics':
       return addSong(state, action)
+    case 'import_songs':
+      return importSongs(state, action)
     case 'import_notes': {
       // Spec 9.1, AC 69: opens the review sheet and adds nothing; only the operator's Add changes the service.
       const doc = notesDocOf(action)
@@ -618,6 +656,7 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     }
     case 'edit_lyrics':
     case 'update_slide':
+    case 'edit_slides':
     case 'set_arrangement':
     case 'move_item':
     case 'rename_item':
@@ -631,6 +670,10 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       return { ok: true, state: { ...state, service: levels.service, appStyle: levels.appStyle, changedAt: now } }
     }
     case 'add_media':
+    case 'add_to_bin':
+    case 'remove_from_bin':
+    case 'add_bin_cue':
+    case 'set_slide_background':
     case 'set_item_background':
     case 'set_default_background':
     case 'play_video':
@@ -638,6 +681,9 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     case 'seek_video':
     case 'restart_video':
     case 'set_cue_video':
+    case 'fade_out_music':
+    case 'keep_music':
+    case 'stop_music':
       return applyMedia(state, action, now)
     default:
       return fail('Unknown action.')
@@ -694,6 +740,23 @@ function addSong(state: ShowState, action: Extract<Action, { type: 'add_song_fro
   return addItem({ ...state, library: entry.library }, entry.song, action.after)
 }
 
+/** Adds reviewed songs to the library, all or none. The service and what is on screen do not change. */
+function importSongs(state: ShowState, action: Extract<Action, { type: 'import_songs' }>): Applied {
+  let { library } = state
+  for (const { title, lyrics, linesPerSlide, credits } of action.songs) {
+    const song = songFromLyrics('import', title, lyrics, linesPerSlide)
+    if (typeof song === 'string') return fail(`${title}: ${song}`)
+    library = catalogSong(library, { ...song, ...(credits && { credits }) }).library
+  }
+  const added = library.length - state.library.length
+  const known = action.songs.length - added
+  const text = [
+    ...(added ? [`Added ${added} ${added === 1 ? 'song' : 'songs'} to the song library.`] : []),
+    ...(known ? [`${known} ${known === 1 ? 'was' : 'were'} already there.`] : []),
+  ].join(' ')
+  return { ok: true, state: withNotice({ ...state, library }, text) }
+}
+
 /** Spec 9.5 Add: one text item per chosen draft item, after `after`; the first is selected and the toast offers Undo. */
 function addNotes(state: ShowState, action: Extract<Action, { type: 'add_notes' }>): Applied {
   let next = state
@@ -706,7 +769,7 @@ function addNotes(state: ShowState, action: Extract<Action, { type: 'add_notes' 
     const sections = input.sections.flatMap((section, s) => {
       const sectionId = `${id}-s${s + 1}`
       const made = section.slides.flatMap((slide, n) => {
-        const lines = slide.lines.map((l) => l.trim()).filter(Boolean)
+        const lines = slideText(slide.lines)
         if (!lines.length) return []
         return [{ id: `${sectionId}-${n + 1}`, content: { type: 'text' as const, lines }, edited: false, ...(slide.reference ? { reference: slide.reference } : {}) }]
       })
@@ -730,6 +793,29 @@ function addNotes(state: ShowState, action: Extract<Action, { type: 'add_notes' 
   return { ok: true, state: { ...next, selectedItemId: first, review: null, notice: { id: (state.notice?.id ?? 0) + 1, text, undo: true } } }
 }
 
+/** A finished PDF deck (issue 15): one media item with a cue per page, selected, and the toast offers Undo. */
+function addDeck(state: ShowState, action: Extract<Action, { type: 'add_deck' }>): Applied {
+  if (!action.pages.length) return fail('Choose at least one page to add.')
+  const id = nextId(state, 'media')
+  const title = action.title.trim() || 'Slides'
+  const added = addItem(state, {
+    kind: 'media', id, title, loop: false,
+    slides: action.pages.map(({ page, file }, i) => ({
+      id: `${id}-${i + 1}`, content: { type: 'media', media: { ...file, name: pageName(title, page) } }, edited: false, page,
+    })),
+  }, action.after ?? state.service.items.at(-1)?.id)
+  if (!added.ok) return added
+  const text = `Added ${title} · ${action.pages.length} ${action.pages.length === 1 ? 'slide' : 'slides'}`
+  return { ok: true, state: { ...added.state, notice: { id: (state.notice?.id ?? 0) + 1, text, undo: true } } }
+}
+
+/** A media item under a new title. Its deck pages carry the title too, on Stage screens. */
+const retitled = (item: MediaItem, title: string): MediaItem => ({
+  ...item, title,
+  slides: item.slides.map((slide) => slide.page === undefined ? slide
+    : { ...slide, content: { ...slide.content, media: { ...slide.content.media, name: pageName(title, slide.page) } } }),
+})
+
 function nextId(state: ShowState, kind: string): string {
   let n = state.service.items.length + 1
   while (state.service.items.some(i => i.id === kind + '-' + n)) n++
@@ -742,6 +828,13 @@ function addItem(state: ShowState, item: Item, after?: string): Applied {
   return { ok: true, state: { ...state, service: { ...state.service, items }, selectedItemId: id, nextItem: item.kind === 'song' ? state.nextItem + 1 : state.nextItem } }
 }
 
+/** The same sections in the same order, leaving out any that only one of the two has. */
+function sameOrder(before: Item, after: Item): boolean {
+  if (!('arrangement' in before) || !('arrangement' in after)) return false
+  const shared = (item: typeof before, other: typeof before) => item.arrangement.filter((id) => other.sections.some((s) => s.id === id))
+  return shared(before, after).join('\n') === shared(after, before).join('\n')
+}
+
 /**
  * Spec 8.5: a new arrangement changes play order only. The live slide stays live, at its place in the new order
  * nearest to where it was (a repeated section appears more than once); if its section is gone, nothing is live.
@@ -750,26 +843,31 @@ function liveAfterReorder(live: Service['live'], before: Item, after: Item): Ser
   if (live.itemId !== before.id || live.cueIndex === null) return live
   const { cueIndex } = live
   const slideId = cuesOf(before)[cueIndex]?.slide.id
-  const places = cuesOf(after).flatMap((c) => (c.slide.id === slideId ? [c.cueIndex] : []))
+  const placesIn = (item: Item) => cuesOf(item).flatMap((c) => (c.slide.id === slideId ? [c.cueIndex] : []))
+  const places = placesIn(after)
+  // Same play order, so only slides around it came or went: the second chorus stays the second chorus.
+  const same = sameOrder(before, after) ? places[placesIn(before).indexOf(cueIndex)] : undefined
+  if (same !== undefined) return { itemId: before.id, cueIndex: same }
   const nearest = places.toSorted((a, b) => Math.abs(a - cueIndex) - Math.abs(b - cueIndex))[0]
   return nearest === undefined ? { itemId: null, cueIndex: null } : { itemId: before.id, cueIndex: nearest }
 }
 
-function updateLibrarySong(song: SongItem, serviceSong: SongItem,
-  action: Extract<Action, { type: 'edit_lyrics' | 'rename_item' | 'update_slide' | 'set_arrangement' }>): SongItem {
+function updateLibrarySong(song: SongItem, before: SongItem, serviceSong: SongItem,
+  action: Extract<Action, { type: 'edit_slides' | 'edit_lyrics' | 'rename_item' | 'update_slide' | 'set_arrangement' }>): SongItem {
   if (action.type === 'rename_item') return { ...song, title: serviceSong.title }
+  if (action.type === 'edit_slides') return librarySlides(song, before, serviceSong)
   const copy = copySong(serviceSong, song.id)
   if (action.type === 'edit_lyrics') return { ...song, sections: copy.sections, arrangement: copy.arrangement, linesPerSlide: copy.linesPerSlide }
   if (action.type === 'set_arrangement') return { ...song, arrangement: copy.arrangement }
   for (const [i, section] of serviceSong.sections.entries()) {
     const index = section.slides.findIndex(s => s.id === action.slideId)
-    const slide = copy.sections[i]?.slides[index]
-    if (slide) return withSlideLines(song, slide.id, slide.content.lines) ?? song
+    const [own, slide] = [song.sections[i]?.slides[index], section.slides[index]]
+    if (own && slide) return withSlideLines(song, own.id, slide.content.lines) ?? song
   }
   return song
 }
 
-type ItemEdit = Extract<Action, { type: 'edit_lyrics' | 'update_slide' | 'set_arrangement' | 'delete_item' | 'rename_item' | 'move_item' }>
+type ItemEdit = Extract<Action, { type: 'edit_lyrics' | 'update_slide' | 'edit_slides' | 'set_arrangement' | 'delete_item' | 'rename_item' | 'move_item' }>
 
 /** Edits of one item. A changed slide that is live reaches the screens at once. */
 function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
@@ -779,19 +877,18 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
   if (item.kind === 'song' && 'scope' in action && action.scope === 'library') {
     const source = state.library.find(song => song.id === item.libraryId)
     if (!source) return fail('No library song linked. Choose This service only.')
-    if (action.type === 'update_slide' || action.type === 'set_arrangement') {
+    if (action.type === 'update_slide' || action.type === 'edit_slides' || action.type === 'set_arrangement') {
       const mismatch = source.sections.length !== item.sections.length ||
         source.sections.some((section, i) => section.name !== item.sections[i]?.name)
-      if (mismatch || (action.type === 'update_slide' && (source.linesPerSlide !== item.linesPerSlide ||
-          source.sections.some((section, i) => section.slides.length !== item.sections[i]?.slides.length)))) {
+      if (mismatch || (action.type !== 'set_arrangement' && (source.linesPerSlide !== item.linesPerSlide || !sameSplit(source, item)))) {
         return fail('The library slides are split differently. Choose This service only or add the library version.')
       }
     }
   }
   const withItem = (next: Item | null, live = state.service.live): ShowState => ({
     ...state,
-    library: next?.kind === 'song' && 'scope' in action && action.scope === 'library'
-      ? state.library.map(song => song.id === next.libraryId ? updateLibrarySong(song, next, action) : song)
+    library: next?.kind === 'song' && item.kind === 'song' && 'scope' in action && action.scope === 'library'
+      ? state.library.map(song => song.id === next.libraryId ? updateLibrarySong(song, item, next, action) : song)
       : state.library,
     service: { ...state.service, items: next ? items.map((i) => (i.id === item.id ? next : i)) : items.filter((i) => i !== item), live },
     changedAt: now,
@@ -800,7 +897,8 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
     case 'rename_item': {
       const title = action.title.trim()
       if (title === item.title) return { ok: true, state }
-      return title ? { ok: true, state: withItem({ ...item, title }) } : fail('Name the item.')
+      if (!title) return fail('Name the item.')
+      return { ok: true, state: withItem(item.kind === 'media' ? retitled(item, title) : { ...item, title }) }
     }
     case 'move_item': {
       if (action.before === item.id) return { ok: true, state }
@@ -818,8 +916,8 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       if (typeof rebuilt === 'string') return fail(rebuilt)
       const arrangement = keepArrangement(item, rebuilt) ? item.arrangement.map(id =>
         rebuilt.sections[item.sections.findIndex(section => section.id === id)]?.id ?? id) : rebuilt.arrangement
-      const next = { ...item, sections: rebuilt.sections, arrangement, linesPerSlide: action.linesPerSlide }
-      const updated = withItem(next, liveAfterReorder(state.service.live, item, next))
+      const next = { ...item, sections: keepBackgrounds(item.sections, rebuilt.sections), arrangement, linesPerSlide: action.linesPerSlide }
+      const updated = followBackground(state, withItem(next, liveAfterReorder(state.service.live, item, next)))
       if (showing && updated.service.live.itemId !== item.id) {
         updated.service = setLayer(updated.service, 'slide', layer => ({ ...layer, content: null }))
       }
@@ -827,10 +925,25 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
     }
     case 'update_slide': {
       if (item.kind !== 'song' && item.kind !== 'text') return fail('Only songs have lyrics to edit.')
-      const lines = action.lines.map((l) => l.trim()).filter(Boolean)
+      const lines = slideText(action.lines)
       if (!lines.length) return fail('A slide needs at least one line.')
+      const old = slideIn(item, action.slideId)
+      // The library may still need these words, so only an edit kept to this service stops here.
+      if (old && action.scope !== 'library' && keepsLines(old.content.lines, action.lines)) return { ok: true, state }
       const next = withSlideLines(item, action.slideId, lines)
       return next ? { ok: true, state: withItem(next) } : fail('No such slide.')
+    }
+    case 'edit_slides': {
+      if (item.kind !== 'song' && item.kind !== 'text') return fail('Only songs and text have slides to edit.')
+      const next = withSlides(item, action.sections)
+      if (typeof next === 'string') return fail(next)
+      if (next === item) return { ok: true, state }
+      const showing = state.service.layers.find(l => l.kind === 'slide')?.content
+      const gone = showing?.itemId === item.id && !slideIn(next, showing.slideId)
+      if (gone && state.onAir) return fail('That slide is on screen. Take another slide first.')
+      const edited = withItem(next, liveAfterReorder(state.service.live, item, next))
+      if (gone) edited.service = setLayer(edited.service, 'slide', l => ({ ...l, content: null }))
+      return { ok: true, state: followBackground(state, edited) }
     }
     case 'set_arrangement': {
       if (item.kind !== 'song') return fail('Only songs have lyrics to edit.')

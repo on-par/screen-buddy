@@ -32,16 +32,21 @@
     "src/shared/style.ts",
     "src/main/media/media-show.ts",
     "src/main/media/media-view.ts",
+    "src/main/media/music.ts",
     "src/main/media/media-scheme.ts",
     "src/main/media/media-import.ts",
+    "src/main/media/deck-import.ts",
     "src/main/media/audio-output.ts",
     "src/shared/media.ts",
+    "src/shared/deck.ts",
     "src/shared/playback.ts",
     "src/shared/audio.ts",
     "src/shared/notes.ts",
     "src/shared/scripture.ts",
     "src/shared/passage.ts",
-    "src/main/notes-read.ts"
+    "src/main/notes-read.ts",
+    "src/shared/song-import.ts",
+    "src/main/song-files.ts"
   ],
   "reporters": [
     "clear-text",

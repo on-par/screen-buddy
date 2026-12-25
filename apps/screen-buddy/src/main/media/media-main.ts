@@ -14,7 +14,8 @@ import type { Show } from '../outputs'
 import { loadPage, securePreferences } from '../pages'
 import { audioCue, audioMayUse, runAudio, type AudioOutputPort, type ChoiceStore } from './audio-output'
 import { importOutcome, parseProbe, type ProbeResult } from './media-import'
-import { referencedPaths } from './media-show'
+import { slideDrop, referencedPaths } from './media-show'
+import { musicCue } from './music'
 import { toneCue, toneResponse, toneUrl } from './tone'
 import { checkMedia, RelinkMedia } from './check-service'
 import { byteRange, contentType, mediaExtensions as extensions, servedPath } from './media-scheme'
@@ -123,10 +124,11 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
 
   let lastPlan = ''
   let audioError = false
+  let musicError = false
   let tone: ReturnType<typeof toneCue> | null = null
   let toneTimer: ReturnType<typeof setTimeout> | undefined
   let toneFailed = false
-  const audioView = () => ({ ...audio.view(), audioError,
+  const audioView = () => ({ ...audio.view(), audioError, musicError,
     ...(tone ? { tone: 'playing' as const } : toneFailed ? { tone: 'failed' as const } : {}) })
   const sendAudioView = () => {
     if (!control.isDestroyed()) control.webContents.send('audio:view', audioView())
@@ -138,16 +140,21 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
       stopTone()
       return
     }
-    if (audioCue(show.state())?.url !== url) return
-    audioError = true
+    const cueFailed = audioCue(show.state())?.url === url
+    const musicFailed = musicCue(show.state())?.url === url
+    if (!cueFailed && !musicFailed) return
+    audioError ||= cueFailed
+    musicError ||= musicFailed
     sendAudioView()
   })
   const sendPlan = () => {
-    const plan = { cue: tone ?? audioCue(show.state(), audio.view().masterVolume), ...audio.route() }
+    const { masterVolume } = audio.view()
+    const plan = { cue: tone ?? audioCue(show.state(), masterVolume), music: musicCue(show.state(), masterVolume), ...audio.route() }
     const text = JSON.stringify(plan)
     if (text === lastPlan || audioWindow.isDestroyed()) return
-    if (audioError) {
+    if (audioError || musicError) {
       audioError = false
+      musicError = false
       sendAudioView()
     }
     lastPlan = text
@@ -255,10 +262,20 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
     if (documentId !== show.state().documentId) return cancelled
     return importFile(result.filePaths[0] ?? null, action => show.act(new RelinkMedia(oldPath, action.file, action.duration)))
   })
-  ipcMain.handle('media:add', async (event) =>
-    isControl(event) ? importFile(await pickMedia(), action => show.act(action)) : denied,
+  ipcMain.handle('media:add', async (event, toBin: unknown) =>
+    isControl(event) ? importFile(await pickMedia(), action => show.act(toBin === true ? { ...action, type: 'add_to_bin' } : action)) : denied,
   )
-  ipcMain.handle('media:drop', async (event, paths: unknown): Promise<ActionResult> => {
+  ipcMain.handle('media:drop-on-slide', async (event, path: unknown, itemId: unknown, slideId: unknown, confirmed: unknown): Promise<ActionResult> => {
+    if (!isControl(event) || typeof itemId !== 'string' || typeof slideId !== 'string') return denied
+    if (typeof path !== 'string' || !isAbsolute(path)) return { ok: false, error: 'Drop files from Finder.' }
+    return importFile(path, (action) => {
+      const drop = slideDrop(show.state(), action.file, itemId, slideId, confirmed === true)
+      if (typeof drop === 'string') return { ok: false, error: drop }
+      const placed = show.act(drop)
+      return placed.ok ? show.act({ ...action, type: 'add_to_bin' }) : placed
+    })
+  })
+  ipcMain.handle('media:drop', async (event, paths: unknown, toBin: unknown): Promise<ActionResult> => {
     if (event.sender !== control.webContents || event.senderFrame !== event.sender.mainFrame) return denied
     if (!Array.isArray(paths) || !paths.length) return { ok: false, error: 'Drop files from Finder.' }
     const documentId = show.state().documentId
@@ -271,7 +288,7 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
         firstError ||= 'Drop files from Finder.'
         continue
       }
-      const result = await importFile(path, action => show.act(action))
+      const result = await importFile(path, action => show.act(toBin === true ? { ...action, type: 'add_to_bin' } : action))
       if (result.ok) added++
       else if (!firstError) {
         const { name } = fileRef(path)
@@ -289,7 +306,8 @@ export function startMedia(control: BrowserWindow, show: Show): () => void {
         return { ok: false, error: 'The show went live. Choose the background again to apply it.' }
       }
       const spec: BackgroundSpec = { media: { type: 'media', ref: action.file }, dim }
-      return show.act(itemId === undefined ? { type: 'set_default_background', spec } : { type: 'set_item_background', itemId, spec })
+      const set = show.act(itemId === undefined ? { type: 'set_default_background', spec } : { type: 'set_item_background', itemId, spec })
+      return set.ok ? show.act({ ...action, type: 'add_to_bin' }) : set
     })
   })
   // Settings > Logo: the native picker names the file; the page can only ask, or take the logo away.

@@ -8,10 +8,8 @@
 @media (max-width: 1279px) { .toolbar .chip-warn { max-width: 120px; overflow: hidden; } }
 .holds .btn[aria-pressed='true'] { background: var(--color-text); color: var(--color-canvas-outer, var(--color-ink)); }
 .holds .btn[aria-pressed='true'] .kbd { color: inherit; border-color: currentColor; }
-.popover.output-settings { width: 320px; }
-.output-settings h4 { margin: 0; font: var(--type-subheading); }
-.output-settings img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: var(--radius-thumb); }
-.output-settings .name { overflow-wrap: anywhere; }
+.settings-section img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: var(--radius-thumb); }
+.settings-section .name { overflow-wrap: anywhere; }
 .order-empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-12); padding: var(--space-6) var(--space-4); }
 .shortcuts {
   width: min(760px, calc(100vw - 48px)); max-height: calc(100vh - 48px); padding: 0; overflow: auto; white-space: normal;
@@ -23,7 +21,9 @@
 .shortcuts header { display: flex; align-items: center; justify-content: space-between; }
 .shortcuts h2 { margin: 0; font: var(--type-heading); }
 .shortcuts h3 { margin: 0 0 var(--space-6); font: var(--type-subheading); }
-.shortcuts-groups { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-22) var(--space-40); margin: var(--space-16) 0; }
+.shortcuts-groups { columns: 2; column-gap: var(--space-40); margin: var(--space-16) 0; }
+.shortcuts-groups section { break-inside: avoid; margin-bottom: var(--space-22); }
+.shortcuts-groups section:last-child { margin-bottom: 0; }
 .shortcuts dl { margin: 0; }
 .shortcuts dl > div { display: flex; align-items: center; justify-content: space-between; min-height: 30px; }
 .shortcuts dd { display: flex; gap: var(--space-6); margin: 0; }

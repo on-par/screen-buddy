@@ -11,11 +11,25 @@ export interface FileRef {
   chosenAt?: number
 }
 
+/** A file in the service's media bin, with its length from the import probe (null for a picture). */
+export interface BinMedia {
+  file: FileRef
+  duration: number | null
+}
+
 /** A background (Q-W): a media file or built-in, or a plain color, darkened by `dim` (0..0.8). */
 export interface BackgroundSpec {
   media: { type: 'media'; ref: { type: 'builtin'; id: 'aurora' } | FileRef } | { type: 'color'; value: string }
   dim: number
 }
+
+export const AUDIO_ON_SLIDE = "Sound can't go on a slide. Drag it into the service order instead."
+
+/** Media as a slide's background, dimmed like the background for all songs so the words stay readable. */
+export const slideMedia = (file: FileRef, standard: BackgroundSpec | undefined): BackgroundSpec => ({
+  media: { type: 'media', ref: file },
+  dim: standard?.dim ?? 0,
+})
 
 export const VIDEO_ENDS = { hold: 'Hold last frame', loop: 'Loop', clear: 'Clear slide', advance: 'Next cue' }
 export type VideoEnd = keyof typeof VIDEO_ENDS
@@ -24,6 +38,8 @@ export const isVideoEnd = (value: unknown): value is VideoEnd =>
 
 /** Older videos default to holding their last frame. */
 export interface VideoSettings {
+  /** Audio only: a music bed, which keeps playing while other cues are taken. */
+  music?: boolean
   end?: VideoEnd
   sound: boolean
   volume: number
@@ -34,6 +50,8 @@ export interface MediaSlide {
   id: string
   content: { type: 'media'; media: FileRef }
   edited: boolean
+  /** The page of a finished PDF deck this slide shows (issue 15). */
+  page?: number
   /** Timed media only. */
   video?: VideoSettings
   /** Seconds, from the import probe. Timed media only. */
@@ -59,19 +77,32 @@ export type VideoPlayback = {
   duration: number
 } & ({ playing: true; startAt: number } | { playing: false; position: number; queued?: boolean })
 
+/** The music bed's clock. `fadeAt` is when its fade out began (ms since epoch). */
+export type MusicPlayback = VideoPlayback & { fadeAt?: number }
+
 /** What a renderer needs to play the live video cue in step with the others. */
 export type VideoClock = { playing: true; startAt: number; loop?: boolean } | { playing: false; position: number }
 
 /** Actions on media (catalog names from A2 §13 and A3 §10). */
 export type MediaAction =
   | { type: 'add_media'; file: FileRef; duration: number | null }
+  | { type: 'add_to_bin'; file: FileRef; duration: number | null }
+  | { type: 'remove_from_bin'; path: string }
+  /** Adds media the service already has as a cue, before the item `before` (null or absent: at the end). */
+  | { type: 'add_bin_cue'; path: string; before?: string | null }
+  | { type: 'set_slide_background'; itemId: string; slideId: string; spec: BackgroundSpec | null }
+  /** A finished PDF deck, one picture per page. `after` null: the end of the service. */
+  | { type: 'add_deck'; title: string; pages: { page: number; file: FileRef }[]; after: string | null }
   | { type: 'set_default_background'; spec: BackgroundSpec | null }
   | { type: 'set_item_background'; itemId: string; spec: BackgroundSpec | null }
   | { type: 'play_video' }
   | { type: 'pause_video' }
   | { type: 'seek_video'; seconds: number; itemId?: string; slideId?: string }
   | { type: 'restart_video' }
-  | { type: 'set_cue_video'; itemId: string; slideId: string; end?: VideoEnd; sound?: boolean; volume?: number; fit?: 'fit' | 'fill' }
+  | { type: 'set_cue_video'; itemId: string; slideId: string; end?: VideoEnd; sound?: boolean; volume?: number; fit?: 'fit' | 'fill'; music?: boolean }
+  | { type: 'fade_out_music' }
+  | { type: 'keep_music' }
+  | { type: 'stop_music' }
 
 /** The live media cue on the Slide layer, as an output draws it. */
 export interface MediaSnapshotLayer {

@@ -24,6 +24,7 @@ test('without the fake displays, Electron saying a display went, came back or th
   const { control } = launched
   await report([laptop, projector], 'display-added')
   await addScreen(control, 'Main', 'Projector')
+  await control.getByRole('button', { name: 'Screens', exact: true }).click()
   const main = control.getByRole('article', { name: 'Main screen' })
   await expect(main).toHaveAttribute('data-status', 'ready')
 

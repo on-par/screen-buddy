@@ -5,11 +5,13 @@ import type { ControlView } from '../../shared/view'
 import { Templates } from './Templates'
 import { SongScope, type SongEdit } from './SongScope'
 import { OwnStyle } from './Build'
+import { useSongImport } from './SongImport'
 import { ScripturePicker } from './ScripturePicker'
 import { act, Popover } from './parts'
 import { SampleButton } from './SampleButton'
 import { hint } from '../../shared/shortcuts'
 import { warn } from '../../shared/warn'
+import { draggedMedia } from './media-drag'
 
 const reveal = (node: HTMLButtonElement | null) => node?.scrollIntoView({ block: 'nearest' })
 
@@ -17,6 +19,7 @@ type Editor = 'library' | 'add' | 'rename' | 'text' | 'countdown'
 
 export function ServiceOrder({ view, build }: { view: ControlView; build: (mode: 'new' | 'item') => void }) {
   const [rename, setRename] = useState<SongEdit | null>(null)
+  const songImport = useSongImport()
   const [templates, setTemplates] = useState(false)
   const [query, setQuery] = useState('')
   const search = query.trim().toLowerCase()
@@ -67,11 +70,17 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
         <button className="btn" type="button" onClick={() => setTemplates(true)}>Templates</button>
       </div>
       {templates && <Templates names={view.templates} onClose={() => setTemplates(false)} />}
+      {songImport.review}
       {rename && <SongScope title={item?.title ?? ''} onChoose={scope => {
         setRename(null)
         if (scope) void send({ ...rename, scope })
       }} />}
-      <div className="order-list" role="tablist" aria-label="Service items" aria-orientation="vertical">
+      <div className="order-list" role="tablist" aria-label="Service items" aria-orientation="vertical"
+        onDragOver={event => event.preventDefault()}
+        onDrop={event => {
+          const path = draggedMedia(event.dataTransfer)
+          if (path) void send({ type: 'add_bin_cue', path })
+        }}>
         {view.items.map(i => (
           <button key={i.id} ref={i.id === item?.id ? reveal : null} type="button" role="tab" className="service-tab" draggable
             aria-selected={i.id === item?.id} data-live={view.onAir && view.live?.itemId === i.id}
@@ -80,6 +89,12 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
             onDragOver={event => event.preventDefault()}
             onDrop={event => {
               event.preventDefault()
+              const path = draggedMedia(event.dataTransfer)
+              if (path) {
+                event.stopPropagation()
+                void send({ type: 'add_bin_cue', path, before: i.id })
+                return
+              }
               const id = event.dataTransfer.getData('application/x-screen-buddy-item')
               const from = view.items.findIndex(entry => entry.id === id)
               const to = view.items.indexOf(i)
@@ -119,6 +134,10 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
             </button>)}
             {!results.length && <span className="mute">{view.library.length ? 'No matching songs.' : 'Add a song to save it here.'}</span>}
           </div>
+          <button type="button" className="btn" onClick={() => {
+            open(null)
+            songImport.pick()
+          }}>Import songs…</button>
         </> : editor === 'add' ? <>
           <h3>Add item</h3>
           <button type="button" className="row" onClick={() => build('new')}>Song</button>

@@ -1,6 +1,6 @@
 // The media elements of one page (an output, or the control window's previews). Thin: every decision is in
 // shared/playback.ts. Elements are always muted; sound plays only in the audio window (G10, Q-D).
-import { mediaUrl, playbackTarget, positionAt, type FileRef, type VideoClock } from '../shared/media'
+import { fileRef, mediaUrl, pathOfUrl, playbackTarget, positionAt, type FileRef, type VideoClock } from '../shared/media'
 import type { Snapshot } from '../shared/model'
 import { isLastFrame, loadStep, syncStep } from '../shared/playback'
 
@@ -21,7 +21,7 @@ export type VideoStatus = 'loading' | 'playing' | 'paused' | 'ended' | 'error'
 export interface MediaPool extends MediaFrames {
   /** Loads, plays and parks elements for this snapshot. Call once per animation frame. */
   update(snapshot: Snapshot, now: number): void
-  /** For a take of a video that is not ready yet: keep showing what was there ('hold'), for at most 3 s (Q-X 5). */
+  /** For a take of a picture or video that is not ready yet: keep showing what was there ('hold'), for at most 3 s (Q-X 5). */
   loadStep(snapshot: Snapshot, now: number): 'hold' | 'show' | 'error'
   status(ref: FileRef, now: number): VideoStatus
 }
@@ -39,6 +39,9 @@ function videoElement(url: string): HTMLVideoElement {
   video.src = url
   return video
 }
+
+/** The file as chosen: the same logo path chosen again is a new picture. */
+const urlOf = (ref: FileRef): string => mediaUrl(ref.path, ref.chosenAt)
 
 const ready = (video: HTMLVideoElement): boolean => video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
 
@@ -126,10 +129,18 @@ interface Cue {
   clock: VideoClock | null
 }
 
+interface Still {
+  image: HTMLImageElement
+  failed: boolean
+  /** When this page first saw the picture live, or null while it is only preloaded. */
+  takenAt: number | null
+}
+const drawable = ({ image }: Still): boolean => image.complete && image.naturalWidth > 0
+
 export function mediaPool(): MediaPool {
   const loops = new Map<string, Loop>()
   const cues = new Map<string, Cue>()
-  const images = new Map<string, { image: HTMLImageElement; failed: boolean }>()
+  const images = new Map<string, Still>()
 
   const cueOf = (url: string): Cue => {
     let cue = cues.get(url)
@@ -152,7 +163,7 @@ export function mediaPool(): MediaPool {
     if (!entry) {
       const image = new Image()
       image.crossOrigin = 'anonymous'
-      const created = { image, failed: false }
+      const created: Still = { image, failed: false, takenAt: null }
       image.addEventListener('error', () => {
         created.failed = true
         console.warn('[screen-buddy] media-image failed code=LOAD_ERROR')
@@ -177,18 +188,34 @@ export function mediaPool(): MediaPool {
     else if (!element.paused) element.pause()
   }
 
+  const stepOf: MediaPool['loadStep'] = (snapshot, now) => {
+    const layer = snapshot.layers.find((l) => l.kind === 'media')
+    if (layer?.kind !== 'media' || layer.media.kind === 'audio') return 'show'
+    if (layer.media.kind === 'image') {
+      const still = images.get(urlOf(layer.media))
+      return still ? loadStep(still.takenAt ?? now, now, drawable(still), still.failed) : 'hold'
+    }
+    const cue = cues.get(urlOf(layer.media))
+    if (!cue) return 'hold'
+    return loadStep(cue.takenAt ?? now, now, ready(cue.element), cue.failed)
+  }
+
   return {
     update(snapshot, now) {
-      const wanted = { loops: new Set<string>(), cues: new Set<string>(snapshot.preload ?? []), images: new Set<string>() }
+      const wanted = { loops: new Set<string>(), cues: new Set<string>(), images: new Set<string>() }
+      for (const url of snapshot.preload ?? []) {
+        (fileRef(pathOfUrl(url) ?? '').kind === 'image' ? wanted.images : wanted.cues).add(url)
+      }
       for (const layer of snapshot.layers) {
         if (layer.kind === 'background' && layer.media.type === 'media' && layer.media.ref.type === 'file') {
           const url = mediaUrl(layer.media.ref.path)
           if (layer.media.ref.kind === 'video') wanted.loops.add(url)
           else wanted.images.add(url)
         } else if (layer.kind === 'media' && layer.media.kind !== 'audio') {
-          const url = mediaUrl(layer.media.path, layer.media.chosenAt)
+          const url = urlOf(layer.media)
           if (layer.media.kind === 'image') {
             wanted.images.add(url)
+            imageOf(url).takenAt ??= now
             continue
           }
           wanted.cues.add(url)
@@ -205,6 +232,8 @@ export function mediaPool(): MediaPool {
           sync(cue, now)
         }
       }
+      // The logo loads before it is asked for, but is no part of the take that `stepOf` waits for.
+      if (snapshot.logo) wanted.images.add(urlOf(snapshot.logo.media))
       for (const url of wanted.loops) if (!loops.has(url)) loops.set(url, new Loop(url))
       for (const url of wanted.cues) cueOf(url)
       for (const url of wanted.images) imageOf(url)
@@ -213,9 +242,11 @@ export function mediaPool(): MediaPool {
         loop.close()
         loops.delete(url)
       }
+      // What is on screen stays until the picture or video taken after it can be drawn, so a take never shows a gap.
+      const holding = stepOf(snapshot, now) === 'hold'
       for (const [url, cue] of cues) {
-        if (wanted.cues.has(url)) {
-          if (!snapshot.layers.some((l) => l.kind === 'media' && mediaUrl(l.media.path) === url)) {
+        if (holding || wanted.cues.has(url)) {
+          if (!snapshot.layers.some((l) => l.kind === 'media' && urlOf(l.media) === url)) {
             cue.takenAt = null
             cue.clock = null
             if (!cue.element.paused) cue.element.pause()
@@ -227,19 +258,18 @@ export function mediaPool(): MediaPool {
         cue.element.load()
         cues.delete(url)
       }
-      for (const url of images.keys()) if (!wanted.images.has(url)) images.delete(url)
+      const settled = !holding && [...wanted.images].every((url) => drawable(imageOf(url)) || imageOf(url).failed)
+      for (const [url, still] of images) {
+        if (!wanted.images.has(url)) {
+          if (settled) images.delete(url)
+        } else if (!snapshot.layers.some((l) => l.kind === 'media' && urlOf(l.media) === url)) still.takenAt = null
+      }
     },
 
-    loadStep(snapshot, now) {
-      const layer = snapshot.layers.find((l) => l.kind === 'media')
-      if (layer?.kind !== 'media' || layer.media.kind !== 'video') return 'show'
-      const cue = cues.get(mediaUrl(layer.media.path))
-      if (!cue) return 'hold'
-      return loadStep(cue.takenAt ?? now, now, ready(cue.element), cue.failed)
-    },
+    loadStep: stepOf,
 
     status(ref, now) {
-      const cue = cues.get(mediaUrl(ref.path))
+      const cue = cues.get(urlOf(ref))
       if (!cue) return 'loading'
       if (!ready(cue.element)) return loadStep(cue.takenAt ?? now, now, false, cue.failed) === 'error' ? 'error' : 'loading'
       if (cue.clock && positionAt(cue.clock, cue.element.duration, now) >= cue.element.duration) return 'ended'
@@ -247,10 +277,10 @@ export function mediaPool(): MediaPool {
     },
 
     frame(ref, role) {
-      const url = mediaUrl(ref.path, ref.chosenAt)
+      const url = urlOf(ref)
       if (ref.kind === 'image') {
         const entry = images.get(url)
-        if (!entry || entry.failed || !entry.image.complete || !entry.image.naturalWidth) return null
+        if (!entry || entry.failed || !drawable(entry)) return null
         return { source: entry.image, width: entry.image.naturalWidth, height: entry.image.naturalHeight, version: 0 }
       }
       // The same file can be a muted motion background and an independently timed cue.

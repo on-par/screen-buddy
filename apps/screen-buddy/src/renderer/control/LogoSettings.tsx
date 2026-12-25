@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { ActionResult } from '../../shared/model'
 import type { ControlView } from '../../shared/view'
 import { warn } from '../../shared/warn'
-import { act, Popover } from './parts'
+import { act } from './parts'
 
 /** The image the Logo hold (L) shows, kept on this Mac. A section, so any settings panel can hold it. */
 export function LogoSettings({ view: { logo } }: { view: ControlView }) {
@@ -34,27 +34,5 @@ export function LogoSettings({ view: { logo } }: { view: ControlView }) {
         <button type="button" className="btn primary" onClick={() => void send(window.media.logo())}>{logo ? 'Change logo…' : 'Choose logo…'}</button>
       </div>
     </section>
-  )
-}
-
-/** Settings on the toolbar. */
-export function OutputSettings({ view }: { view: ControlView }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div className="anchor">
-      <button type="button" className="btn icon-button" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-expanded={open}
-        onClick={() => setOpen(!open)}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <path d="M4 7h9M19 7h1M4 17h1M11 17h9" />
-          <circle cx="16" cy="7" r="3" />
-          <circle cx="8" cy="17" r="3" />
-        </svg>
-      </button>
-      {open && <Popover label="Settings" className="right output-settings" onClose={() => setOpen(false)}>
-        <h3>Settings</h3>
-        <LogoSettings view={view} />
-        <button type="button" className="btn" onClick={() => setOpen(false)}>Done</button>
-      </Popover>}
-    </div>
   )
 }

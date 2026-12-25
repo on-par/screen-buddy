@@ -6,7 +6,9 @@ import type { WatchStatus } from '../shared/watch'
 import type { Action, ActionResult } from '../shared/model'
 import type { AudioView } from '../shared/audio'
 import type { ControlView } from '../shared/view'
+import type { DeckRead } from '../shared/deck'
 import type { NotesDoc } from '../shared/notes'
+import type { SongFiles } from '../shared/song-import'
 import type { Passage } from '../shared/passage'
 
 type NotesRead = { ok: true; doc: NotesDoc } | { ok: false; error: string }
@@ -28,10 +30,12 @@ contextBridge.exposeInMainWorld('media', {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   relink: (path: string): Promise<ActionResult> => ipcRenderer.invoke('media:relink', path) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
-  add: (): Promise<ActionResult> => ipcRenderer.invoke('media:add') as Promise<ActionResult>,
+  add: (toBin = false): Promise<ActionResult> => ipcRenderer.invoke('media:add', toBin) as Promise<ActionResult>,
   // Only Electron can turn a dropped File into a native path. Keep it out of the page.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
-  drop: (files: File[]): Promise<ActionResult> => ipcRenderer.invoke('media:drop', files.map(file => webUtils.getPathForFile(file))) as Promise<ActionResult>,
+  drop: (files: File[], toBin = false): Promise<ActionResult> => ipcRenderer.invoke('media:drop', files.map(file => webUtils.getPathForFile(file)), toBin) as Promise<ActionResult>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  dropOnSlide: (file: File, itemId: string, slideId: string, confirmed: boolean): Promise<ActionResult> => ipcRenderer.invoke('media:drop-on-slide', webUtils.getPathForFile(file), itemId, slideId, confirmed) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   background: (itemId: string | undefined, confirmed: boolean, dim: number): Promise<ActionResult> => ipcRenderer.invoke('media:background', itemId, confirmed, dim) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
@@ -59,6 +63,23 @@ contextBridge.exposeInMainWorld('notes', {
   read: (name: string, bytes: Uint8Array): Promise<NotesRead> => ipcRenderer.invoke('notes:read', name, bytes) as Promise<NotesRead>,
 })
 
+// A finished PDF deck: the page draws it, main keeps the pictures and adds them to the service in one step.
+contextBridge.exposeInMainWorld('deck', {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  readPicked: (): Promise<DeckRead> => ipcRenderer.invoke('deck:read-picked') as Promise<DeckRead>,
+  start: (): Promise<void> => ipcRenderer.invoke('deck:start').then(() => undefined),
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  page: (number: number, picture: Uint8Array): Promise<ActionResult> => ipcRenderer.invoke('deck:page', number, picture) as Promise<ActionResult>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  add: (title: string, after: string | null): Promise<ActionResult> => ipcRenderer.invoke('deck:add', title, after) as Promise<ActionResult>,
+})
+
+// Song import: main shows the picker and reads the files; the page gets the songs back for review.
+contextBridge.exposeInMainWorld('songs', {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  pick: (): Promise<SongFiles | null> => ipcRenderer.invoke('songs:pick') as Promise<SongFiles | null>,
+})
+
 // Scripture: main looks the passage up in the bundled Bible. The answer is the passage, or why there is none.
 contextBridge.exposeInMainWorld('scripture', {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
@@ -72,6 +93,13 @@ contextBridge.exposeInMainWorld('files', {
   saveTemplate: (name: string): Promise<ActionResult> => ipcRenderer.invoke('template:save', name) as Promise<ActionResult>,
   createFromTemplate: (name: string): Promise<void> => ipcRenderer.invoke('template:create', name).then(() => undefined),
   answer: (askId: number, answer: string): Promise<void> => ipcRenderer.invoke('file:answer', askId, answer).then(() => undefined),
+})
+
+// Menu items that open something in the page.
+contextBridge.exposeInMainWorld('menu', {
+  onOpen(listener: (what: 'media' | 'settings') => void): void {
+    ipcRenderer.on('menu:open', (_event, what: 'media' | 'settings') => listener(what))
+  },
 })
 
 // The session token stays in main until copied to the clipboard.

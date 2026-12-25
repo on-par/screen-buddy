@@ -2,7 +2,7 @@
 import '@fontsource-variable/inter'
 import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/geist-mono'
-import { drawn, loadedLayers } from '../../shared/hold'
+import { drawn } from '../../shared/hold'
 import { leavesStage } from '../../shared/playback'
 import { transitionFrame } from '../../shared/transition'
 import type { Snapshot } from '../../shared/model'
@@ -60,7 +60,7 @@ if (compositor) {
   const frame = (ms: number): void => {
     const now = Date.now()
     const visible = picture(snapshot, now)
-    media.update({ ...visible, layers: loadedLayers(visible) }, now)
+    media.update(visible, now)
     const step = media.loadStep(snapshot, now)
     if (step !== 'hold' || leavesStage(shown, snapshot)) shown = visible
     // A hold cuts in at once; the show carries on, loaded and in time, behind it.

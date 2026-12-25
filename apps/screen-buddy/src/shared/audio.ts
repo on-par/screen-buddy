@@ -1,5 +1,5 @@
 // Sound output (A4, Beckett G10 and Q-Y): which device the one audio window plays to, and when it must be silent.
-import type { VideoClock } from './media'
+import { positionAt, type VideoClock } from './media'
 
 export interface AudioDevice {
   deviceId: string
@@ -62,9 +62,35 @@ export interface AudioCue {
   volume: number
 }
 
+/** The music bed under the slides: repeats, and fades out from `fadeAt`. */
+export interface MusicCue extends AudioCue {
+  fadeAt?: number
+}
+
+export const FADE_OUT_MS = 5000
+
+/** How much of the music is left, 1 to 0, once a fade out began at `fadeAt`. */
+export const fadeLevel = (fadeAt: number | undefined, now: number): number =>
+  fadeAt === undefined ? 1 : Math.min(1, Math.max(0, 1 - (now - fadeAt) / FADE_OUT_MS))
+
+/**
+ * How loud the music bed is now. It is silent under a cue with its own sound, paused or playing, so it never
+ * comes up behind a speaker; it returns when that sound ends or another cue is taken.
+ */
+export function musicLevel(music: MusicCue, cue: AudioCue | null, now: number): number {
+  // A finished cue may also be parked on its last frame, paused at its end.
+  const ended = cue && !(cue.clock.playing && cue.clock.loop) && positionAt(cue.clock, cue.duration, now) >= cue.duration
+  return cue && !ended ? 0 : music.volume * fadeLevel(music.fadeAt, now)
+}
+
+/** One 50 ms step from `current` toward `target`: a full change takes half a second, so the music never jumps. */
+export const glide = (current: number, target: number): number =>
+  current + Math.min(0.1, Math.max(-0.1, target - current))
+
 /** Everything the audio window needs. */
 export interface AudioPlan {
   cue: AudioCue | null
+  music: MusicCue | null
   sinkId: string | null
   muted: boolean
 }
@@ -73,6 +99,7 @@ export const validVolume = (value: unknown): value is number => typeof value ===
 
 export interface AudioView {
   audioError?: boolean
+  musicError?: boolean
   tone?: 'playing' | 'failed'
   masterVolume: number
   status: AudioStatus

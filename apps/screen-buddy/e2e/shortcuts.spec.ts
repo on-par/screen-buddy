@@ -167,7 +167,7 @@ for (const [width, height] of [[1200, 800], [1440, 900]] as const) {
       if (dir) await control.screenshot({ path: join(dir, `${name}-${width}x${height}.png`) })
     }
     await control.getByRole('button', { name: 'Use a window' }).click()
-    await expect(control.getByRole('article')).toHaveCount(1)
+    await expect(control.getByRole('group', { name: 'Screens' }).getByRole('button', { name: /settings$/ })).toHaveCount(1)
     for (const button of await control.getByRole('banner').getByRole('button').all()) expect(await overflow(control, button)).toBeLessThanOrEqual(0)
     await shoot('show-sample')
     await control.keyboard.press('b')
@@ -186,7 +186,7 @@ for (const [width, height] of [[1200, 800], [1440, 900]] as const) {
     await shoot('empty')
 
     // A message on a Stage screen makes the toolbar its widest.
-    await control.getByRole('article').getByRole('button', { name: / settings$/ }).click()
+    await control.getByRole('group', { name: 'Screens' }).getByRole('button', { name: / settings$/ }).click()
     await control.getByRole('dialog').getByRole('button', { name: 'Stage', exact: true }).click()
     await control.getByRole('button', { name: 'Stage message' }).click()
     await control.getByLabel('Message', { exact: true }).fill('Five minutes left')

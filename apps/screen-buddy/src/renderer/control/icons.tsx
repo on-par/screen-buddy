@@ -25,3 +25,11 @@ export const MusicIcon = () => (
     <circle cx="18" cy="16" r="3" />
   </svg>
 )
+
+export const SettingsIcon = () => (
+  <svg {...base} aria-hidden="true">
+    <path d="M4 7h9M19 7h1M4 17h1M11 17h9" />
+    <circle cx="16" cy="7" r="3" />
+    <circle cx="8" cy="17" r="3" />
+  </svg>
+)

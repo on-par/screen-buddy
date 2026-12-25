@@ -48,7 +48,7 @@ test('B and L cover the audience, leave the live cue alone and let go cleanly; t
   await control.getByRole('button', { name: 'Settings', exact: true }).click()
   const broken = join(mkdtempSync(join(tmpdir(), 'screen-buddy-logo-')), 'broken.png')
   writeFileSync(broken, 'not an image')
-  const picture = "document.querySelector('.output-settings img')?.naturalWidth ?? 0"
+  const picture = "document.querySelector('.settings img')?.naturalWidth ?? 0"
   await pickNext(launched, 'open', broken)
   await settings.getByRole('button', { name: /logo/i }).click()
   await expect(settings.getByRole('alert')).toBeVisible()
