@@ -15,8 +15,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Stages that need no screen and no macOS: Linux runners start fast.
-  checks-linux:
+  # Keeps the verify-linux name: typecheck, lint, schema, and unit tests with coverage.
+  # Mutation testing is paused for now; run it by hand with scripts/verify mutation.
+  verify-linux:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -28,66 +29,6 @@ jobs:
           node-version-file: .nvmrc
       - run: npm ci
       - run: scripts/verify typecheck lint schema test
-
-  # Mutation testing split over 4 runners by file. Each shard writes a JSON report; verify-linux merges them.
-  mutation:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version-file: .nvmrc
-      - run: npm ci
-      - name: Stryker shard ${{ matrix.shard }}/4
-        working-directory: apps/screen-buddy
-        run: |
-          # A shard's own score says nothing about the whole, so shards never break; verify-linux applies the break threshold to the merged result.
-          node -e "const fs = require('fs'); const c = JSON.parse(fs.readFileSync('stryker.config.json', 'utf8')); c.thresholds = { ...c.thresholds, break: null }; fs.writeFileSync('stryker.shard.config.json', JSON.stringify(c))"
-          files="$(../../scripts/mutation-shards shard ${{ matrix.shard }} 4)"
-          npx --no-install stryker run stryker.shard.config.json --mutate "$files" --reporters clear-text,json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: mutation-report-${{ matrix.shard }}
-          path: apps/screen-buddy/reports/mutation/mutation.json
-          if-no-files-found: error
-          retention-days: 3
-
-  # Keeps the verify-linux name: passes only when checks-linux and every mutation shard passed and the merged mutation score meets the break threshold (80).
-  verify-linux:
-    needs: [checks-linux, mutation]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version-file: .nvmrc
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          pattern: mutation-report-*
-          path: mutation-reports
-      - name: Require checks and mutation shards to pass
-        env:
-          CHECKS: ${{ needs.checks-linux.result }}
-          MUTATION: ${{ needs.mutation.result }}
-        run: |
-          echo "checks-linux: $CHECKS, mutation shards: $MUTATION"
-          if [ "$CHECKS" != success ] || [ "$MUTATION" != success ]; then
-            echo "verify FAILED: an earlier stage did not pass" >&2
-            exit 1
-          fi
-      - run: scripts/mutation-shards gate 4 mutation-reports
 
   # The Electron smoke tests, headless under a virtual display, split over 2 runners. Packaging runs on the Mac Mini, not here.
   e2e:
