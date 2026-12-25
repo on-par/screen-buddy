@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { Action } from '../../shared/model'
 import type { ControlView } from '../../shared/view'
 import { Templates } from './Templates'
+import { MacroEditor, MacroStrip } from './Macros'
 import { SongScope, type SongEdit } from './SongScope'
 import { OwnStyle } from './Build'
 import { useSongImport } from './SongImport'
@@ -22,6 +23,7 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
   const [rename, setRename] = useState<SongEdit | null>(null)
   const songImport = useSongImport()
   const [templates, setTemplates] = useState(false)
+  const [macros, setMacros] = useState(false)
   const [query, setQuery] = useState('')
   const search = query.trim().toLowerCase()
   const results = view.library.filter(song => [song.title, song.firstLine].some(value => value.toLowerCase().includes(search)))
@@ -69,8 +71,10 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
       <div className="order-buttons">
         <button className="btn" type="button" onClick={() => open('library')}>Song library</button>
         <button className="btn" type="button" onClick={() => setTemplates(true)}>Templates</button>
+        {!view.macros.length && <button className="btn" type="button" title="Run several actions with one press" onClick={() => setMacros(true)}>Macros</button>}
       </div>
       {templates && <Templates names={view.templates} onClose={() => setTemplates(false)} />}
+      {macros && <MacroEditor view={view} onClose={() => setMacros(false)} />}
       {songImport.review}
       {rename && <SongScope title={item?.title ?? ''} onChoose={scope => {
         setRename(null)
@@ -113,6 +117,7 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
           <SampleButton />
         </div>}
       </div>
+      {view.macros.length > 0 && <MacroStrip view={view} edit={() => setMacros(true)} />}
       {item && <div className="order-buttons">
         <button className="btn" type="button" onClick={() => open('rename')}>Rename</button>
         <button className="btn destructive" type="button" onClick={() => void send({ type: 'delete_item', itemId: item.id })}>Delete</button>

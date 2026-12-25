@@ -1,6 +1,7 @@
 import type { LyricStyle, ResolvedStyle } from './style'
 import type { Hold } from './hold'
 import type { StageFields } from './stage'
+import type { Macro, MacroInput } from './macro'
 import type { Band, StreamFields } from './stream'
 import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
 import type { SpellingFix } from './check-service'
@@ -135,6 +136,8 @@ export interface Service {
   defaultBackground?: BackgroundSpec
   /** "Ignore in this service" (spec 12.2): words spell check leaves alone for anyone who opens this service. */
   ignoredWords?: string[]
+  /** Actions to run together (issue 20). */
+  macros?: Macro[]
   /** Media kept ready for this service, whether or not anything uses it yet. */
   mediaBin?: BinMedia[]
 }
@@ -263,6 +266,14 @@ export type Action =
   | { type: 'create_service'; name: string; discard?: boolean; sample?: boolean }
   /** `template` starts a new, unsaved service from the file and leaves the file alone. */
   | { type: 'open_service'; path: string; discard?: boolean; template?: boolean }
+  /** Adds a macro, or changes the one with `macroId`. Saving never runs it. */
+  | { type: 'save_macro'; macroId?: string; macro: MacroInput }
+  | { type: 'delete_macro'; macroId: string }
+  | { type: 'run_macro'; macroId: string }
+  /** Drops the steps a waiting macro has left. */
+  | { type: 'stop_macro' }
+  /** Lets macros start by themselves, or stops them all. */
+  | { type: 'arm_macros'; armed: boolean }
   | MediaAction
 
 /** Where a style edit is written (A1 5, Q-V): a song, the service, or all songs on this Mac. */

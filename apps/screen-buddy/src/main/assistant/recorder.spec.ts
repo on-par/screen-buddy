@@ -48,6 +48,16 @@ describe('another door to the show', () => {
     expect(t.last()?.summary).toBe(summary)
   })
 
+  it('offers no Undo for a macro, which one step back would not undo', () => {
+    const t = setUp()
+    const lowerThird = { do: 'lower_third', content: { title: 'Ana Lee', subtitle: '' } }
+    t.ok({ type: 'save_macro', macro: { name: 'Two', steps: [lowerThird, { do: 'clear', layer: 'background' }] } })
+    t.client.act({ type: 'clear_layer', layer: 'slide' })
+    expect(t.record.canUndo(t.last()?.id ?? '')).toBe(true)
+    expect(t.client.act({ type: 'run_macro', macroId: 'macro-1' }).ok).toBe(true)
+    expect(t.record.canUndo(t.last()?.id ?? '')).toBe(false)
+  })
+
   it('logs why a client\'s action failed', () => {
     const t = setUp()
     expect(t.client.act({ type: 'delete_item', itemId: 'nope' }).ok).toBe(false)

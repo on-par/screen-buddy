@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { keyAction } from '../../shared/keys'
+import { macroKey } from '../../shared/macro'
 import { hint } from '../../shared/shortcuts'
 import type { LinesPerSlide } from '../../shared/lyrics'
 import type { Action } from '../../shared/model'
@@ -22,6 +23,7 @@ import { Timers } from './Timers'
 import { ShortcutsHelp } from './ShortcutsHelp'
 import { MusicBar } from './MusicBar'
 import { StageMessage } from './StageMessage'
+import { MacroStatus } from './Macros'
 import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
 import { MediaDrop } from './MediaDrop'
@@ -358,7 +360,7 @@ export function App() {
       }
       // Space activates the focused Check control without also advancing the show. A mouse click leaves none focused.
       if (event.key === ' ' && target instanceof HTMLButtonElement && target.closest('.side-panel, .check-button')) return
-      const action = keyAction(event, view.layers, tab === 'show' ? view.video : null, Date.now(), view.hold)
+      const action = keyAction(event, view.layers, tab === 'show' ? view.video : null, Date.now(), view.hold) ?? macroKey(event, view.macros)
       if (!action) return
       event.preventDefault()
       void act(action).then((result) => {
@@ -478,6 +480,7 @@ export function App() {
         />
       )}
       {deck && <DeckSheet view={view} name={deck.name} bytes={deck.bytes} onClose={closeDeck} />}
+      {view.macroRun && tab !== 'show' && <MacroStatus run={view.macroRun} floating />}
       <AssistantDock />
       {toast && <Toast key={toast.id} text={toast.text} undo={toast.undo === true} />}
       {view.ask && <Ask key={view.ask.id} ask={view.ask} />}

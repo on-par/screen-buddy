@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { isOpacity, type Item, type MediaRef, type SavedLowerThird, type Screen, type Service, type SongItem } from '../shared/model'
 import { isPageNumber } from '../shared/deck'
 import { isVideoEnd, type FileRef, type MediaItem } from '../shared/media'
+import { isMacro } from '../shared/macro'
 import { isStageFields } from '../shared/stage'
 import { isStreamFields } from '../shared/stream'
 import { parseStyle, type LyricStyle } from '../shared/style'
@@ -26,9 +27,9 @@ export interface Saved {
 
 /** The file's text. Only what the operator built is kept: nothing is live after a relaunch. */
 export function savedText(state: Pick<ShowState, 'service' | 'appStyle'>): string {
-  const { name, items, style, defaultBackground, ignoredWords, mediaBin, transition } = state.service
+  const { name, items, style, defaultBackground, ignoredWords, mediaBin, transition, macros } = state.service
   const layerOpacity = Object.fromEntries(state.service.layers.map(layer => [layer.kind, layer.opacity]))
-  return JSON.stringify({ version: VERSION, service: { name, items, style, defaultBackground, ignoredWords, mediaBin, transition, layerOpacity }, appStyle: state.appStyle })
+  return JSON.stringify({ version: VERSION, service: { name, items, style, defaultBackground, ignoredWords, mediaBin, transition, layerOpacity, macros }, appStyle: state.appStyle })
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -117,7 +118,7 @@ export function savedFrom(data: unknown): Saved | string {
   if (!isRecord(data) || data['version'] !== VERSION) return 'BAD_VERSION'
   const { service, appStyle } = data
   if (!isRecord(service) || !isText(service['name']) || !listOf(service['items'], isItem)) return 'BAD_SERVICE'
-  const { name, items, style, defaultBackground, ignoredWords, mediaBin } = service
+  const { name, items, style, defaultBackground, ignoredWords, mediaBin, macros } = service
   const transition = service['transition']
   const fade = isRecord(transition) && transition['kind'] === 'fade' && typeof transition['seconds'] === 'number' &&
     transition['seconds'] >= 0 && transition['seconds'] <= 2 ? { kind: 'fade' as const, seconds: transition['seconds'] } : null
@@ -125,6 +126,7 @@ export function savedFrom(data: unknown): Saved | string {
   if (new Set(items.map((i) => i.id)).size !== items.length) return 'BAD_SERVICE'
   if (!isStyle(style) || (defaultBackground !== undefined && !isSpec(defaultBackground)) || !isStyle(appStyle)) return 'BAD_STYLE'
   if (ignoredWords !== undefined && !isTextList(ignoredWords)) return 'BAD_SERVICE'
+  if (macros !== undefined && (!listOf(macros, isMacro) || new Set(macros.map((m) => m.id)).size !== macros.length)) return 'BAD_MACROS'
   const base = emptyService()
   if (service.layerOpacity !== undefined) {
     if (!isRecord(service.layerOpacity)) return 'BAD_STYLE'
@@ -135,7 +137,10 @@ export function savedFrom(data: unknown): Saved | string {
     }
   }
   return {
-    service: { ...base, name, items, ...(fade && { transition: fade }), ...(style ? { style } : {}), ...(defaultBackground ? { defaultBackground } : {}), ...(ignoredWords ? { ignoredWords } : {}), ...(mediaBin?.length ? { mediaBin } : {}) },
+    service: {
+      ...base, name, items, ...(fade && { transition: fade }), ...(style ? { style } : {}), ...(defaultBackground ? { defaultBackground } : {}),
+      ...(ignoredWords ? { ignoredWords } : {}), ...(mediaBin?.length ? { mediaBin } : {}), ...(macros ? { macros } : {}),
+    },
     appStyle: appStyle ?? {},
   }
 }

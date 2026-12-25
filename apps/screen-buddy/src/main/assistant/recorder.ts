@@ -45,12 +45,14 @@ export function recorder(show: Show, log: ActivityLog) {
 
   /** Runs `action` as `by` and remembers its edit under the row `log` answers. */
   function perform(action: unknown, row: (result: ActionResult) => string, by: Author, together: string[] = []): ActionResult {
-    const before = show.state().undo
+    const { undo: before, macros } = show.state()
     const result = show.act(action, by)
     const edit = show.state().undo.at(-1)
     const id = row(result)
-    // An undo leaves an older edit on top: that one is not this row's.
-    if (result.ok && edit && !before.includes(edit)) {
+    // An undo leaves an older edit on top: that one is not this row's. A macro makes an edit for each step, so no
+    // single Undo takes all of it back.
+    const ranMacro = show.state().macros.log[0]?.id !== macros.log[0]?.id
+    if (result.ok && edit && !before.includes(edit) && !ranMacro) {
       edits.set(id, edit)
       parts.set(id, together)
     }

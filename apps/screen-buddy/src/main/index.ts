@@ -280,6 +280,8 @@ function start(): void {
   // Scripture preview: reads the bundled text and changes nothing; Add sends `add_scripture`.
   ipcMain.handle('scripture:find', (event, reference: unknown) =>
     isControl(event) && typeof reference === 'string' ? findPassage(reference) : 'Use the control window.')
+  // Trying a macro changes nothing; saving and running are actions.
+  ipcMain.handle('macros:rehearse', (event, macro: unknown) => isControl(event) ? show.rehearse(macro) : null)
   if (seam.outputHook) {
     Object.assign(globalThis, { screenBuddyE2E: { outputs: () => outputs.reports() } })
   }

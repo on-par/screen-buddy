@@ -9,6 +9,7 @@ import { streamOf } from './stream'
 import { backgroundFor, binOf, mediaLayer, slideLines, THEME_BACKGROUND } from './media/media-show'
 import { backgroundText, mediaLayerText, videoView } from './media/media-view'
 import { musicView } from './media/music'
+import { macroViews } from './macros'
 import { styleOf } from './styling'
 import { withHold } from './hold'
 import { overlayPuck } from './overlays'
@@ -144,6 +145,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const nextItem = service.items.find((i) => i.id === next?.itemId)
   const onScreen = service.layers.find(l => l.kind === 'slide')?.content
   return {
+    ...macroViews(state),
     documentId: state.documentId,
     ask: state.ask,
     media: binOf(service),

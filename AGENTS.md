@@ -14,6 +14,7 @@ How to work in this repo, for coding agents and people.
 - Unverified lyrics are lyric slides the assistant created or edited and nobody has reviewed (`src/main/unverified.ts`). An assistant's door calls `show.act(action, 'assistant')`; `apply` marks the slides, Check service lists them, and only the operator's `mark_lyrics_reviewed` clears them.
 - Scripture: `src/shared/passage.ts` turns a typed reference into slides, `src/main/bible.ts` reads the text in `resources/bible/` (source, licence and checksum in its README; never edit the text). `add_scripture` is the action.
 - Stage screens: `src/main/stage.ts` (what each screen shows, the private message) and `src/shared/stage.ts` (views and where the parts go).
+- Macros (issue 20, ADR-009): `src/shared/macro.ts` (steps and checks) and `src/main/macros.ts` (runs them through the action layer, one at a time). They are saved in the service. `outputs.ts` only keeps time: it reports `MacroDue`, `MediaEnded` and `TimerFinished`. New item ids must pass `isFreeId`, so a macro never points at the wrong item.
 - Stream screens: `src/main/stream.ts` (the livestream's picture, made only from the Full one) and `src/shared/stream.ts` (choices, key colors, where small words go). ADR-008.
 - `examples/`: example `.screenbuddy` files, checked by the `schema` stage.
 - `src/main/media/`: media cues, the default background, the `sb-media` door, the audio window and the sound output port (ADR-005). `src/renderer/audio/` is the hidden audio window; `src/renderer/media-pool.ts` holds each page's muted media elements.

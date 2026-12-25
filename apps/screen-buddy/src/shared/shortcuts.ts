@@ -19,6 +19,7 @@ export const SHORTCUTS = [
       { id: 'black', does: 'Black on or off', keys: ['B'] },
       { id: 'logo', does: 'Logo on or off', keys: ['L'] },
       { id: 'clearAll', does: 'Clear every layer', keys: ['Esc'] },
+      { id: 'macro', does: 'Run the macro with that number', keys: ['1 to 9'] },
       { id: 'undo', does: 'Undo', keys: ['⌘Z'] },
       { id: 'redo', does: 'Redo', keys: ['⇧⌘Z'] },
     ],

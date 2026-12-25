@@ -16,8 +16,10 @@ import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
 import { pageName, retitled } from '../shared/deck'
 import type { BackgroundSpec, MediaItem, MusicPlayback, VideoPlayback } from '../shared/media'
-import { applyMedia, backgroundFor, backgroundUnder, followBackground, isAudioCue, MEDIA_SHAPES, returningBackground, sameBackground, shownBackground, videoForCue } from './media/media-show'
+import { applyMedia, backgroundFor, backgroundUnder, endOfCue, followBackground, isAudioCue, MEDIA_SHAPES, returningBackground, sameBackground, shownBackground, videoForCue } from './media/media-show'
 import { settleMusic } from './media/music'
+import { isMacroInput, macroItemIds, type MacroInput, type MacroRehearsal } from '../shared/macro'
+import { afterAction, applyMacro, isFreeId, MacroDue, MediaEnded, mediaEnded, noMacros, rehearse, renameInMacros, resumeMacro, runMacro, TimerFinished, timerFinished, type MacroState } from './macros'
 import { findPassage } from './bible'
 import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
@@ -79,6 +81,8 @@ export interface ShowState {
   backgroundUnder?: BackgroundSpec | null
   /** The music bed: it plays on while cues change. */
   music: MusicPlayback | null
+  /** Macros under way and their history (issue 20); never saved. */
+  macros: MacroState
   /** The `.screenbuddy` file this service belongs to (null: not saved yet), its text as last read or written, and the fields this app does not know. */
   file: { path: string | null; saved: string; extra: Extra }
   /** Service files opened or saved, newest first. */
@@ -89,7 +93,8 @@ export interface ShowState {
   ask: AskView | null
 }
 
-export type Applied = { ok: true; state: ShowState } | { ok: false; error: string; detail?: string }
+/** `state` on a failure: a macro stopped part way, and this is where it left the show. */
+export type Applied = { ok: true; state: ShowState } | { ok: false; error: string; detail?: string; state?: ShowState }
 
 /** Reads and checks a service file (service-file.ts); main passes the real one, tests a fake. */
 export type OpenFile = (path: string) => Opened | OpenError
@@ -98,9 +103,9 @@ export type OpenFile = (path: string) => Opened | OpenError
 export const isDirty = (state: Pick<ShowState, 'service' | 'file'>): boolean =>
   fileText(state.service, state.file.path, state.file.extra) !== state.file.saved
 
-/** The next free number for a song id: one past the highest "song-N" in the service (a saved service keeps its ids). */
+/** The next free number for a song id: one past the highest "song-N" in the service or its macros (a saved service keeps its ids). */
 const nextSongNumber = (service: Service): number =>
-  1 + Math.max(0, ...service.items.map((i) => Number(/^song-(\d+)$/.exec(i.id)?.[1] ?? 0)))
+  1 + Math.max(0, ...[...service.items.map((i) => i.id), ...macroItemIds(service.macros)].map((id) => Number(/^song-(\d+)$/.exec(id)?.[1] ?? 0)))
 
 export function initialState(service: Service, world: World, now: number, appStyle: LyricStyle = {}, screens: Screen[] = [], library: SongItem[] = [], lowerThirds: SavedLowerThird[] = []): ShowState {
   const links = new Map(library.map(song => [song.id, song.id]))
@@ -140,6 +145,7 @@ export function initialState(service: Service, world: World, now: number, appSty
     appStyle,
     video: null,
     music: null,
+    macros: noMacros(),
     review: null,
     hold: null,
     logo: null,
@@ -366,6 +372,11 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
     (a['sample'] === undefined || typeof a['sample'] === 'boolean'),
   open_service: (a) => isText(a['path']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean') &&
     (a['template'] === undefined || typeof a['template'] === 'boolean'),
+  save_macro: a => (a['macroId'] === undefined || isText(a['macroId'])) && isMacroInput(a['macro']),
+  delete_macro: a => isText(a['macroId']),
+  run_macro: a => isText(a['macroId']),
+  stop_macro: () => true,
+  arm_macros: a => typeof a['armed'] === 'boolean',
   ...MEDIA_SHAPES,
 }
 const SHAPE_OF = new Map<unknown, (action: Record<string, unknown>) => boolean>(Object.entries(SHAPES))
@@ -394,6 +405,16 @@ const KEEPS_MARKS: ReadonlySet<unknown> = new Set(['apply_edits', 'add_library_s
  * lyrics the assistant creates or edits stay marked unverified until the operator reviews them.
  */
 export function apply(state: ShowState, input: unknown, now: number, open: OpenFile = cannotRead, by: Author = 'operator'): Applied {
+  if (input instanceof MacroDue) return { ok: true, state: resumeMacro(state, input, now, performOne) }
+  if (input instanceof TimerFinished) return { ok: true, state: timerFinished(state, input, now, performOne) }
+  if (input instanceof MediaEnded) return mediaEnded(state, input, atEnd(state, input), now, performOne)
+  if (isAction(input) && input.type === 'run_macro') return runMacro(state, input.macroId, now, performOne)
+  const result = performOne(state, input, now, open, by)
+  return result.ok ? { ok: true, state: afterAction(state, result.state, isRecord(input) && input['type'], now, performOne) } : result
+}
+
+/** One action by itself: what a macro step uses, so a step never sets off another macro. */
+function performOne(state: ShowState, input: unknown, now: number, open: OpenFile = cannotRead, by: Author = 'operator'): Applied {
   const type = isRecord(input) ? input['type'] : null
   if (type === 'mark_lyrics_reviewed' && by === 'assistant') return fail('Only the operator can mark lyrics reviewed.')
   const applied = applyAction(state, input, now, open, by)
@@ -404,6 +425,17 @@ export function apply(state: ShowState, input: unknown, now: number, open: OpenF
   if (items === result.state.service.items && library === result.state.library) return result
   return { ok: true, state: { ...result.state, library, service: { ...result.state.service, items } } }
 }
+
+/** What a finished media cue does by its own At end setting: nothing when it holds the last frame. */
+function atEnd({ service, selectedItemId }: ShowState, { video }: MediaEnded): Action | null {
+  const mode = endOfCue(service, video)
+  if (mode === 'clear') return { type: 'clear_layer', layer: 'slide' }
+  if (mode !== 'advance') return null
+  return { type: stepCue(service, selectedItemId, 1) ? 'next' : 'pause_video' } // Last cue: hold the last frame.
+}
+
+/** What a macro would do now. The show stays as it is. */
+export const rehearseMacro = (state: ShowState, macro: MacroInput, now: number): MacroRehearsal => rehearse(state, macro, now, performOne)
 
 function applyAction(state: ShowState, input: unknown, now: number, open: OpenFile, by: Author): Applied {
   if (input instanceof ImportPresentation) return replaceService(state, input, now, open)
@@ -504,8 +536,13 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
   if ('screens' in target) {
     // What a Stage screen shows changes live, so it also comes back live.
     if (state.onAir && withoutStage(state.screens) !== withoutStage(target.screens)) return fail('End the show before undoing screen changes.')
+    // Macros name Stage screens, so they follow a screen back to its old name.
+    const renamed = target.screens.reduce((changed, { id, name }) => {
+      const old = state.screens.find(s => s.id === id)?.name
+      return old === undefined || old === name ? changed : renameInMacros(changed, old, name)
+    }, service)
     return { ok: true, state: syncWorld({
-      ...state, screens: target.screens, stageMessage: messageOn(target.screens, state.stageMessage),
+      ...state, service: renamed, screens: target.screens, stageMessage: messageOn(target.screens, state.stageMessage),
       [direction]: state[direction].slice(0, -1),
       [other]: [...state[other], { screens: state.screens }],
     }, state.world, now) }
@@ -579,8 +616,9 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       if (error) return fail(error)
       if (action.type === 'rename_screen') {
         if (!state.screens.some(s => s.id === action.screenId)) return fail('No such screen.')
+        const old = state.screens.find(s => s.id === action.screenId)?.name ?? name
         const screens = state.screens.map(s => s.id === action.screenId ? { ...s, name } : s)
-        return { ok: true, state: { ...state, screens } }
+        return { ok: true, state: { ...state, screens, service: renameInMacros(state.service, old, name) } }
       }
       const target = action.target.type === 'display' ? displayTarget(state, action.target.displayId) : { type: 'window' as const }
       if (typeof target === 'string') return fail(target)
@@ -783,6 +821,11 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       if (typeof levels === 'string') return fail(levels)
       return { ok: true, state: { ...state, service: levels.service, appStyle: levels.appStyle, changedAt: now } }
     }
+    case 'save_macro':
+    case 'delete_macro':
+    case 'stop_macro':
+    case 'arm_macros':
+      return applyMacro(state, action)
     case 'add_media':
     case 'add_to_bin':
     case 'remove_from_bin':
@@ -925,7 +968,7 @@ function addDeck(state: ShowState, action: Extract<Action, { type: 'add_deck' }>
 
 function nextId(state: ShowState, kind: string): string {
   let n = state.service.items.length + 1
-  while (state.service.items.some(i => i.id === kind + '-' + n)) n++
+  while (!isFreeId(state.service, kind + '-' + n)) n++
   return kind + '-' + n
 }
 

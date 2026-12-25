@@ -23,6 +23,7 @@ import { START_AHEAD_MS } from '../../shared/playback'
 import type { Cue } from '../cues'
 import type { Applied, ShowState } from '../show'
 import { applyMusic } from './music'
+import { isFreeId } from '../macros'
 
 /** A media item's cues: one per slide, each one file. */
 export const mediaCues = (item: MediaItem): Cue[] =>
@@ -295,7 +296,7 @@ export function applyMedia(state: ShowState, action: Exclude<MediaAction, { type
   switch (action.type) {
     case 'add_media': {
       let n = service.items.length + 1
-      while (service.items.some((i) => i.id === `media-${n}`)) n++
+      while (!isFreeId(service, `media-${n}`)) n++
       const id = `media-${n}`
       const file = fileRef(action.file.path)
       const slide: MediaSlide = {

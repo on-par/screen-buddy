@@ -1,7 +1,8 @@
 import type { CheckView } from '../shared/check-service'
 import { findPassage } from './bible'
-import type { LayerKind } from '../shared/model'
+import type { LayerKind, SnapshotLayer } from '../shared/model'
 import { MAX_LYRICS } from '../shared/lyrics'
+import { drawn } from '../shared/hold'
 import { positionAt } from '../shared/media'
 import { overlayText } from '../shared/overlay'
 import { videoView } from './media/media-view'
@@ -19,6 +20,7 @@ const itemIdSchema: Field = { type: 'string', minLength: 1, description: 'Item I
 const layer: Field = { type: 'string', enum: ['background', 'slide', 'lowerThird', 'overlay'] satisfies LayerKind[] }
 const line: Field = { type: 'string', pattern: '^[^\\r\\n]*$' }
 const requiredLine: Field = { ...line, minLength: 1 }
+const macroId: Field = { type: 'string', minLength: 1, description: 'Macro ID from list_macros.' }
 const reference: Field = { ...requiredLine, description: 'A chapter, verse or verse range, such as John 3:16-18.' }
 
 function valid(field: Field, value: unknown): boolean {
@@ -96,6 +98,10 @@ export const tools = [
   }),
   tool('next', 'Take the next cue immediately, including on live outputs. May start media.', false),
   tool('prev', 'Take the previous cue immediately, including on live outputs. May start media.', false),
+  tool('list_macros', 'List this service’s macros with their steps and any problem that would stop them, whether macros may start by themselves, what is running, and the latest runs.', true),
+  tool('preview_macro', 'Work out what a macro would do now, step by step, and what Full screens would show at the end. Changes nothing.', true, { macroId }),
+  tool('run_macro', 'Run a macro now, including on live outputs. Its steps cannot start or end the show. If it has waits, this returns at the first one: follow it with list_macros.', false, { macroId }),
+  tool('stop_macro', 'Cancel the steps a waiting macro has left. Steps that already ran stay.', false),
   tool('clear_layer', 'Hide one layer immediately, including on live outputs.', false, { layer }),
   tool('restore_layer', 'Show a cleared layer immediately, including on live outputs.', false, { layer }),
   tool('clear_all', 'Hide all layers immediately, including on live outputs. The show stays running.', false),
@@ -108,6 +114,14 @@ interface ToolResult {
 
 const success = (data: unknown): ToolResult => ({ content: [{ type: 'text', text: JSON.stringify(data) }] })
 const failure = (text: string): ToolResult => ({ content: [{ type: 'text', text }], isError: true })
+
+/** A layer without the path of its file: clients get the name only. */
+function withoutPath(picture: SnapshotLayer) {
+  if (picture.kind === 'media') return { ...picture, media: { kind: picture.media.kind, name: picture.media.name } }
+  if (picture.kind !== 'background' || picture.media.type !== 'media' || picture.media.ref.type !== 'file') return picture
+  const { kind, name } = picture.media.ref
+  return { ...picture, media: { type: 'media', ref: { type: 'file', kind, name } } }
+}
 
 /** Runs the Check service pass and answers with what it found. */
 export type RunCheck = () => Promise<CheckView>
@@ -201,6 +215,22 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
     }
     case 'start_service_timer':
       return act({ type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', itemId, nextDay: true } })
+    case 'list_macros': {
+      const { macros, macrosArmed, macroRun, macroLog } = show.view()
+      return success({
+        automatic: macrosArmed,
+        running: macroRun && { macroId: macroRun.macroId, name: macroRun.name, next: macroRun.next, seconds: Math.max(0, Math.ceil((macroRun.resumeAt - Date.now()) / 1000)) },
+        macros: macros.map(({ id, name, when, triggerProblem, lines }) => ({ macroId: id, name, startsBy: when ?? null, ...(triggerProblem && { startProblem: triggerProblem }), steps: lines })),
+        recent: macroLog.map(({ name, trigger, status, ran, total, detail }) => ({ name, startedBy: trigger, status, ran, total, ...(detail && { detail }) })),
+      })
+    }
+    case 'preview_macro': {
+      const macro = show.state().service.macros?.find(candidate => candidate.id === args.macroId)
+      const rehearsal = macro && show.rehearse(macro)
+      if (!rehearsal) return failure('No such macro.')
+      const { steps, ok, snapshot } = rehearsal
+      return success({ ok, steps, fullScreens: drawn(snapshot).layers.map(withoutPath) })
+    }
     case 'control_media':
       return act({ type: String(args.command) + '_video' })
     case 'control_music':
@@ -220,6 +250,8 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
       return act({ type: toolName, text: args.text, screenId: null, ...(args.seconds !== 0 && { seconds: args.seconds }) })
     case 'set_stream_running':
     case 'clear_stage_message':
+    case 'run_macro':
+    case 'stop_macro':
     case 'set_countdown_paused':
     case 'go_to_cue':
     case 'next':
