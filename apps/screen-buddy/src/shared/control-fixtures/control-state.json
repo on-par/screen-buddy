@@ -1,0 +1,109 @@
+{
+  "revision": 1798389600042,
+  "liveRevision": 1798389600041,
+  "serviceRevision": 1798389600036,
+  "now": 1798390800000,
+  "documentId": 1,
+  "serviceName": "Sunday 10 AM",
+  "onAir": true,
+  "hold": null,
+  "hasLogo": true,
+  "live": {
+    "itemId": "amazing-grace",
+    "cueIndex": 0
+  },
+  "onScreen": {
+    "itemId": "amazing-grace",
+    "slideId": "amazing-grace-s1-1"
+  },
+  "next": {
+    "itemId": "amazing-grace",
+    "cueIndex": 1
+  },
+  "layers": [
+    {
+      "kind": "background",
+      "name": "Aurora",
+      "cleared": false,
+      "opacity": 1
+    },
+    {
+      "kind": "slide",
+      "name": "Amazing Grace",
+      "cleared": false,
+      "opacity": 1
+    },
+    {
+      "kind": "lowerThird",
+      "content": {
+        "title": "Sam Rivera",
+        "subtitle": "Worship leader",
+        "hideAfter": 8
+      },
+      "cleared": true,
+      "opacity": 1
+    },
+    {
+      "kind": "overlay",
+      "content": {
+        "type": "countdown",
+        "itemId": "countdown-1",
+        "startedAt": 1798390740000,
+        "endsAt": 1798391040000
+      },
+      "cleared": false,
+      "opacity": 0.8
+    }
+  ],
+  "screens": [
+    {
+      "id": "screen-1",
+      "name": "Main",
+      "layout": "full",
+      "status": "live",
+      "preview": "live",
+      "label": "Amazing grace! How sweet the sound\nThat saved a wretch like me!"
+    },
+    {
+      "id": "screen-2",
+      "name": "Band",
+      "layout": "stage",
+      "status": "live",
+      "preview": "private",
+      "label": "Amazing grace! How sweet the sound\nThat saved a wretch like me!"
+    },
+    {
+      "id": "screen-3",
+      "name": "Livestream",
+      "layout": "stream",
+      "status": "stopped",
+      "preview": "off",
+      "label": "Amazing grace! How sweet the sound\nThat saved a wretch like me!"
+    }
+  ],
+  "video": null,
+  "music": {
+    "itemId": "media-4",
+    "slideId": "media-4-1",
+    "title": "Walk-in music",
+    "duration": 184.5,
+    "queued": false,
+    "clock": {
+      "playing": true,
+      "startAt": 1798390710000,
+      "loop": true
+    },
+    "fadeAt": 1798390799000
+  },
+  "stageMessage": {
+    "text": "Two more minutes",
+    "screenId": "screen-2",
+    "until": 1798390830000
+  },
+  "macroRun": {
+    "macroId": "macro-1",
+    "name": "Start the sermon",
+    "resumeAt": 1798390805000,
+    "next": "Clear the overlay"
+  }
+}

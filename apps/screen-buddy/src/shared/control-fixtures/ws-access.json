@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "revision": 1798389600042,
+  "ts": 1798390800000,
+  "type": "access",
+  "data": {
+    "scopes": [
+      "read",
+      "live",
+      "edit"
+    ]
+  }
+}
