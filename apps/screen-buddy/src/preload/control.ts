@@ -39,6 +39,8 @@ contextBridge.exposeInMainWorld('media', {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   background: (itemId: string | undefined, confirmed: boolean, dim: number): Promise<ActionResult> => ipcRenderer.invoke('media:background', itemId, confirmed, dim) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  logo: (): Promise<ActionResult> => ipcRenderer.invoke('media:logo') as Promise<ActionResult>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   tone: (play: boolean): Promise<ActionResult> => ipcRenderer.invoke('audio:tone', play) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   audioView: (): Promise<AudioView> => ipcRenderer.invoke('audio:view') as Promise<AudioView>,
@@ -86,7 +88,7 @@ contextBridge.exposeInMainWorld('scripture', {
 
 // The service file: the page asks, main shows the native pickers and writes (13.11). Answers to the control window's questions go back by id.
 contextBridge.exposeInMainWorld('files', {
-  command: (command: 'save' | 'saveAs' | 'open' | 'create'): Promise<void> => ipcRenderer.invoke('file:command', command).then(() => undefined),
+  command: (command: 'save' | 'saveAs' | 'open' | 'create' | 'sample'): Promise<void> => ipcRenderer.invoke('file:command', command).then(() => undefined),
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   saveTemplate: (name: string): Promise<ActionResult> => ipcRenderer.invoke('template:save', name) as Promise<ActionResult>,
   createFromTemplate: (name: string): Promise<void> => ipcRenderer.invoke('template:create', name).then(() => undefined),

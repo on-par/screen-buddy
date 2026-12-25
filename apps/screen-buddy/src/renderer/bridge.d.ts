@@ -44,6 +44,8 @@ declare global {
       dropOnSlide(file: File, itemId: string, slideId: string, confirmed: boolean): Promise<ActionResult>
       /** Opens the native picker for a song override or the service default. */
       background(itemId: string | undefined, confirmed: boolean, dim: number): Promise<ActionResult>
+      /** Opens the native picker for the image the Logo hold shows. */
+      logo(): Promise<ActionResult>
       tone(play: boolean): Promise<ActionResult>
       audioView(): Promise<AudioView>
       onAudioView(listener: (view: AudioView) => void): void
@@ -93,9 +95,9 @@ declare global {
     songs: { pick(): Promise<SongFiles | null> }
     /** Scripture (control window): the passage as slides, or why it could not be found. Changes nothing. */
     scripture: { find(reference: string): Promise<Passage | string> }
-    /** The service file (control window): ⌘S, Save as, ⌘O, ⌘N, and answers to the open question. */
+    /** The service file (control window): ⌘S, Save as, ⌘O, ⌘N, the sample, and answers to the open question. */
     files: {
-      command(command: 'save' | 'saveAs' | 'open' | 'create'): Promise<void>
+      command(command: 'save' | 'saveAs' | 'open' | 'create' | 'sample'): Promise<void>
       /** Saves the service as a named template; main asks first if the name is taken. */
       saveTemplate(name: string): Promise<ActionResult>
       /** Starts a new service from a template, with the same questions as ⌘N. */

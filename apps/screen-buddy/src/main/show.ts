@@ -6,6 +6,7 @@ import { keepArrangement } from '../shared/lyrics'
 import { graphicFor, isGraphicAction, pauseCountdown, saveLowerThird } from './graphics'
 import { isLowerThird } from './overlays'
 import { isOpacity, screenNameError } from '../shared/model'
+import type { Hold, Logo } from '../shared/hold'
 import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, LowerThird, SavedLowerThird, Screen, ScreenStatus, Service, Slide } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { songIdentity, keepBackgrounds, catalogSong, copySong, countdownTime, insertAfter, keepsLines, librarySlides, sameSplit, songFromLyrics, withoutSlide, withSlideLines, withSlides } from './songs'
@@ -21,6 +22,8 @@ import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
 import { EXTENSION, fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
 import { emptyService, serviceFromTemplate } from './songs'
+import { sampleService } from './sample-service'
+import { isLogo } from './hold'
 import type { SpellingPlace } from '../shared/check-service'
 import { fixSpelling, isFixAction, liveWords } from './spelling-texts'
 import { wordKey } from '../shared/spelling'
@@ -65,6 +68,10 @@ export interface ShowState {
   appStyle: LyricStyle
   /** The live video cue's clock, if one is live (A3). */
   video: VideoPlayback | null
+  /** What covers the audience screens, if anything; never saved. */
+  hold: Hold | null
+  /** The logo image for this Mac (Settings). */
+  logo: Logo | null
   /** The background that returns when the shown slide's own media is taken off (runtime only). */
   backgroundUnder?: BackgroundSpec | null
   /** The music bed: it plays on while cues change. */
@@ -130,6 +137,8 @@ export function initialState(service: Service, world: World, now: number, appSty
     video: null,
     music: null,
     review: null,
+    hold: null,
+    logo: null,
     stageMessage: null,
   }
 }
@@ -306,6 +315,8 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   set_layer_opacity: a => LAYER_KINDS.includes(a.layer) && isOpacity(a.opacity),
   restore_layer: (a) => LAYER_KINDS.includes(a['layer']),
   clear_all: () => true,
+  set_hold: a => a['hold'] === null || a['hold'] === 'black' || a['hold'] === 'logo',
+  set_logo: a => a['file'] === null || isLogo(a['file']),
 
   add_countdown: (a) => isText(a['title']) && (a['after'] === undefined || isText(a['after'])),
   add_text_item: (a) => isText(a['title']) && isText(a['text']) && (a['after'] === undefined || isText(a['after'])),
@@ -340,7 +351,8 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   set_lyric_style: isStyleAction,
   reset_lyric_style: isStyleAction,
   apply_style_to_all_songs: isStyleAction,
-  create_service: (a) => isText(a['name']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean'),
+  create_service: (a) => isText(a['name']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean') &&
+    (a['sample'] === undefined || typeof a['sample'] === 'boolean'),
   open_service: (a) => isText(a['path']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean') &&
     (a['template'] === undefined || typeof a['template'] === 'boolean'),
   ...MEDIA_SHAPES,
@@ -610,7 +622,7 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
         ? applyMedia(live, { type: 'play_video' }, now) : { ok: true, state: live }
     }
     case 'end_show': {
-      const stopped = { ...state, onAir: false, outputStatus: {} }
+      const stopped = { ...state, onAir: false, outputStatus: {}, hold: null }
       return state.video?.playing && isAudioCue(state.service, state.video)
         ? applyMedia(stopped, { type: 'pause_video' }, now) : { ok: true, state: stopped }
     }
@@ -652,6 +664,14 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       return pauseOnClear(setCleared(state, [action.layer], action.type === 'clear_layer', now), action.type === 'clear_layer' && action.layer === 'slide', now)
     case 'clear_all':
       return pauseOnClear(setCleared(state, ['background', 'slide', 'lowerThird', 'overlay'], true, now), true, now)
+    case 'set_hold':
+      if (action.hold === 'logo' && !state.logo) return fail('Choose a logo in Settings first.')
+      return { ok: true, state: { ...state, hold: action.hold } }
+    case 'set_logo': {
+      if (state.hold === 'logo' && state.onAir) return fail('Turn Logo off before changing the image.')
+      const logo = action.file && { ...action.file, chosenAt: now }
+      return { ok: true, state: { ...state, logo, hold: !logo && state.hold === 'logo' ? null : state.hold } }
+    }
     case 'add_countdown': {
       const time = countdownTime(action.seconds, action.until)
       if (!time) return fail('Choose a duration or a time.')
@@ -766,7 +786,8 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
 function replaceService(state: ShowState, action: Extract<Action, { type: 'create_service' | 'open_service' }> | ImportPresentation, now: number, open: OpenFile): Applied {
   if (state.onAir) return fail('End the show before opening another service.')
   if (!action.discard && isDirty(state)) return fail('This service has unsaved changes.')
-  let opened: Opened = { service: { ...emptyService(), name: action.type === 'create_service' && action.name.trim() || 'Untitled service' }, extra: {} }
+  const sample = action.type === 'create_service' && action.sample === true
+  let opened: Opened = { service: { ...(sample ? sampleService() : emptyService()), name: action.type === 'create_service' && action.name.trim() || 'Untitled service' }, extra: {} }
   // The file the new service belongs to: a service started from a template has none yet, so saving asks where.
   let path = action.type === 'open_service' ? action.path : null
   if (action instanceof ImportPresentation) opened = { service: action.service, extra: {} }
@@ -779,7 +800,9 @@ function replaceService(state: ShowState, action: Extract<Action, { type: 'creat
       path = null
     }
   }
-  const base = initialState(opened.service, state.world, now, state.appStyle, state.screens, state.library, state.lowerThirds)
+  const fresh = initialState(opened.service, state.world, now, state.appStyle, state.screens, state.library, state.lowerThirds)
+  const first = sample ? stepCue(fresh.service, null, 1) : null
+  const base = first ? goToCue(fresh, first, now) : fresh
   return {
     ok: true,
     state: {
@@ -789,6 +812,7 @@ function replaceService(state: ShowState, action: Extract<Action, { type: 'creat
       nextScreen: state.nextScreen,
       notice: state.notice,
       ask: state.ask,
+      logo: state.logo,
       templates: state.templates,
       recent: path === null ? state.recent : [path, ...state.recent.filter((p) => p !== path)].slice(0, 10),
       file: { path, saved: action instanceof ImportPresentation ? '' : fileText(base.service, path, opened.extra), extra: opened.extra },

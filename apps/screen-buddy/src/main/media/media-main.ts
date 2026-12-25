@@ -68,7 +68,7 @@ const readable = async (path: string) => {
 
 export function startMedia(control: BrowserWindow, show: Show): { check: CheckPorts['media']; stop: () => void } {
   const probing = new Set<string>()
-  const allowed = (path: string) => probing.has(path) || referencedPaths(show.state().service).has(path)
+  const allowed = (path: string) => probing.has(path) || path === show.state().logo?.path || referencedPaths(show.state().service).has(path)
 
   protocol.handle(MEDIA_SCHEME, async (request) => {
     if (request.url === toneUrl) return toneResponse(request.headers.get('range'))
@@ -309,6 +309,16 @@ export function startMedia(control: BrowserWindow, show: Show): { check: CheckPo
       const set = show.act(itemId === undefined ? { type: 'set_default_background', spec } : { type: 'set_item_background', itemId, spec })
       return set.ok ? show.act({ ...action, type: 'add_to_bin' }) : set
     })
+  })
+  // Settings > Logo: the native picker names the file; the page can only ask, or take the logo away.
+  ipcMain.handle('media:logo', async (event) => {
+    if (!isControl(event)) return denied
+    const result = await dialog.showOpenDialog(control, {
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: extensions.filter(ext => contentType(ext).startsWith('image/')) }],
+    })
+    return importFile(result.canceled ? null : (result.filePaths[0] ?? null), ({ file }) =>
+      file.kind === 'image' ? show.act({ type: 'set_logo', file }) : { ok: false, error: 'Choose an image for the logo.' })
   })
   ipcMain.handle('audio:tone', (event, play: unknown): ActionResult => {
     if (!isControl(event) || typeof play !== 'boolean') return denied

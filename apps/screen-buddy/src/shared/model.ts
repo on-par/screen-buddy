@@ -1,4 +1,5 @@
 import type { LyricStyle, ResolvedStyle } from './style'
+import type { Hold } from './hold'
 import type { StageFields } from './stage'
 import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
 import type { SpellingFix } from './check-service'
@@ -213,6 +214,9 @@ export type Action =
   | { type: 'set_layer_opacity'; layer: LayerKind; opacity: number }
   | { type: 'restore_layer'; layer: LayerKind }
   | { type: 'clear_all' }
+  /** Covers the audience (Full) screens with Black or the logo; null lets go. The show behind it does not change. */
+  | { type: 'set_hold'; hold: Hold | null }
+  | { type: 'set_logo'; file: FileRef | null }
   | { type: 'add_library_song'; libraryId: string }
   | { type: 'add_song_from_lyrics'; title: string; lyrics: string; linesPerSlide?: 1 | 2 | 3 | 4; after?: string }
   /** Adds songs to the library only; the service stays as it is. A song already there word for word is left alone. */
@@ -244,8 +248,11 @@ export type Action =
   | { type: 'set_lyric_style'; scope: StyleScope; itemId?: string; style: LyricStyle }
   | { type: 'reset_lyric_style'; scope: StyleScope; itemId?: string; fields?: (keyof LyricStyle)[] }
   | { type: 'apply_style_to_all_songs'; from: StyleScope; itemId?: string }
-  /** Spec 10.6: refused while on air, and with unsaved changes unless `discard` is true. */
-  | { type: 'create_service'; name: string; discard?: boolean }
+  /**
+   * Spec 10.6: refused while on air, and with unsaved changes unless `discard` is true.
+   * `sample` fills the new service with the sample Sunday and previews its first slide.
+   */
+  | { type: 'create_service'; name: string; discard?: boolean; sample?: boolean }
   /** `template` starts a new, unsaved service from the file and leaves the file alone. */
   | { type: 'open_service'; path: string; discard?: boolean; template?: boolean }
   | MediaAction
@@ -279,6 +286,9 @@ export interface Snapshot {
   clockOffset?: number
   stage?: StagePicture
   layers: SnapshotLayer[]
+  /** The audience sees Black or `logo` instead of `layers` (hold.ts). */
+  hold?: Hold
+  logo?: MediaSnapshotLayer
   transition: { kind: 'cut' } | { kind: 'fade'; seconds: number }
   /** When this content takes effect (ms since epoch). */
   at: number

@@ -1,6 +1,7 @@
 import type { Action, LayerKind } from './model'
 
 import { positionAt } from './media'
+import { toggleHold, type Hold } from './hold'
 import type { VideoView } from './view'
 
 export interface KeyPress {
@@ -23,8 +24,9 @@ export const toggle = (layer: LayerKind, layers: { kind: LayerKind; cleared: boo
 /**
  * Show-view shortcuts (spec 15): Space/→ Next, ← Prev, F1 to F4 (or ⌘⌥1 to ⌘⌥4) clear Background, Slide,
  * Lower third and Overlay (press again to restore), Esc clears all.
+ * B and L hold the audience on Black or Logo (press again to let go).
  */
-export function keyAction(press: KeyPress, layers: { kind: LayerKind; cleared: boolean }[], video?: VideoView | null, now = Date.now()): Action | null {
+export function keyAction(press: KeyPress, layers: { kind: LayerKind; cleared: boolean }[], video?: VideoView | null, now = Date.now(), hold: Hold | null = null): Action | null {
   if (press.metaKey && press.altKey) {
     const layer = FKEY_LAYERS[press.code.replace('Digit', 'F')]
     return layer ? toggle(layer, layers) : null
@@ -41,6 +43,12 @@ export function keyAction(press: KeyPress, layers: { kind: LayerKind; cleared: b
     }
     if (press.shiftKey && press.key === 'ArrowRight') return { type: 'seek_video', seconds: position + 5 }
     if (press.shiftKey && press.key === 'ArrowLeft') return { type: 'seek_video', seconds: position - 5 }
+  }
+  switch (press.key.toLowerCase()) {
+    case 'b':
+      return toggleHold('black', hold)
+    case 'l':
+      return toggleHold('logo', hold)
   }
   switch (press.key) {
     case ' ':

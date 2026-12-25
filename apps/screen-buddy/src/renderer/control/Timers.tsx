@@ -50,7 +50,7 @@ export function Timers({ view }: { view: ControlView }) {
   return (
     <div className="anchor">
       <button type="button" className="btn timer-toggle" aria-haspopup="dialog" aria-expanded={open}
-        aria-label={time ? 'Timers · ' + time : 'Timers'} title="Timers"
+        aria-label={time ? 'Timers · ' + time : 'Timers'} title="Start or pause a countdown"
         data-muted={hidden || paused} data-finished={finished}
         onClick={() => { setError(''); setOpen(!open) }}>
         {time ? <span>{paused ? 'Ⅱ ' : ''}{time}</span> : 'Timers'}

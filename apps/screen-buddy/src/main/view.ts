@@ -1,4 +1,4 @@
-import { clockText } from '../shared/media'
+import { clockText, mediaUrl } from '../shared/media'
 import type { Item, Layer, LayerKind, Snapshot, SnapshotLayer, SongItem, TextItem } from '../shared/model'
 import type { ControlView, ItemView, LayerView, ScreenView } from '../shared/view'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
@@ -9,6 +9,7 @@ import { backgroundFor, mediaLayer, mediaOf, slideLines, THEME_BACKGROUND } from
 import { backgroundText, mediaLayerText, videoView } from './media/media-view'
 import { musicView } from './media/music'
 import { styleOf } from './styling'
+import { withHold } from './hold'
 import { overlayPuck } from './overlays'
 
 const LAYER_TEXT: Record<LayerKind, { name: string; key: string; hint: string }> = {
@@ -66,6 +67,7 @@ function screenView(state: ShowState, snapshot: Snapshot, screen: ShowState['scr
         ? 'Lost'
         : `${target.displayKey.label} · ${target.displayKey.width}×${target.displayKey.height}`
   const slide = snapshot.layers.find((l) => l.kind === 'slide')
+  const held = snapshot.hold && { black: 'Black', logo: 'Logo' }[snapshot.hold]
   return {
     id: screen.id,
     name: screen.name,
@@ -74,11 +76,11 @@ function screenView(state: ShowState, snapshot: Snapshot, screen: ShowState['scr
     stage: fieldsOf(screen),
     carries: layersFor(screen.layout),
     status,
-    subtitle: { opening: 'Opening…', error: "Couldn't open output", missing: 'Display not found', ready: 'Ready', live: 'Live', lost: 'Display unplugged' }[status],
+    subtitle: held && (status === 'live' || status === 'ready') ? `${held} is on` : { opening: 'Opening…', error: "Couldn't open output", missing: 'Display not found', ready: 'Ready', live: 'Live', lost: 'Display unplugged' }[status],
     port,
     lastSeenAt: state.lostSince[screen.id] ?? null,
     snapshot,
-    label: slide ? slide.lines.join('\n') : snapshot.layers.length ? 'Background only' : 'Nothing live',
+    label: held ?? (slide ? slide.lines.join('\n') : snapshot.layers.length ? 'Background only' : 'Nothing live'),
   }
 }
 
@@ -130,7 +132,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const selected = service.items.find(item => item.id === state.selectedItemId)
   const own = selected?.kind === 'song' && selected.background ? backgroundFor(service, selected) : undefined
   const standard = service.defaultBackground ?? THEME_BACKGROUND
-  const snapshot = snapshotOf(service, state.changedAt, state.appStyle, state.video, clockOffset)
+  const snapshot = withHold(snapshotOf(service, state.changedAt, state.appStyle, state.video, clockOffset), state)
   const next = stepCue(service, state.selectedItemId, 1)
   const screens = state.screens.map((s) => screenView(state, screenSnapshot(state, snapshot, next, s), s))
   const lostCount = screens.filter((s) => s.status === 'lost').length
@@ -190,6 +192,8 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
         : null,
     transition: service.transition,
     onAir: state.onAir,
+    hold: state.hold,
+    logo: state.logo && { name: state.logo.name, url: mediaUrl(state.logo.path, state.logo.chosenAt) },
     layers: DOCK_ORDER.flatMap((kind) => service.layers.filter((l) => l.kind === kind)).map((l) => layerView(state, l, clockOffset)),
     screens,
     displays: state.world.displays

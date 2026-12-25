@@ -1,6 +1,7 @@
 import { MusicToggle } from './MusicBar'
 import { useEffect, useRef, useState } from 'react'
 import { AUDIO_ON_SLIDE } from '../../shared/media'
+import { hint } from '../../shared/shortcuts'
 import type { ControlView, CueView, ItemView } from '../../shared/view'
 import { carries, PICTURE_DRAG, SOUND_DRAG } from './media-drag'
 import { MediaThumbnail } from './MediaThumbnail'
@@ -131,7 +132,7 @@ export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onPas
           <span className="mono">Next</span>
           <span className="text">{view.next ? view.next.lines.join(' ') || view.next.section : 'End of service'}</span>
         </div>
-        <button type="button" className="btn" aria-pressed={mediaOpen} title="Show or hide the media bin (⇧⌘M)" onClick={onMedia}>Media</button>
+        <button type="button" className="btn" aria-pressed={mediaOpen} title={hint('media', 'Show or hide the media bin')} onClick={onMedia}>Media</button>
       </header>
       {!view.items.length && (
         <div className="rail-empty">

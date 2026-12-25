@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Ref
 import type { AudioView } from '../../shared/audio'
 import { blocking, FINDING_GROUPS, firstFixes, type CheckView, type Finding, type FindingGroup } from '../../shared/check-service'
 import type { Action, ActionResult } from '../../shared/model'
+import { hint } from '../../shared/shortcuts'
 import type { ControlView } from '../../shared/view'
 import { warn } from '../../shared/warn'
 import { runCheck, useCheck } from './check'
@@ -29,7 +30,7 @@ function releaseClicked({ detail, target }: MouseEvent) {
 export function CheckButton({ open, onClick }: { open: boolean; onClick: () => void }) {
   const count = useCheck()?.findings.length ?? 0
   return (
-    <button type="button" className="btn icon check-button" title="Check service (⇧⌘K)" aria-pressed={open}
+    <button type="button" className="btn icon check-button" title={hint('check')} aria-pressed={open}
       aria-label={count ? `Check service, ${things(count)} to check` : 'Check service'} onClick={(event) => {
         releaseClicked(event)
         onClick()

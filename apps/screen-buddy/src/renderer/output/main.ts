@@ -2,6 +2,7 @@
 import '@fontsource-variable/inter'
 import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/geist-mono'
+import { drawn } from '../../shared/hold'
 import { leavesStage } from '../../shared/playback'
 import { transitionFrame } from '../../shared/transition'
 import type { Snapshot } from '../../shared/model'
@@ -62,18 +63,20 @@ if (compositor) {
     media.update(visible, now)
     const step = media.loadStep(snapshot, now)
     if (step !== 'hold' || leavesStage(shown, snapshot)) shown = visible
+    // A hold cuts in at once; the show carries on, loaded and in time, behind it.
+    const front = snapshot.hold ? drawn(snapshot) : shown
     const width = Math.round(canvas.clientWidth * devicePixelRatio)
     const height = Math.round(canvas.clientHeight * devicePixelRatio)
-    const drawn = compositor.draw(shown, width, height, ms / 1000)
+    const report = compositor.draw(front, width, height, ms / 1000)
     if (wanted !== null) {
-      capture(wanted, Boolean(shown.stage))
+      capture(wanted, Boolean(front.stage))
       wanted = null
     }
-    const layers = drawn.layers.map((l, i) => {
-      const layer = shown.layers[i]
+    const layers = report.layers.map((l, i) => {
+      const layer = front.layers[i]
       return layer?.kind === 'media' && layer.media.kind === 'video' ? { ...l, video: media.status(layer.media, now) } : l
     })
-    const drawnFrame = { layers, ...(drawn.stage && { stage: drawn.stage }) }
+    const drawnFrame = { layers, ...(report.stage && { stage: report.stage }) }
     const key = JSON.stringify(drawnFrame)
     if (key !== reported) {
       reported = key

@@ -6,13 +6,14 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isOpacity, type Item, type MediaRef, type SavedLowerThird, type Screen, type Service, type SongItem } from '../shared/model'
 import { isPageNumber } from '../shared/deck'
-import { isVideoEnd, type MediaItem } from '../shared/media'
+import { isVideoEnd, type FileRef, type MediaItem } from '../shared/media'
 import { isStageFields } from '../shared/stage'
 import { parseStyle, type LyricStyle } from '../shared/style'
 import { isBinMedia, isFile, isSpec } from './media/media-show'
 import { isLowerThird } from './overlays'
 import type { ShowState } from './show'
 import { countdownTime, emptyService } from './songs'
+import { isLogo } from './hold'
 import { warn } from '../shared/warn'
 
 const VERSION = 1
@@ -178,19 +179,21 @@ function readLowerThirds(value: unknown): SavedLowerThird[] {
   return []
 }
 
-/** workspace.json: the screens, the all-songs style, the recent service files and the saved lower thirds. A part that does not check out is dropped. */
-function readWorkspace(path: string): { screens: Screen[]; appStyle: LyricStyle | null; recent: string[]; lowerThirds: SavedLowerThird[] } {
-  const empty = { screens: [], appStyle: null, recent: [], lowerThirds: [] }
+/** workspace.json: the screens, the all-songs style, the recent service files, the logo and the saved lower thirds. A part that does not check out is dropped. */
+function readWorkspace(path: string): { screens: Screen[]; appStyle: LyricStyle | null; recent: string[]; logo: FileRef | null; lowerThirds: SavedLowerThird[] } {
+  const empty = { screens: [], appStyle: null, recent: [], logo: null, lowerThirds: [] }
   if (!existsSync(path)) return empty
   try {
     const data: unknown = JSON.parse(readFileSync(path, 'utf8'))
     if (!isRecord(data)) return empty
-    const { appStyle, recentServices } = data
+    const { appStyle, recentServices, logo } = data
+    if (logo !== undefined && logo !== null && !isLogo(logo)) console.warn('[screen-buddy] workspace-read failed code=BAD_LOGO')
     if (!isStyle(appStyle)) console.warn('[screen-buddy] workspace-read failed code=BAD_STYLE')
     return {
       screens: readScreens(data),
       appStyle: appStyle !== undefined && isStyle(appStyle) ? appStyle : null,
       recent: isTextList(recentServices) ? recentServices : [],
+      logo: isLogo(logo) ? logo : null,
       lowerThirds: readLowerThirds(data['lowerThirds']),
     }
   } catch (error) {
@@ -231,6 +234,8 @@ export interface Workspace {
   appStyle: LyricStyle
   /** Service files opened or saved, newest first (spec 16 `recentServices`). */
   recent: string[]
+  /** The image the Logo hold shows. */
+  logo: FileRef | null
   lowerThirds: SavedLowerThird[]
   /**
    * The service an older build kept in service.json, read once: the file is then renamed `service.json.old`
@@ -265,11 +270,12 @@ export function workspaceFiles(folder: string): Workspace {
     return legacy
   }
   const appStyle = read.appStyle ?? readLegacy()?.appStyle ?? {}
-  let previous = { screens: read.screens, appStyle, recent: read.recent, lowerThirds: read.lowerThirds }
+  let previous = { screens: read.screens, appStyle, recent: read.recent, logo: read.logo, lowerThirds: read.lowerThirds }
   return {
     screens: read.screens,
     appStyle,
     recent: read.recent,
+    logo: read.logo,
     lowerThirds: read.lowerThirds,
     library: library ?? [],
     legacy: () => readLegacy()?.service ?? null,
@@ -282,10 +288,10 @@ export function workspaceFiles(folder: string): Workspace {
           warn('library-write', error)
         }
       }
-      const next = { screens: state.screens, appStyle: state.appStyle, recent: state.recent, lowerThirds: state.lowerThirds }
-      if (next.screens === previous.screens && next.appStyle === previous.appStyle && next.recent === previous.recent && next.lowerThirds === previous.lowerThirds) return
+      const next = { screens: state.screens, appStyle: state.appStyle, recent: state.recent, logo: state.logo, lowerThirds: state.lowerThirds }
+      if (next.screens === previous.screens && next.appStyle === previous.appStyle && next.recent === previous.recent && next.logo === previous.logo && next.lowerThirds === previous.lowerThirds) return
       try {
-        writeAtomic(workspace, JSON.stringify({ screens: next.screens, appStyle: next.appStyle, recentServices: next.recent, lowerThirds: next.lowerThirds }, null, 2))
+        writeAtomic(workspace, JSON.stringify({ screens: next.screens, appStyle: next.appStyle, recentServices: next.recent, lowerThirds: next.lowerThirds, ...(next.logo && { logo: next.logo }) }, null, 2))
         previous = next
       } catch (error) {
         warn('workspace-write', error)
