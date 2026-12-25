@@ -103,7 +103,8 @@ export function DeckSheet({ view, name, bytes, onClose }: { view: ControlView; n
   }, [view.documentId, documentId, close])
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      // A question over the review takes Esc for itself.
+      if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return
       event.stopImmediatePropagation()
       close()
     }

@@ -196,7 +196,7 @@ function start(): void {
     return picked ? basename(picked) : null
   })
   ipcMain.handle('notes:read-picked', async (event): Promise<NotesRead> => {
-    // A PDF stays picked: the operator may try it as notes, then as finished slides.
+    // The file stays picked: the operator may try a PDF as notes, then as finished slides.
     const path = picked
     if (event.sender !== control.webContents || !path) return { ok: false, error: 'Choose a file first.' }
     try {

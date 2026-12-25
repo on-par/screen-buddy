@@ -113,7 +113,8 @@ export function useNotesReader(toast: (text: string) => void, onDeck: (name: str
         setError(null)
         setPdf({
           name: file.name,
-          notes: async () => window.notes.read(file.name, await bytes()),
+          notes: async () => checkNotesFile(file.name, file.size) === NOTES_MESSAGE.tooBig
+            ? { ok: false, error: NOTES_MESSAGE.tooBig } : window.notes.read(file.name, await bytes()),
           deck: async () => file.size > MAX_DECK_BYTES ? { ok: false, error: DECK_MESSAGE.tooBig } : { ok: true, bytes: await bytes() },
         })
         return Promise.resolve(false)

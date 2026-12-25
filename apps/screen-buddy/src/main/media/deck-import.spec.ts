@@ -155,6 +155,18 @@ describe('adding a finished PDF deck (issue 15)', () => {
     expect(picture()).toEqual(['Mercy · page 2'])
   })
 
+  it('undoes and redoes a rename while a page is on screen, but not the deck itself', async () => {
+    const { deck, ok, show, titles, picture } = setUp()
+    await deck.start()
+    await deck.page(2, png('two'))
+    await deck.add('Grace', 'text-1')
+    ok({ type: 'next' }, { type: 'rename_item', itemId: 'media-3', title: 'Mercy' }, { type: 'undo' })
+    expect(titles()).toEqual(['Welcome', 'Grace', 'Benediction'])
+    expect(picture()).toEqual(['Grace · page 2'])
+    ok({ type: 'redo' }, { type: 'undo' })
+    expect(show.act({ type: 'undo' })).toEqual({ ok: false, error: 'That item is on screen. Take another cue first.' })
+  })
+
   it('drops a page that finishes after the deck was cancelled', async () => {
     const { deck, files } = setUp()
     await deck.start()

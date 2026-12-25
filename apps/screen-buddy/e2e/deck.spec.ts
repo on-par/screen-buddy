@@ -38,6 +38,18 @@ test('a finished PDF deck: pages reviewed, reordered and added, then run on scre
   await expect(control.getByRole('status').filter({ hasText: 'Added Grace · 3 slides' })).toBeVisible()
   await expect(control.getByRole('button', { name: /^Cue / })).toHaveText([/Page 1/, /Page 3/, /Page 2/])
 
+  // Esc on a question over the review answers the question, and keeps the review.
+  await openPdf(file('Second.pdf', pdf([['Another deck']])))
+  await expect(sheet.getByRole('button', { name: 'Add 1 slide to service' })).toBeEnabled()
+  await control.keyboard.press('Meta+KeyN')
+  const question = control.locator('dialog[open]')
+  await expect(question).toBeVisible()
+  await control.keyboard.press('Escape')
+  await expect(question).toBeHidden()
+  await expect(sheet).toBeVisible()
+  await control.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+
   // Each page keeps its proportions (a Letter page here), drawn sharp enough for the screen.
   const folder = join(launched.userData, 'deck-pages')
   const sizes = readdirSync(folder).map((name) => {

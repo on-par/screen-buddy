@@ -385,7 +385,11 @@ function checkpoint(state: ShowState): ItemEditState {
 }
 
 function samePicture(current: Item, restored: Item | undefined): boolean {
-  if (current.kind === 'media') return restored?.kind === 'media' && restored.slides === current.slides
+  if (current.kind === 'media') {
+    // A deck's pages carry its title; a rename alone does not change the picture.
+    const pictures = (item: MediaItem) => JSON.stringify(retitled(item, '').slides)
+    return restored?.kind === 'media' && pictures(restored) === pictures(current)
+  }
   if (current.kind === 'countdown' || restored?.kind !== current.kind) return false
   return current.sections === restored.sections && current.style === restored.style && current.background === restored.background
 }
