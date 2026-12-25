@@ -19,6 +19,10 @@ export const DECK_MESSAGE = {
 }
 
 export const isPdf = (name: string): boolean => /\.pdf$/i.test(name)
+/** A page's number in its PDF: 1 and up. */
+export const isPageNumber = (value: unknown): value is number => Number.isInteger(value) && Number(value) > 0
+/** What a page's slide is called where a screen or the operator needs words for it. */
+export const pageName = (title: string, page: number): string => `${title} · page ${page}`
 export const deckTitle = (name: string): string => name.replace(/\.pdf$/i, '').trim() || 'Slides'
 
 /** How much to scale a page so it fits `frame` with its proportions kept. */
@@ -28,7 +32,8 @@ export const pageScale = (page: { width: number; height: number }, frame: { widt
 /** One page under review. `page` is its number in the PDF, whatever its place in the new order. */
 export interface DeckPage {
   page: number
-  state: 'reading' | 'ready' | 'unreadable'
+  /** 'damaged': it can be used, but a picture on it can't be read. */
+  state: 'reading' | 'ready' | 'damaged' | 'unreadable'
   kept: boolean
 }
 
@@ -36,8 +41,8 @@ export const deckPages = (count: number): DeckPage[] =>
   Array.from({ length: count }, (_, i) => ({ page: i + 1, state: 'reading', kept: true }))
 
 /** A page has been read. One that can't be is left out, and can't be put back. */
-export const pageRead = (pages: DeckPage[], page: number, readable: boolean): DeckPage[] =>
-  pages.map((p) => (p.page !== page ? p : readable ? { ...p, state: 'ready' } : { ...p, state: 'unreadable', kept: false }))
+export const pageRead = (pages: DeckPage[], page: number, state: 'ready' | 'damaged' | 'unreadable'): DeckPage[] =>
+  pages.map((p) => (p.page !== page ? p : { ...p, state, kept: p.kept && state !== 'unreadable' }))
 
 export const togglePage = (pages: DeckPage[], page: number): DeckPage[] =>
   pages.map((p) => (p.page === page && p.state !== 'unreadable' ? { ...p, kept: !p.kept } : p))

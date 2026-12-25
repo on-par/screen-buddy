@@ -70,13 +70,14 @@ export function DeckSheet({ view, name, bytes, onClose }: { view: ControlView; n
       setDeck(result)
       setPages(deckPages(result.pages))
       for (let page = 1; page <= result.pages; page++) {
-        const picture = await result.draw(page, THUMB).catch((e: unknown) => {
-          if (!closed()) warn(`deck-page ${page}`, e)
+        const look = async () => ({ damaged: await result.damaged(page), picture: await result.draw(page, THUMB) })
+        const drawn = await look().catch((e: unknown) => {
+          warn(`deck-page ${page}`, e)
           return null
         })
         if (closed()) return
-        if (picture) pictures.set(page, picture)
-        setPages((p) => pageRead(p, page, picture !== null))
+        if (drawn) pictures.set(page, drawn.picture)
+        setPages((p) => pageRead(p, page, !drawn ? 'unreadable' : drawn.damaged ? 'damaged' : 'ready'))
       }
     }
     read().catch((e: unknown) => {
@@ -95,6 +96,11 @@ export function DeckSheet({ view, name, bytes, onClose }: { view: ControlView; n
     window.deck.start().catch((e: unknown) => warn('deck-cancel', e))
     onClose()
   }, [onClose])
+  // The deck was reviewed for the service that was open: another one opening ends the review, as it does for notes.
+  const [documentId] = useState(view.documentId)
+  useEffect(() => {
+    if (view.documentId !== documentId) close()
+  }, [view.documentId, documentId, close])
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
@@ -108,6 +114,7 @@ export function DeckSheet({ view, name, bytes, onClose }: { view: ControlView; n
   const kept = keptPages(pages)
   const read = pages.filter((p) => p.state !== 'reading').length
   const reading = deck !== null && read < pages.length
+  const damaged = pages.filter((p) => p.state === 'damaged').map((p) => p.page)
   const unreadable = pages.filter((p) => p.state === 'unreadable').map((p) => p.page)
 
   /** Every page, full size, then one add. Null: the operator closed the sheet on the way. */
@@ -116,7 +123,7 @@ export function DeckSheet({ view, name, bytes, onClose }: { view: ControlView; n
     for (const [done, page] of kept.entries()) {
       setAdding(done)
       const picture = await from.png(page, PAGE_FRAME).catch((e: unknown) => {
-        if (open.current) warn(`deck-page ${page}`, e)
+        warn(`deck-page ${page}`, e)
         return null
       })
       if (!open.current) return null
@@ -159,6 +166,7 @@ export function DeckSheet({ view, name, bytes, onClose }: { view: ControlView; n
           </ol>
         )}
         {unreadable.length > 0 && <p className="warn-text">Left out because {unreadable.length === 1 ? 'it' : 'they'} can't be read: page {unreadable.join(', ')}.</p>}
+        {damaged.length > 0 && <p className="warn-text">A picture can't be read, so check how {damaged.length === 1 ? 'it looks' : 'they look'}: page {damaged.join(', ')}.</p>}
         {error && <p role="alert" className="warn-text">{error}</p>}
         <footer className="deck-foot">
           {deck && <>

@@ -185,6 +185,18 @@ export function mediaPool(): MediaPool {
     else if (!element.paused) element.pause()
   }
 
+  const stepOf: MediaPool['loadStep'] = (snapshot, now) => {
+    const layer = snapshot.layers.find((l) => l.kind === 'media')
+    if (layer?.kind !== 'media' || layer.media.kind === 'audio') return 'show'
+    if (layer.media.kind === 'image') {
+      const still = images.get(mediaUrl(layer.media.path))
+      return still ? loadStep(still.takenAt ?? now, now, drawable(still), still.failed) : 'hold'
+    }
+    const cue = cues.get(mediaUrl(layer.media.path))
+    if (!cue) return 'hold'
+    return loadStep(cue.takenAt ?? now, now, ready(cue.element), cue.failed)
+  }
+
   return {
     update(snapshot, now) {
       const wanted = { loops: new Set<string>(), cues: new Set<string>(), images: new Set<string>() }
@@ -225,8 +237,10 @@ export function mediaPool(): MediaPool {
         loop.close()
         loops.delete(url)
       }
+      // What is on screen stays until the picture or video taken after it can be drawn, so a take never shows a gap.
+      const holding = stepOf(snapshot, now) === 'hold'
       for (const [url, cue] of cues) {
-        if (wanted.cues.has(url)) {
+        if (holding || wanted.cues.has(url)) {
           if (!snapshot.layers.some((l) => l.kind === 'media' && mediaUrl(l.media.path) === url)) {
             cue.takenAt = null
             cue.clock = null
@@ -239,8 +253,7 @@ export function mediaPool(): MediaPool {
         cue.element.load()
         cues.delete(url)
       }
-      // The picture on screen stays until the one taken after it can be drawn, so a take never shows a gap.
-      const settled = [...wanted.images].every((url) => drawable(imageOf(url)) || imageOf(url).failed)
+      const settled = !holding && [...wanted.images].every((url) => drawable(imageOf(url)) || imageOf(url).failed)
       for (const [url, still] of images) {
         if (!wanted.images.has(url)) {
           if (settled) images.delete(url)
@@ -248,17 +261,7 @@ export function mediaPool(): MediaPool {
       }
     },
 
-    loadStep(snapshot, now) {
-      const layer = snapshot.layers.find((l) => l.kind === 'media')
-      if (layer?.kind !== 'media' || layer.media.kind === 'audio') return 'show'
-      if (layer.media.kind === 'image') {
-        const still = images.get(mediaUrl(layer.media.path))
-        return still ? loadStep(still.takenAt ?? now, now, drawable(still), still.failed) : 'hold'
-      }
-      const cue = cues.get(mediaUrl(layer.media.path))
-      if (!cue) return 'hold'
-      return loadStep(cue.takenAt ?? now, now, ready(cue.element), cue.failed)
-    },
+    loadStep: stepOf,
 
     status(ref, now) {
       const cue = cues.get(mediaUrl(ref.path))

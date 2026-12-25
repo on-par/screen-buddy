@@ -28,11 +28,18 @@ describe('a finished PDF deck under review (issue 15)', () => {
   })
 
   it('leaves out a page that cannot be read, and never puts it back', () => {
-    const read = pageRead(pageRead(deckPages(2), 1, true), 2, false)
+    const read = pageRead(pageRead(deckPages(2), 1, 'ready'), 2, 'unreadable')
     expect(read).toEqual([{ page: 1, state: 'ready', kept: true }, { page: 2, state: 'unreadable', kept: false }])
     expect(keptPages(togglePage(read, 2))).toEqual([1])
     expect(DECK_MESSAGE.cantRead(2)).toContain('Page 2')
     expect(DECK_MESSAGE.tooLong).toContain(String(MAX_DECK_PAGES))
+  })
+
+  it('keeps a page with a damaged picture until the operator leaves it out', () => {
+    const read = pageRead(deckPages(2), 2, 'damaged')
+    expect(read[1]).toEqual({ page: 2, state: 'damaged', kept: true })
+    expect(keptPages(togglePage(read, 2))).toEqual([1])
+    expect(keptPages(pageRead(togglePage(deckPages(2), 2), 2, 'ready'))).toEqual([1])
   })
 
   it('fits wide, 4:3 and tall pages in the frame with their proportions kept', () => {

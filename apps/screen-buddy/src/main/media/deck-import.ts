@@ -1,9 +1,10 @@
 // A finished PDF deck on its way into the service (issue 15). The control window draws each page; main checks the
 // pictures, keeps them in the app's data folder, and adds them all at once. Until then nothing in the service changes.
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { DECK_MESSAGE, MAX_DECK_PAGES, MAX_PAGE_BYTES } from '../../shared/deck'
+import { DECK_MESSAGE, isPageNumber, MAX_DECK_PAGES, MAX_PAGE_BYTES } from '../../shared/deck'
 import { fileRef } from '../../shared/media'
 import type { ActionResult } from '../../shared/model'
 import { warn } from '../../shared/warn'
@@ -12,7 +13,6 @@ import type { Show } from '../outputs'
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const isPicture = (value: unknown): value is Uint8Array =>
   value instanceof Uint8Array && value.byteLength <= MAX_PAGE_BYTES && PNG.equals(value.subarray(0, PNG.length))
-const isPageNumber = (value: unknown): value is number => Number.isInteger(value) && Number(value) > 0
 
 const fail = (error: string): ActionResult => ({ ok: false, error })
 
@@ -28,7 +28,13 @@ export interface DeckImport {
 export function deckImport(folder: string, show: Pick<Show, 'act' | 'state'>): DeckImport {
   // A new object for each deck, so a page that finishes late never joins the next one.
   let deck = { documentId: -1, pages: [] as { page: number; temporary: string; path: string }[] }
+  // Pages of a deck that was being added when the app last stopped: no service uses them.
+  const swept = (async () => {
+    if (!existsSync(folder)) return
+    for (const name of await readdir(folder)) if (name.endsWith('.tmp')) await rm(join(folder, name), { force: true })
+  })().catch((error: unknown) => warn('deck-cleanup', error))
   const start = async () => {
+    await swept
     const { pages } = deck
     deck = { documentId: show.state().documentId, pages: [] }
     for (const { temporary } of pages) {

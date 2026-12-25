@@ -15,6 +15,7 @@ import {
   type VideoClock,
   type VideoPlayback,
 } from '../../shared/media'
+import { isPageNumber } from '../../shared/deck'
 import { START_AHEAD_MS } from '../../shared/playback'
 import type { Cue } from '../cues'
 import type { Applied, ShowState } from '../show'
@@ -123,7 +124,7 @@ export function isSpec(value: unknown): value is BackgroundSpec {
 }
 
 const isDeckPage = (value: unknown): boolean =>
-  isRecord(value) && Number.isInteger(value['page']) && Number(value['page']) > 0 && isFile(value['file']) && value['file'].kind === 'image'
+  isRecord(value) && isPageNumber(value['page']) && isFile(value['file']) && value['file'].kind === 'image'
 
 /** The fields each media action needs; actions arrive over IPC, so none is trusted before it is checked. */
 export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, unknown>) => boolean> = {

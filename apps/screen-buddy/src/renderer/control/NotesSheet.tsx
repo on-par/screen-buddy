@@ -123,6 +123,7 @@ export function useNotesReader(toast: (text: string) => void, onDeck: (name: str
         toast(checked)
         return Promise.resolve(false)
       }
+      setPdf(null)
       return finish(file.name, async () => window.notes.read(file.name, await bytes()))
     },
   }
@@ -131,7 +132,7 @@ export function useNotesReader(toast: (text: string) => void, onDeck: (name: str
 export type NotesReader = ReturnType<typeof useNotesReader>
 
 /** What a PDF is (issue 15): its pages kept as designed, or its words taken out to edit. */
-function PdfChoice({ name, slides, notes }: { name: string; slides: () => void; notes: () => void }) {
+function PdfChoice({ name, slides, notes, other }: { name: string; slides: () => void; notes: () => void; other: () => void }) {
   return (
     <div className="pdf-choice" role="group" aria-label="How to bring in this PDF">
       <p>How should <strong>{name}</strong> come in?</p>
@@ -143,6 +144,7 @@ function PdfChoice({ name, slides, notes }: { name: string; slides: () => void; 
         <strong>As notes</strong>
         <span className="mute">Takes out the words so you can turn them into slides in your own style. The PDF's design is not kept.</span>
       </button>
+      <button type="button" className="btn" onClick={other}>Use something else</button>
     </div>
   )
 }
@@ -181,7 +183,7 @@ export function ImportBox({ reader, onClose }: { reader: NotesReader; onClose: (
             <div className="skeletons">{[0, 1, 2].map((n) => <span key={n} className="skeleton" />)}</div>
           </div>
         ) : reader.pdf ? (
-          <PdfChoice name={reader.pdf.name} slides={() => void reader.asDeck().then((ok) => ok && onClose())} notes={() => void reader.asNotes().then((ok) => ok && onClose())} />
+          <PdfChoice name={reader.pdf.name} slides={() => void reader.asDeck().then((ok) => ok && onClose())} notes={() => void reader.asNotes().then((ok) => ok && onClose())} other={reader.cancel} />
         ) : tab === 'file' ? (
           <div className="drop-zone">
             <span>Drop a file here, or paste your notes</span>

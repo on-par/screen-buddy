@@ -1,6 +1,6 @@
 // Draws a finished PDF's pages with pdf.js (issue 15). Loaded only when a deck is opened. The PDF is parsed in a worker,
 // from bytes; the fonts, character maps and decoders it may need ship with the app, so nothing is fetched from outside.
-import { getDocument, PasswordException, PDFWorker } from 'pdfjs-dist'
+import { getDocument, OPS, PasswordException, PDFWorker } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url&no-inline'
 import { DECK_MESSAGE, MAX_DECK_PAGES, pageScale } from '../../shared/deck'
 import { warn } from '../../shared/warn'
@@ -8,8 +8,8 @@ import { warn } from '../../shared/warn'
 const assets = new Map(
   Object.entries(import.meta.glob<string>(
     [
-      '../../../../../node_modules/pdfjs-dist/{cmaps,iccs,standard_fonts}/*.{bcmap,icc,pfb,ttf}',
-      '../../../../../node_modules/pdfjs-dist/wasm/{jbig2,openjpeg,qcms_bg}.wasm',
+      '../../../../../node_modules/pdfjs-dist/{cmaps,standard_fonts}/*.{bcmap,pfb,ttf}',
+      '../../../../../node_modules/pdfjs-dist/wasm/{jbig2,openjpeg}.wasm',
     ],
     { query: '?url&no-inline', import: 'default', eager: true },
   )).map(([path, url]) => [path.split('/').at(-1) ?? path, url]),
@@ -28,6 +28,8 @@ export interface Deck {
   pages: number
   /** One page as a picture that fits `frame`, on white, as it would print. Rejects when the page can't be read. */
   draw(page: number, frame: { width: number; height: number }): Promise<HTMLCanvasElement>
+  /** True when a picture on the page can't be read: pdf.js leaves it blank and carries on. Ask before `draw`. */
+  damaged(page: number): Promise<boolean>
   /** The same page as PNG bytes. One call at a time. */
   png(page: number, frame: { width: number; height: number }): Promise<Uint8Array>
   close(): void
@@ -40,6 +42,10 @@ export async function openDeck(bytes: Uint8Array): Promise<Deck | { error: strin
   // Every page is read back as a picture, so drawing it off the GPU is quicker and leaves the GPU to the screens.
   const task = getDocument({ data: bytes, worker, BinaryDataFactory: Assets, useWorkerFetch: false, enableHWA: false, verbosity: 0 })
   const encoder = new Worker(new URL('./png-worker.ts', import.meta.url), { type: 'module' })
+  const broken = new Promise<never>((_resolve, reject) => {
+    encoder.addEventListener('error', () => reject(new DOMException('No encoder', 'EncodingError')), { once: true })
+  })
+  broken.catch((error: unknown) => warn('deck-encoder', error))
   const close = () => {
     encoder.terminate()
     task.destroy()
@@ -70,13 +76,25 @@ export async function openDeck(bytes: Uint8Array): Promise<Deck | { error: strin
       pages: pdf.numPages,
       close,
       draw,
+      async damaged(number) {
+        const page = await pdf.getPage(number)
+        const { fnArray, argsArray } = await page.getOperatorList({ intent: 'print' })
+        for (const [i, fn] of fnArray.entries()) {
+          if (fn !== OPS.paintImageXObject && fn !== OPS.paintImageXObjectRepeat) continue
+          const args: unknown = argsArray[i]
+          const id = String(Array.isArray(args) ? args[0] : args)
+          // pdf.js keeps a picture that several pages share under a g_ name, apart from the page's own.
+          const objects = id.startsWith('g_') ? page.commonObjs : page.objs
+          if (await new Promise((resolve) => { objects.get(id, resolve) }) === null) return true
+        }
+        return false
+      },
       async png(number, frame) {
         const picture = await createImageBitmap(await draw(number, frame))
-        const encoded = await new Promise<ArrayBuffer | null>((resolve, reject) => {
+        const encoded = await Promise.race([broken, new Promise<ArrayBuffer | null>((resolve) => {
           encoder.addEventListener('message', (event: MessageEvent<ArrayBuffer | null>) => resolve(event.data), { once: true })
-          encoder.addEventListener('error', () => reject(new DOMException('No encoder', 'EncodingError')), { once: true })
           encoder.postMessage(picture, [picture])
-        })
+        })])
         if (!encoded) throw new DOMException('No picture', 'EncodingError')
         return new Uint8Array(encoded)
       },

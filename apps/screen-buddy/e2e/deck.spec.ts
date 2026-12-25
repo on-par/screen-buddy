@@ -70,3 +70,35 @@ test('a broken PDF says so and adds nothing; the same PDF can come in as notes i
   await control.getByRole('button', { name: /^As notes/ }).click()
   await expect(control.getByRole('dialog', { name: 'Review notes' }).getByText('Grace is not earned.').first()).toBeVisible()
 })
+
+test('a PDF refused as notes gives way to another file, and a page with a damaged picture is pointed out (issue 15)', async () => {
+  launched = await launch()
+  const { control } = launched
+  await pickNext(launched, 'open', file('Scan.pdf', pdf([[]])))
+  await control.keyboard.press('Meta+Shift+KeyI')
+  await control.getByRole('button', { name: 'Choose file…' }).click()
+  await control.getByRole('button', { name: /^As notes/ }).click()
+  await expect(control.getByRole('alert')).toBeVisible()
+  await control.getByRole('button', { name: 'Use something else' }).click()
+  await expect(control.getByRole('alert')).toBeHidden()
+
+  // One page that is a picture, whose JPEG data is not a JPEG.
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 960 540] /Resources << /XObject << /I 5 0 R >> >> /Contents 4 0 R >>',
+    '<< /Length 28 >>\nstream\nq 960 0 0 540 0 0 cm /I Do Q\nendstream',
+    '<< /Type /XObject /Subtype /Image /Width 960 /Height 540 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length 6 >>\nstream\nbroken\nendstream',
+  ]
+  const damaged = `%PDF-1.4\n${objects.map((o, i) => `${i + 1} 0 obj\n${o}\nendobj\n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\n%%EOF`
+  await pickNext(launched, 'open', file('Damaged.pdf', damaged))
+  await control.getByRole('button', { name: 'Choose file…' }).click()
+  await control.getByRole('button', { name: /^As finished slides/ }).click()
+  const sheet = control.getByRole('dialog', { name: 'Review slides' })
+  await expect(sheet.getByText("A picture can't be read, so check how it looks: page 1.")).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Add 1 slide to service' })).toBeEnabled()
+
+  // Another service opening ends the review: its pages were chosen for the one before.
+  await control.keyboard.press('Meta+KeyN')
+  await expect(sheet).toBeHidden()
+  await expect(control.getByRole('button', { name: /^Cue / })).toHaveCount(0)
+})

@@ -93,6 +93,8 @@ export interface ControlView {
   songBackground: { name: string; spec: BackgroundSpec } | null
   defaultBackground: { name: string; spec: BackgroundSpec }
   onScreenItem: string | null
+  /** Changes when another service opens. */
+  documentId: number
   canUndo: boolean
   canRedo: boolean
   library: { id: string; title: string; firstLine: string }[]

@@ -1,8 +1,8 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DECK_MESSAGE } from '../../shared/deck'
+import { DECK_MESSAGE, MAX_DECK_PAGES } from '../../shared/deck'
 import type { Action, DisplayInfo, Snapshot } from '../../shared/model'
 import { FakeDisplays } from '../fake-displays'
 import { runShow } from '../outputs'
@@ -100,6 +100,61 @@ describe('adding a finished PDF deck (issue 15)', () => {
     expect(titles()).toEqual(['Welcome', 'Benediction'])
   })
 
+  it('clears pages left by a deck that was being added when the app stopped, and keeps the pictures in use', async () => {
+    const { deck, folder, show, files } = setUp()
+    await deck.start()
+    await deck.page(1, png('left behind'))
+    writeFileSync(join(folder, 'used.png'), '')
+    expect(files()).toHaveLength(2)
+    await deckImport(folder, show).start()
+    expect(files()).toEqual(['used.png'])
+  })
+
+  it('adds nothing when a page is gone by the time the deck is added, and says why in the log', async () => {
+    const { deck, folder, files, titles } = setUp()
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await deck.start()
+    for (const page of [1, 2]) await deck.page(page, png(`page ${page}`))
+    for (const name of files()) rmSync(join(folder, name))
+    expect(await deck.add('Grace', null)).toEqual({ ok: false, error: DECK_MESSAGE.cantSave })
+    expect(warned.mock.calls).toEqual([['[screen-buddy] deck-add failed code=ENOENT']])
+    expect(titles()).toEqual(['Welcome', 'Benediction'])
+    // The next try starts clean.
+    expect(await deck.page(1, png('again'))).toEqual({ ok: true })
+    expect(await deck.add('Grace', null)).toEqual({ ok: true })
+    expect(titles()).toEqual(['Welcome', 'Benediction', 'Grace'])
+  })
+
+  it('adds nothing when the operator cancels while the deck is being added, and never adds a deck twice', async () => {
+    const { deck, titles } = setUp()
+    await deck.start()
+    await deck.page(1, png('one'))
+    const adding = deck.add('Grace', null)
+    await deck.start()
+    expect(await adding).toEqual({ ok: false, error: 'Import cancelled.' })
+    expect(titles()).toEqual(['Welcome', 'Benediction'])
+    await deck.page(1, png('one'))
+    await deck.add('Grace', null)
+    expect(await deck.add('Grace', null)).toMatchObject({ ok: false })
+    expect(titles()).toEqual(['Welcome', 'Benediction', 'Grace'])
+  })
+
+  it('takes no more pages than a deck can have', async () => {
+    const { deck } = setUp()
+    await deck.start()
+    for (let page = 1; page <= MAX_DECK_PAGES; page++) expect(await deck.page(page, png('same'))).toEqual({ ok: true })
+    expect(await deck.page(MAX_DECK_PAGES + 1, png('same'))).toEqual({ ok: false, error: DECK_MESSAGE.cantSave })
+  })
+
+  it('names its pages after the item, also once it is renamed', async () => {
+    const { deck, ok, picture } = setUp()
+    await deck.start()
+    await deck.page(2, png('two'))
+    await deck.add('Grace', 'text-1')
+    ok({ type: 'rename_item', itemId: 'media-3', title: 'Mercy' }, { type: 'next' })
+    expect(picture()).toEqual(['Mercy · page 2'])
+  })
+
   it('drops a page that finishes after the deck was cancelled', async () => {
     const { deck, files } = setUp()
     await deck.start()
@@ -126,7 +181,7 @@ describe('adding a finished PDF deck (issue 15)', () => {
     const deck = deckImport(join(root, 'taken'), show)
     await deck.start()
     expect(await deck.page(1, png('one'))).toEqual({ ok: false, error: DECK_MESSAGE.cantSave })
-    expect(warned).toHaveBeenCalled()
+    expect(warned.mock.calls).toContainEqual(['[screen-buddy] deck-page failed code=EEXIST'])
     expect(titles()).toEqual(['Welcome', 'Benediction'])
   })
 
@@ -136,6 +191,7 @@ describe('adding a finished PDF deck (issue 15)', () => {
     await deck.page(1, png('one'))
     ok({ type: 'end_show' }, { type: 'create_service', name: 'Youth', discard: true })
     expect(await deck.add('Grace', null)).toEqual({ ok: false, error: 'Import cancelled because another service opened.' })
+    expect(show.view().documentId).toBe(1)
     expect(titles()).toEqual([])
     expect(show.view().items).toEqual([])
   })
