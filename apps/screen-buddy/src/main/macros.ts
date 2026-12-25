@@ -8,6 +8,7 @@ import { presetOf, STAGE_PRESETS } from '../shared/stage'
 import type { ControlView, MacroView } from '../shared/view'
 import { cuesOf } from './cues'
 import type { Applied, ShowState } from './show'
+import { scheduleItemIds, scheduleMacroIds } from '../shared/schedule'
 import { withHold } from './hold'
 import { snapshotOf } from './snapshot'
 import { fieldsOf } from './stage'
@@ -54,13 +55,14 @@ export class TimerFinished {
 const LAYER_NAMES: Record<LayerKind | 'all', string> = {
   background: 'the background', slide: 'the slide', lowerThird: 'the lower third', overlay: 'the overlay', all: 'everything',
 }
-const quoted = (name: string) => `“${name}”`
+export const quoted = (name: string) => `“${name}”`
 const overlayOf = (service: Service) => service.layers.find((l) => l.kind === 'overlay')?.content ?? null
 const itemTitle = (service: Service, id: string) => service.items.find((i) => i.id === id)?.title
 
 export function stepText(step: MacroStep, service: Service): string {
   switch (step.do) {
     case 'show_item': return `Show ${itemTitle(service, step.itemId) ?? 'a missing item'}`
+    case 'select_item': return `Get ${itemTitle(service, step.itemId) ?? 'a missing item'} ready`
     case 'next': return 'Next slide'
     case 'start_timer': return `Start timer ${itemTitle(service, step.itemId) ?? '(missing)'}`
     case 'fade_music': return 'Fade out the music'
@@ -85,7 +87,7 @@ const stagesFor = (screens: Screen[], name: string | null) =>
 
 /** Why a step can't run in this service on this Mac, or null. */
 function stepProblem(step: MacroStep, { service, screens }: Pick<ShowState, 'service' | 'screens'>): string | null {
-  if (step.do === 'show_item') {
+  if (step.do === 'show_item' || step.do === 'select_item') {
     const item = service.items.find((i) => i.id === step.itemId)
     if (!item) return 'That item is no longer in this service.'
     return cuesOf(item).length ? null : `${item.title} has no slides to show.`
@@ -112,6 +114,7 @@ function triggerProblem({ on, itemId }: MacroTrigger, service: Service): string 
 function actionsFor(step: Exclude<MacroStep, { do: 'wait' }>, state: ShowState): Action[] {
   switch (step.do) {
     case 'show_item': return [{ type: 'go_to_cue', itemId: step.itemId, cueIndex: 0 }]
+    case 'select_item': return [{ type: 'select_item', itemId: step.itemId }]
     case 'next': return [{ type: 'next' }]
     case 'start_timer':
       return [{ type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', itemId: step.itemId, nextDay: true } }]
@@ -202,7 +205,7 @@ export function stopRun(state: ShowState, detail: string): ShowState {
 }
 
 /** A step that can't work is found before anything runs. */
-function firstProblem(macro: MacroInput, state: ShowState): string | null {
+export function macroProblem(macro: MacroInput, state: ShowState): string | null {
   for (const [i, step] of macro.steps.entries()) {
     const problem = stepProblem(step, state)
     if (problem) return `Step ${i + 1}: ${problem}`
@@ -210,9 +213,9 @@ function firstProblem(macro: MacroInput, state: ShowState): string | null {
   return null
 }
 
-function start(state: ShowState, macro: Macro, now: number, perform: Perform, trigger: string | null, chain: string[]): Applied {
+function start(state: ShowState, macro: MacroInput & { id: string }, now: number, perform: Perform, trigger: string | null, chain: string[]): Applied {
   const record = { at: now, name: macro.name, trigger, ran: [], total: macro.steps.length }
-  const detail = firstProblem(macro, state)
+  const detail = macroProblem(macro, state)
   if (detail) return { ok: false, error: `${quoted(macro.name)} didn’t run. ${detail}`, state: addRecord(state, { ...record, status: 'failed', detail }) }
   const logged = addRecord(state, { ...record, status: 'running' })
   return advance(logged, {
@@ -226,8 +229,23 @@ export function runMacro(state: ShowState, macroId: string, now: number, perform
   const macro = state.service.macros?.find((m) => m.id === macroId)
   if (!macro) return { ok: false, error: 'No such macro.' }
   if (state.macros.run?.macroId === macroId) return { ok: false, error: `${quoted(macro.name)} is already running.` }
-  if (firstProblem(macro, state)) return start(state, macro, now, perform, null, [])
+  if (macroProblem(macro, state)) return start(state, macro, now, perform, null, [])
   return start(stopRun(state, `${quoted(macro.name)} was started.`), macro, now, perform, null, [])
+}
+
+/**
+ * A scheduled time (schedule.ts). Like an event, it never interrupts a macro that is waiting. `error` is for the operator:
+ * nobody pressed anything, so nobody is waiting for an answer.
+ */
+export function runScheduled(state: ShowState, macro: MacroInput & { id: string }, why: string, now: number, perform: Perform): { state: ShowState; error: string | null } {
+  const { run } = state.macros
+  if (run) {
+    const detail = `${quoted(run.name)} was still running.`
+    const record = { at: now, name: macro.name, trigger: why, status: 'skipped' as const, ran: [], total: macro.steps.length, detail }
+    return { state: addRecord(state, record), error: `${quoted(macro.name)} was skipped: ${detail}` }
+  }
+  const started = start(state, macro, now, perform, why, [])
+  return { state: started.state ?? state, error: started.ok ? null : started.error }
 }
 
 /** Nobody pressed anything, so a failure becomes a message for the operator. */
@@ -257,7 +275,7 @@ function react(state: ShowState, { trigger, chain }: Happened, now: number, perf
   if (detail) {
     return { state: addRecord(state, { at: now, name: macro.name, trigger: why, status: 'skipped', ran: [], total: macro.steps.length, detail }), ran: false }
   }
-  return { state: announced(start(state, macro, now, perform, why, chain), state), ran: !firstProblem(macro, state) }
+  return { state: announced(start(state, macro, now, perform, why, chain), state), ran: !macroProblem(macro, state) }
 }
 
 /** The media's own At end setting. */
@@ -340,7 +358,8 @@ export function applyMacro(state: ShowState, action: MacroAction): Applied {
       const input = clean(action.macro)
       const problem = saveProblem(input, saved.filter((m) => m.id !== macroId), state.service)
       if (problem) return { ok: false, error: problem }
-      const id = macroId ?? `macro-${1 + Math.max(0, ...saved.map((m) => Number(/^macro-(\d+)$/.exec(m.id)?.[1] ?? 0)))}`
+      // Never the id of a deleted macro the schedule still names.
+      const id = macroId ?? `macro-${1 + Math.max(0, ...[...saved.map((m) => m.id), ...scheduleMacroIds(state.service.schedule)].map((known) => Number(/^macro-(\d+)$/.exec(known)?.[1] ?? 0)))}`
       const macro = { id, ...input }
       const macros = macroId === undefined ? [...saved, macro] : saved.map((m) => (m.id === id ? macro : m))
       return { ok: true, state: { ...state, service: { ...state.service, macros } } }
@@ -353,7 +372,7 @@ export function applyMacro(state: ShowState, action: MacroAction): Applied {
     }
     case 'stop_macro': return { ok: true, state: stopRun(state, 'Stopped by the operator.') }
     default: {
-      const next = action.armed ? state : stopRun(state, 'Automatic macros were turned off.')
+      const next = action.armed ? state : stopRun(state, 'Auto was turned off.')
       return { ok: true, state: withMacros(next, { armed: action.armed }) }
     }
   }
@@ -412,6 +431,6 @@ export function macroViews(state: ShowState): Pick<ControlView, 'macros' | 'macr
   }
 }
 
-/** Whether `id` is free for a new item: not in the service, and not named by a macro whose item was deleted. */
+/** Whether `id` is free for a new item: not in the service, and not named by a macro or scheduled action whose item was deleted. */
 export const isFreeId = (service: Service, id: string): boolean =>
-  !service.items.some((i) => i.id === id) && !macroItemIds(service.macros).includes(id)
+  !service.items.some((i) => i.id === id) && !macroItemIds(service.macros).includes(id) && !scheduleItemIds(service.schedule).includes(id)

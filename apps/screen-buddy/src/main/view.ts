@@ -11,6 +11,7 @@ import { backgroundFor, binOf, mediaLayer, slideLines, THEME_BACKGROUND } from '
 import { backgroundText, mediaLayerText, videoView } from './media/media-view'
 import { musicView } from './media/music'
 import { macroViews } from './macros'
+import { scheduleViews } from './schedule'
 import { styleOf } from './styling'
 import { withHold } from './hold'
 import { overlayPuck } from './overlays'
@@ -139,7 +140,7 @@ const songParts = (state: ShowState, item: SongItem | TextItem): Pick<ItemView, 
 })
 
 /** Everything the control window shows, worked out from the show state. */
-export function buildView(state: ShowState, clockOffset = 0): ControlView {
+export function buildView(state: ShowState, clockOffset = 0, now = Date.now() + clockOffset): ControlView {
   const { service } = state
   const selected = service.items.find(item => item.id === state.selectedItemId)
   const own = selected?.kind === 'song' && selected.background ? backgroundFor(service, selected) : undefined
@@ -156,6 +157,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const onScreen = service.layers.find(l => l.kind === 'slide')?.content
   return {
     ...macroViews(state),
+    ...scheduleViews(state, now),
     documentId: state.documentId,
     ask: state.ask,
     media: binOf(service),

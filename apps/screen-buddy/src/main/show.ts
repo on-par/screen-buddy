@@ -24,6 +24,8 @@ import { settleMusic } from './media/music'
 import { applyGroup, moveItem, placeAdded, startItemId, withGroups } from './groups'
 import { isMacroInput, macroItemIds, type MacroInput, type MacroRehearsal } from '../shared/macro'
 import { afterAction, applyMacro, isFreeId, MacroDue, MediaEnded, mediaEnded, noMacros, rehearse, renameInMacros, resumeMacro, runMacro, TimerFinished, timerFinished, type MacroState } from './macros'
+import { isDate, isScheduleInput, scheduleItemIds, type ScheduleRecord, type ScheduleRehearsal } from '../shared/schedule'
+import { applySchedule, endRuns, rehearseDay, reportMissed, runDue, ScheduleDue, settleSchedule } from './schedule'
 import { findPassage } from './bible'
 import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
@@ -91,6 +93,10 @@ export interface ShowState {
   music: MusicPlayback | null
   /** Macros under way and their history (issue 20); never saved. */
   macros: MacroState
+  /** Up to when the schedule has been dealt with (issue 21, runtime only). */
+  schedule: { checkedAt: number }
+  /** How scheduled actions went, newest first. Kept on this Mac, so none runs twice. */
+  scheduleLog: ScheduleRecord[]
   /** The `.screenbuddy` file this service belongs to (null: not saved yet), its text as last read or written, and the fields this app does not know. */
   file: { path: string | null; saved: string; extra: Extra }
   /** Service files opened or saved, newest first. */
@@ -111,9 +117,9 @@ export type OpenFile = (path: string) => Opened | OpenError
 export const isDirty = (state: Pick<ShowState, 'service' | 'file'>): boolean =>
   fileText(state.service, state.file.path, state.file.extra) !== state.file.saved
 
-/** The next free number for a song id: one past the highest "song-N" in the service or its macros (a saved service keeps its ids). */
+/** The next free number for a song id: one past the highest "song-N" in the service, its macros or its schedule (a saved service keeps its ids). */
 const nextSongNumber = (service: Service): number =>
-  1 + Math.max(0, ...[...service.items.map((i) => i.id), ...macroItemIds(service.macros)].map((id) => Number(/^song-(\d+)$/.exec(id)?.[1] ?? 0)))
+  1 + Math.max(0, ...[...service.items.map((i) => i.id), ...macroItemIds(service.macros), ...scheduleItemIds(service.schedule)].map((id) => Number(/^song-(\d+)$/.exec(id)?.[1] ?? 0)))
 
 export function initialState(service: Service, world: World, now: number, appStyle: LyricStyle = {}, screens: Screen[] = [], library: SongItem[] = [], lowerThirds: SavedLowerThird[] = [], themes: Theme[] = STARTER_THEMES): ShowState {
   const links = new Map(library.map(song => [song.id, song.id]))
@@ -156,6 +162,8 @@ export function initialState(service: Service, world: World, now: number, appSty
     video: null,
     music: null,
     macros: noMacros(),
+    schedule: { checkedAt: now },
+    scheduleLog: [],
     review: null,
     hold: null,
     logo: null,
@@ -395,6 +403,9 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   run_macro: a => isText(a['macroId']),
   stop_macro: () => true,
   arm_macros: a => typeof a['armed'] === 'boolean',
+  save_scheduled: a => (a['scheduleId'] === undefined || isText(a['scheduleId'])) && isScheduleInput(a['event']),
+  delete_scheduled: a => isText(a['scheduleId']),
+  skip_scheduled: a => isText(a['scheduleId']) && isDate(a['date']) && typeof a['skip'] === 'boolean',
   ...MEDIA_SHAPES,
 }
 const SHAPE_OF = new Map<unknown, (action: Record<string, unknown>) => boolean>(Object.entries(SHAPES))
@@ -426,6 +437,12 @@ const KEEPS_MARKS: ReadonlySet<unknown> = new Set(['apply_edits', 'add_library_s
  * lyrics the assistant creates or edits stay marked unverified until the operator reviews them.
  */
 export function apply(state: ShowState, input: unknown, now: number, open: OpenFile = cannotRead, by: Author = 'operator'): Applied {
+  const applied = applyInput(state, input, now, open, by)
+  return applied.state ? { ...applied, state: settleSchedule(applied.state) } : applied
+}
+
+function applyInput(state: ShowState, input: unknown, now: number, open: OpenFile, by: Author): Applied {
+  if (input instanceof ScheduleDue) return { ok: true, state: runDue(state, input.at, performOne) }
   if (input instanceof MacroDue) return { ok: true, state: resumeMacro(state, input, now, performOne) }
   if (input instanceof TimerFinished) return { ok: true, state: timerFinished(state, input, now, performOne) }
   if (input instanceof MediaEnded) return mediaEnded(state, input, atEnd(state, input), now, performOne)
@@ -458,6 +475,10 @@ function atEnd(state: ShowState, { video }: MediaEnded): Action | null {
 
 /** What a macro would do now. The show stays as it is. */
 export const rehearseMacro = (state: ShowState, macro: MacroInput, now: number): MacroRehearsal => rehearse(state, macro, now, performOne)
+
+/** One day's schedule on a copy of the show. The show stays as it is. */
+export const rehearseSchedule = (state: ShowState, date: string | null, now: number, clockOffset = 0): ScheduleRehearsal =>
+  rehearseDay(state, date, now, apply, clockOffset)
 
 function applyAction(state: ShowState, input: unknown, now: number, open: OpenFile, by: Author): Applied {
   if (input instanceof ImportPresentation) return replaceService(state, input, now, open)
@@ -874,6 +895,10 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     case 'stop_macro':
     case 'arm_macros':
       return applyMacro(state, action)
+    case 'save_scheduled':
+    case 'delete_scheduled':
+    case 'skip_scheduled':
+      return applySchedule(state, action, now)
     case 'add_media':
     case 'add_to_bin':
     case 'remove_from_bin':
@@ -919,21 +944,22 @@ function replaceService(state: ShowState, action: Extract<Action, { type: 'creat
   const fresh = initialState(opened.service, state.world, now, state.appStyle, state.screens, state.library, state.lowerThirds, state.themes)
   const first = sample ? stepCue(fresh.service, null, 1) : null
   const base = first ? goToCue(fresh, first, now) : fresh
-  return {
-    ok: true,
-    state: {
-      ...base,
-      documentId: state.documentId + 1,
-      lostSince: state.lostSince,
-      nextScreen: state.nextScreen,
-      notice: state.notice,
-      ask: state.ask,
-      logo: state.logo,
-      templates: state.templates,
-      recent: path === null ? state.recent : [path, ...state.recent.filter((p) => p !== path)].slice(0, 10),
-      file: { path, saved: action instanceof ImportPresentation ? '' : fileText(base.service, path, opened.extra), extra: opened.extra },
-    },
+  // A new service has missed nothing; one opened again may have.
+  const reopened = action.type !== 'create_service' && !(action.type === 'open_service' && action.template)
+  const next: ShowState = {
+    ...base,
+    documentId: state.documentId + 1,
+    lostSince: state.lostSince,
+    nextScreen: state.nextScreen,
+    notice: state.notice,
+    scheduleLog: endRuns(state.scheduleLog),
+    ask: state.ask,
+    logo: state.logo,
+    templates: state.templates,
+    recent: path === null ? state.recent : [path, ...state.recent.filter((p) => p !== path)].slice(0, 10),
+    file: { path, saved: action instanceof ImportPresentation ? '' : fileText(base.service, path, opened.extra), extra: opened.extra },
   }
+  return { ok: true, state: reopened ? reportMissed(next, now) : next }
 }
 
 /** Spec 8 and AC 13: the song goes after the selected item (or `after`) and becomes the selected item. */

@@ -11,6 +11,7 @@ import type { NotesDoc } from '../shared/notes'
 import type { SongFiles } from '../shared/song-import'
 import type { Passage } from '../shared/passage'
 import type { MacroInput, MacroRehearsal } from '../shared/macro'
+import type { ScheduleRehearsal } from '../shared/schedule'
 
 // What the preload scripts expose to the pages.
 declare global {
@@ -98,6 +99,8 @@ declare global {
     scripture: { find(reference: string): Promise<Passage | string> }
     /** Macros (control window): what one would do now. Changes nothing. */
     macros: { rehearse(macro: MacroInput): Promise<MacroRehearsal | null> }
+    /** The schedule (control window): one day, or the next that has one, run on a copy of the show. Changes nothing. */
+    schedule: { rehearse(date: string | null): Promise<ScheduleRehearsal | null> }
     /** The service file (control window): ⌘S, Save as, ⌘O, ⌘N, the sample, and answers to the open question. */
     files: {
       command(command: 'save' | 'saveAs' | 'open' | 'create' | 'sample'): Promise<void>

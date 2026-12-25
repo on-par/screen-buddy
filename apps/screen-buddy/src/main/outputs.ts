@@ -9,9 +9,11 @@ import { stepCue } from './cues'
 import { startItemId } from './groups'
 import { endOfCue } from './media/media-show'
 import { isMacroInput, type MacroRehearsal } from '../shared/macro'
+import type { ScheduleRehearsal } from '../shared/schedule'
+import { nextDueAt, ScheduleDue, scheduleWaits } from './schedule'
 import { MacroDue, MediaEnded, TimerFinished } from './macros'
 import type { DisplayProvider } from './displays'
-import { apply, HideLowerThird, initialState, rehearseMacro, statusOf, syncWorld, withNotice, type OpenFile, type ShowState, type World } from './show'
+import { apply, HideLowerThird, initialState, rehearseMacro, rehearseSchedule, statusOf, syncWorld, withNotice, type OpenFile, type ShowState, type World } from './show'
 import { snapshotOf } from './snapshot'
 import { screenSnapshot } from './stage'
 import { withHold } from './hold'
@@ -52,21 +54,25 @@ export interface Show {
   state(): ShowState
   /** What a macro, saved or not, would do now, without doing it. Null when it is not a macro. */
   rehearse(macro: unknown): MacroRehearsal | null
+  /** One day's schedule (null: the next day that has one) on a copy of the show, by a clock of its own. */
+  rehearseDay(date: string | null): ScheduleRehearsal
   /**
    * Call on the control window's 'moved' event. A drag onto a live output's display snaps the window back
    * to where it last was; any other move makes its new display the operator display.
    */
   controlMoved(): void
   /**
-   * File bookkeeping only, never show content: which file the service belongs to, the recent list, the templates, the logo kept
-   * from last time, the question the control window asks and a toast about saving (service-session.ts). Content changes go through `act`.
+   * File bookkeeping only, never show content: which file the service belongs to, the recent list, the templates, the logo and
+   * the schedule's history kept from last time, the question the control window asks and a toast about saving (service-session.ts). Content changes go through `act`.
    */
-  setFile(patch: Partial<Pick<ShowState, 'file' | 'recent' | 'templates' | 'ask' | 'notice' | 'logo'>>): void
+  setFile(patch: Partial<Pick<ShowState, 'file' | 'recent' | 'templates' | 'ask' | 'notice' | 'logo' | 'scheduleLog'>>): void
   /** Calls `listener` after every change. Returns an unsubscribe. */
   onChange(listener: () => void): () => void
   stop(): void
 }
 
+/** How soon a clock that jumped, or a Mac that woke, is noticed. */
+const SCHEDULE_LOOK_MS = 5000
 const WINDOWED = { width: 960, height: 540 }
 
 /** A "Window on this Mac" screen: a centred window on the operator's display. */
@@ -266,8 +272,21 @@ export function runShow(
     }, Math.max(0, Math.ceil(run.resumeAt - now())))
   }
 
+  // The schedule goes by the wall clock, which can jump, and timers stop while the Mac sleeps: look at least every few seconds.
+  let scheduled: ReturnType<typeof setTimeout> | undefined
+  const watchSchedule = () => {
+    clearTimeout(scheduled)
+    const at = nextDueAt(state, now())
+    if (at === null) return
+    scheduled = setTimeout(() => {
+      if (scheduleWaits(state, now())) act(new ScheduleDue(now()))
+      else watchSchedule()
+    }, Math.min(Math.max(0, at - now()), SCHEDULE_LOOK_MS))
+  }
+
   const render = (): void => {
     scheduleEnd()
+    watchSchedule()
     scheduleZero()
     scheduleMacro()
     scheduleFadeEnd()
@@ -302,11 +321,18 @@ export function runShow(
     render()
   }
 
+  function take(action: unknown, by?: Author) {
+    const result = apply(state, action, now(), openFile, by)
+    if (result.state) state = result.state
+    return result
+  }
+
   function act(action: unknown, by?: Author): ActionResult {
     state = syncWorld(state, world(), now()) // a Reconnect looks at the displays as they are now
     const last = state.macros.log[0]?.id
-    const result = apply(state, action, now(), openFile, by)
-    if (result.state) state = result.state
+    // What has come due happens before anything the operator does after it.
+    if (!(action instanceof ScheduleDue) && scheduleWaits(state, now())) take(new ScheduleDue(now()))
+    const result = take(action, by)
     const [run] = state.macros.log
     if (run && run.id !== last && run.status === 'failed') console.warn(`[screen-buddy] macro run ${run.id} failed code=MACRO_FAILED`)
     render()
@@ -320,9 +346,10 @@ export function runShow(
       state = { ...state, ...patch }
       render()
     },
-    view: () => buildView(state, clockOffset),
+    view: () => buildView(state, clockOffset, now()),
     state: () => state,
     rehearse: (macro) => (isMacroInput(macro) ? rehearseMacro(state, macro, now()) : null),
+    rehearseDay: (date) => rehearseSchedule(state, date, now(), clockOffset),
     controlMoved() {
       const bounds = control.getBounds()
       const displayId = displays.displayAt(bounds)
@@ -348,6 +375,7 @@ export function runShow(
       clearTimeout(deadline)
       clearTimeout(zero)
       clearTimeout(macroWait)
+      clearTimeout(scheduled)
       clearTimeout(fadeEnd)
       clearTimeout(hideTimer)
       clearTimeout(messageEnd)

@@ -14,6 +14,8 @@
     "src/main/stage.ts",
     "src/main/macros.ts",
     "src/shared/macro.ts",
+    "src/main/schedule.ts",
+    "src/shared/schedule.ts",
     "src/main/stream.ts",
     "src/shared/stage.ts",
     "src/shared/stream.ts",

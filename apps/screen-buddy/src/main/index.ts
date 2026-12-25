@@ -6,7 +6,7 @@ import { portableFilter, presentationFiles } from './file-menu'
 import { findPassage } from './bible'
 import { controlMcp } from './mcp'
 import { startAssistant } from './assistant/assistant-main'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type WebContents } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, powerSaveBlocker, type WebContents } from 'electron'
 import type { DisplayProvider } from './displays'
 import { electronDisplays } from './electron-displays'
 import { fileDisplays } from './file-displays'
@@ -20,6 +20,7 @@ import { readServiceFile, serviceSession } from './service-session'
 import { emptyService } from './songs'
 import { startSpelling } from './spelling-main'
 import { clock, testSeam } from './test-seam'
+import { isDate } from '../shared/schedule'
 import { warn } from '../shared/warn'
 import { loopback, watchServer } from './watch'
 import { mayUse as mediaMayUse, registerMediaScheme, startMedia } from './media/media-main'
@@ -103,7 +104,7 @@ function start(): void {
     mcp.stop()
     watch.stop()
   })
-  show.setFile({ recent: files.recent, logo: files.logo })
+  show.setFile({ recent: files.recent, logo: files.logo, scheduleLog: files.scheduleLog })
   // The first run previews the sample service, as an untouched new service (not unsaved work).
   if (firstRun) show.act({ type: 'create_service', name: SAMPLE_NAME, sample: true })
   const offSave = show.onChange(() => files.save(show.state()))
@@ -283,9 +284,21 @@ function start(): void {
     isControl(event) && typeof reference === 'string' ? findPassage(reference) : 'Use the control window.')
   // Trying a macro changes nothing; saving and running are actions.
   ipcMain.handle('macros:rehearse', (event, macro: unknown) => isControl(event) ? show.rehearse(macro) : null)
+  ipcMain.handle('schedule:rehearse', (event, date: unknown) => isControl(event) ? show.rehearseDay(isDate(date) ? date : null) : null)
   if (seam.outputHook) {
     Object.assign(globalThis, { screenBuddyE2E: { outputs: () => outputs.reports() } })
   }
+  // A Mac that falls asleep misses its schedule: stay awake while Auto is on and something is coming up.
+  let awake: number | null = null
+  const stayAwake = () => {
+    const needed = show.state().macros.armed && show.view().schedule.some((e) => e.next)
+    if (needed && awake === null) awake = powerSaveBlocker.start('prevent-app-suspension')
+    else if (!needed && awake !== null) {
+      powerSaveBlocker.stop(awake)
+      awake = null
+    }
+  }
+  const offAwake = show.onChange(stayAwake)
   const unsubscribe = show.onChange(() => {
     if (!control.isDestroyed()) control.webContents.send('show:view', show.view())
   })
@@ -299,6 +312,8 @@ function start(): void {
   control.on('closed', () => {
     clearTimeout(settle)
     unsubscribe()
+    offAwake()
+    if (awake !== null) powerSaveBlocker.stop(awake)
     mcp.stop()
     assistant.stop()
     watch.stop()

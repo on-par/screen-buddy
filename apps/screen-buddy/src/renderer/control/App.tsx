@@ -24,6 +24,7 @@ import { ShortcutsHelp } from './ShortcutsHelp'
 import { MusicBar } from './MusicBar'
 import { StageMessage } from './StageMessage'
 import { MacroStatus } from './Macros'
+import { ScheduleBar } from './Schedule'
 import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
 import { MediaDrop } from './MediaDrop'
@@ -451,6 +452,7 @@ export function App() {
             {mediaOpen && <MediaBin view={view} request={request} onError={showToast} putMedia={putMedia} onClose={toggleMedia} />}
             <footer className="status-line">
               <ScreenStrip view={view} />
+              <ScheduleBar view={view} />
               <SoundStatus audio={audio} onOpen={() => setSettings(true)} />
             </footer>
           </main>
