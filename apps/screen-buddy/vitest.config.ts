@@ -1,6 +1,8 @@
 import { configDefaults, defineConfig } from 'vitest/config'
+import { dictionaryAlias } from './dictionary-alias'
 
 export default defineConfig({
+  resolve: { alias: dictionaryAlias },
   test: {
     include: ['src/**/*.spec.ts'],
     // Stryker runs several copies at once, and the MCP tests all need port 7412: a clash would count as a caught mutant.
@@ -18,6 +20,8 @@ export default defineConfig({
         'src/main/output-window.ts',
         'src/main/pages.ts',
         'src/main/media/media-main.ts',
+        'src/main/assistant/assistant-main.ts',
+        'src/main/spelling-main.ts',
         'src/main/media/fake-audio.ts',
         'src/preload/**',
         'src/renderer/**',

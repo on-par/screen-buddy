@@ -4,7 +4,8 @@ import type { FrameReport, OverlayPicture, Snapshot, SnapshotLayer } from '../sh
 import { overlayText } from '../shared/overlay'
 import { BUILT_IN_STYLE, cssFont, displayLines, fontLoadKey, outlinePx, placeBlock, shadowOf, type ResolvedStyle } from '../shared/style'
 import { stageRegions, type StagePart } from '../shared/stage'
-import { fitText, slideTextBox } from '../shared/text-fit'
+import type { Band } from '../shared/stream'
+import { fitText, slideTextBox, type FittedText } from '../shared/text-fit'
 import { backgroundName, fitScale } from '../shared/media'
 import type { MediaFrames } from './media-pool'
 
@@ -87,11 +88,30 @@ function program(gl: WebGL2RenderingContext, fragment: string): WebGLProgram {
   return prog
 }
 
-/** Stage parts share one screen, so their words shrink further than the room's (to 40%) before any are cut off. */
-const STAGE_SMALLEST = 0.4
+function fitSlide(ctx: CanvasRenderingContext2D, lines: string[], style: ResolvedStyle, box: { width: number; height: number }, width: number, smallest?: number): FittedText {
+  const measure = (text: string, size: number): number => {
+    ctx.font = cssFont(style.font, size)
+    return ctx.measureText(text).width
+  }
+  return fitText(displayLines(lines, style.caps), box, (width * style.size) / 100, measure, style.lineSpacing, smallest)
+}
+
+let ruler: CanvasRenderingContext2D | null = null
+/** Whether a slide's text is clipped on a Full HD screen even at its smallest size (Check service). Load its font first. */
+export function textTooLong(lines: string[], style: ResolvedStyle): boolean {
+  ruler ??= document.createElement('canvas').getContext('2d')
+  if (!ruler) {
+    console.warn('[screen-buddy] compositor-measure failed code=NO_2D_CONTEXT')
+    return false
+  }
+  return fitSlide(ruler, lines, style, slideTextBox(1920, 1080), 1920).clipped
+}
+
+/** Stage parts share one screen, and a stream's small words one strip, so their words shrink further than the room's (to 40%) before any are cut off. */
+const SMALL_SPACE = 0.4
 
 /** Slide text drawn into a 2D canvas at the output's pixel size in its resolved style (A1), fitted to the safe area. */
-function textCanvas(lines: string[], style: ResolvedStyle, width: number, height: number, smallest?: number): HTMLCanvasElement {
+function textCanvas(lines: string[], style: ResolvedStyle, width: number, height: number, smallest?: number, band?: Band): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -100,12 +120,8 @@ function textCanvas(lines: string[], style: ResolvedStyle, width: number, height
     console.warn('[screen-buddy] compositor-text failed code=NO_2D_CONTEXT')
     return canvas
   }
-  const box = slideTextBox(width, height)
-  const measure = (text: string, size: number): number => {
-    ctx.font = cssFont(style.font, size)
-    return ctx.measureText(text).width
-  }
-  const fitted = fitText(displayLines(lines, style.caps), box, (width * style.size) / 100, measure, style.lineSpacing, smallest)
+  const box = slideTextBox(width, height, band)
+  const fitted = fitSlide(ctx, lines, style, box, width, smallest)
   const step = fitted.size * fitted.lineHeight
   const place = placeBlock(style, box, step * fitted.lines.length, height)
   ctx.font = cssFont(style.font, fitted.size)
@@ -156,8 +172,11 @@ function roundedBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: numb
   ctx.fill()
 }
 
+/** The dark behind boxed text: a little see-through, but solid over a key color, which would show through it. */
+const boxColor = (opacity: number, solid: boolean): string => `rgba(13, 14, 18, ${solid ? 1 : opacity})`
+
 /** Lower third (spec 13.7): title over subtitle in a dark box, bottom left, inside the safe area. */
-function lowerThirdCanvas(title: string, subtitle: string, width: number, height: number, banner: boolean): HTMLCanvasElement {
+function lowerThirdCanvas(title: string, subtitle: string, width: number, height: number, banner: boolean, solid: boolean): HTMLCanvasElement {
   const [canvas, ctx] = drawingSurface(width, height)
   if (!ctx) return canvas
   const titleSize = height * 0.05
@@ -171,7 +190,7 @@ function lowerThirdCanvas(title: string, subtitle: string, width: number, height
   const boxHeight = pad * 2 + (title ? titleSize * 1.2 : 0) + (subtitle ? subSize * 1.3 : 0)
   const x = width * 0.06
   const y = height * (banner ? 0.77 : 0.9) - boxHeight
-  roundedBox(ctx, x, y, boxWidth, boxHeight, 'rgba(13, 14, 18, 0.86)')
+  roundedBox(ctx, x, y, boxWidth, boxHeight, boxColor(0.86, solid))
   ctx.fillStyle = '#6366F1'
   ctx.fillRect(x, y + pad, pad * 0.3, boxHeight - pad * 2)
   ctx.textBaseline = 'top'
@@ -194,7 +213,7 @@ function lowerThirdCanvas(title: string, subtitle: string, width: number, height
  * Overlay (spec 13.7): a chip at top right (countdown, clock, a chip message) or a banner along the bottom.
  * `strip` draws it right-aligned in a Stage screen's clock strip, beside the clock (AC 37).
  */
-function overlayCanvas(overlay: OverlayPicture, text: string, width: number, height: number, strip: boolean): HTMLCanvasElement {
+function overlayCanvas(overlay: OverlayPicture, text: string, width: number, height: number, strip: boolean, solid: boolean): HTMLCanvasElement {
   const [canvas, ctx] = drawingSurface(width, height)
   if (!ctx) return canvas
   const timer = overlay.type !== 'message'
@@ -202,7 +221,7 @@ function overlayCanvas(overlay: OverlayPicture, text: string, width: number, hei
   ctx.textBaseline = 'middle'
   if (overlay.type === 'message' && overlay.placement === 'banner' && !strip) {
     const h = height * 0.11
-    ctx.fillStyle = 'rgba(13, 14, 18, 0.88)'
+    ctx.fillStyle = boxColor(0.88, solid)
     ctx.fillRect(0, height - h, width, h)
     ctx.font = `600 ${h * 0.42}px ${SANS}`
     ctx.fillStyle = '#FFFFFF'
@@ -221,7 +240,7 @@ function overlayCanvas(overlay: OverlayPicture, text: string, width: number, hei
   const boxHeight = size * 1.7
   const x = width - boxWidth - (strip ? width * 0.05 : width * 0.04)
   const y = strip ? (height - boxHeight) / 2 : height * 0.05
-  if (!strip) roundedBox(ctx, x, y, boxWidth, boxHeight, 'rgba(13, 14, 18, 0.82)')
+  if (!strip) roundedBox(ctx, x, y, boxWidth, boxHeight, boxColor(0.82, solid))
   if (label) {
     ctx.fillStyle = '#A5B4FC'
     ctx.fillText(label, x + pad, y + boxHeight / 2, labelWidth)
@@ -380,16 +399,17 @@ export function createCompositor(
     canvas,
     draw(snapshot, width, height, seconds) {
       const now = Date.now() + (snapshot.clockOffset ?? 0)
+      const keyed = snapshot.key !== undefined
       const overlayTexture = (layer: Extract<SnapshotLayer, { kind: 'overlay' }>, w: number, h: number, strip: boolean) => {
         const text = overlayText(layer.overlay, now)
-        return textureFor(JSON.stringify([w, h, strip, layer.overlay, text]), () => overlayCanvas(layer.overlay, text, w, h, strip))
+        return textureFor(JSON.stringify([w, h, strip, keyed, layer.overlay, text]), () => overlayCanvas(layer.overlay, text, w, h, strip, keyed))
       }
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width
         canvas.height = height
       }
       gl.viewport(0, 0, width, height)
-      gl.clearColor(0, 0, 0, 1)
+      gl.clearColor(...rgb(snapshot.key ?? '#000000'), 1)
       gl.clear(gl.COLOR_BUFFER_BIT)
       if (snapshot.stage) {
         const stage = snapshot.stage
@@ -404,8 +424,8 @@ export function createCompositor(
         const words = (lines: string[], size: number, color: string, h: number, alpha: number) => {
           if (!lines.length || !alpha || !fontReady(BUILT_IN_STYLE.font)) return
           const style = { ...BUILT_IN_STYLE, size, color, align: 'left' as const }
-          const key = JSON.stringify([width, h, style, lines, STAGE_SMALLEST])
-          const texture = textureFor(key, () => textCanvas(lines, style, width, h, STAGE_SMALLEST))
+          const key = JSON.stringify([width, h, style, lines, SMALL_SPACE])
+          const texture = textureFor(key, () => textCanvas(lines, style, width, h, SMALL_SPACE))
           drawTexture(texture, alpha, 0, { x: 1, y: 1 })
           gl.drawArrays(gl.TRIANGLES, 0, 3)
         }
@@ -480,18 +500,18 @@ export function createCompositor(
         } else if (layer.kind === 'lowerThird') {
           const { title, subtitle } = layer
           const banner = snapshot.layers.some(l => l.kind === 'overlay' && l.overlay.type === 'message' && l.overlay.placement === 'banner')
-          drawTexture(textureFor(JSON.stringify([width, height, 'lowerThird', title, subtitle, banner]), () => lowerThirdCanvas(title, subtitle, width, height, banner)), layer.opacity, 0, { x: 1, y: 1 })
+          drawTexture(textureFor(JSON.stringify([width, height, 'lowerThird', title, subtitle, banner, keyed]), () => lowerThirdCanvas(title, subtitle, width, height, banner, keyed)), layer.opacity, 0, { x: 1, y: 1 })
         } else if (layer.kind === 'overlay') {
           drawTexture(overlayTexture(layer, width, height, false), layer.opacity, 0, { x: 1, y: 1 })
         } else {
           if (!fontReady(layer.style.font)) continue
-          const key = JSON.stringify([width, height, layer.style, layer.lines])
-          const texture = textureFor(key, () => textCanvas(layer.lines, layer.style, width, height))
+          const key = JSON.stringify([width, height, layer.style, layer.lines, layer.band])
+          const texture = textureFor(key, () => textCanvas(layer.lines, layer.style, width, height, layer.band && SMALL_SPACE, layer.band))
           drawTexture(texture, layer.opacity, 0, { x: 1, y: 1 })
         }
         gl.drawArrays(gl.TRIANGLES, 0, 3)
       }
-      return { layers: snapshot.layers.map(report(now)) }
+      return { layers: snapshot.layers.map(report(now)), ...(snapshot.key && { key: snapshot.key }) }
     },
   }
 }

@@ -6,6 +6,8 @@ export interface DraftSlide {
   key: string
   /** The slide it came from; a new slide has none yet. */
   id?: string
+  /** The slide a new one was duplicated or split from, whose media it keeps. */
+  copyOf?: string
   text: string
 }
 
@@ -43,6 +45,12 @@ export const allSlides = (draft: DraftSection[]): DraftSlide[] => draft.flatMap(
 export const replaceSlide = (draft: DraftSection[], key: string, slides: (slide: DraftSlide) => DraftSlide[]): DraftSection[] =>
   draft.map((section) => ({ ...section, slides: section.slides.flatMap((slide) => (slide.key === key ? slides(slide) : [slide])) }))
 
+/** A new slide made from `slide`: its duplicate, or the second part of a split. */
+export function copyOfSlide(slide: DraftSlide, key: string, text = slide.text): DraftSlide {
+  const copyOf = slide.id ?? slide.copyOf
+  return { key, text, ...(copyOf !== undefined && { copyOf }) }
+}
+
 /** Splits a slide's text at the cursor; the first part stays the slide it was. Null when a part would be empty. */
 export function splitText(text: string, at: number): [string, string] | null {
   const parts: [string, string] = [text.slice(0, at).trim(), text.slice(at).trim()]
@@ -62,6 +70,6 @@ export function changesIn(sections: Source[], draft: DraftSection[]): SectionEdi
     const before = sections.find((s) => s.id === id)?.slides ?? []
     const same = before.length === slides.length &&
       slides.every((s, i) => s.id === before[i]?.id && !isChanged(s.text, before[i]?.lines))
-    return same ? [] : [{ id, slides: slides.map((s) => ({ ...(s.id !== undefined && { id: s.id }), lines: linesToSave(s.text, before.find((b) => b.id === s.id)?.lines) })) }]
+    return same ? [] : [{ id, slides: slides.map((s) => ({ ...(s.id !== undefined ? { id: s.id } : s.copyOf !== undefined && { copyOf: s.copyOf }), lines: linesToSave(s.text, before.find((b) => b.id === s.id)?.lines) })) }]
   })
 }

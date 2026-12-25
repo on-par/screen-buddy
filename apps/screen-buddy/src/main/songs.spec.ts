@@ -122,6 +122,7 @@ describe('building a service from pasted lyrics', () => {
     { type: 'edit_slides', itemId: 'song-1', sections: [{ id: 'song-1-s1' }] },
     { type: 'edit_slides', itemId: 'song-1', sections: [{ id: 'song-1-s1', slides: [{ lines: 'x' }] }] },
     { type: 'edit_slides', itemId: 'song-1', sections: [{ id: 'song-1-s1', slides: [{ id: 1, lines: ['x'] }] }] },
+    { type: 'edit_slides', itemId: 'song-1', sections: [{ id: 'song-1-s1', slides: [{ copyOf: 1, lines: ['x'] }] }] },
     { type: 'set_arrangement', itemId: 'song-1', sectionIds: ['song-1-s1', 2] },
     { type: 'set_arrangement', itemId: 'song-1' },
     { type: 'set_arrangement', sectionIds: [] },
@@ -332,7 +333,7 @@ it('saving an unchanged title keeps Redo available', () => {
 })
 
 const words = (show: ReturnType<typeof setUp>['show']) => show.view().items[0]?.cues.map((c) => c.lines.join('/'))
-const edit = (id: string, slides: { id?: string; lines: string[] }[], scope?: 'library'): Action => ({ type: 'edit_slides', itemId: 'song-1', ...(scope && { scope }), sections: [{ id, slides }] })
+const edit = (id: string, slides: { id?: string; copyOf?: string; lines: string[] }[], scope?: 'library'): Action => ({ type: 'edit_slides', itemId: 'song-1', ...(scope && { scope }), sections: [{ id, slides }] })
 
 /** The library song's cues, seen by adding it to the end of the service. */
 const libraryWords = ({ show, ok }: ReturnType<typeof setUp>) => {
@@ -395,6 +396,7 @@ describe('editing slides on the fly', () => {
     [edit('nope', []), 'No such section.'],
     [edit('song-1-s2', [{ id: 'song-1-s1-1', lines: ['a'] }]), 'No such slide.'],
     [edit('song-1-s2', [chorus.c, chorus.c]), 'No such slide.'],
+    [edit('song-1-s2', [chorus.c, { copyOf: 'song-1-s1-1', lines: ['x'] }]), 'No such slide.'],
     [edit('song-1-s2', [chorus.c, chorus.d, { lines: [' '] }]), 'A slide needs at least one line.'],
     [{ type: 'edit_slides', itemId: 'song-1', sections: [{ id: 'song-1-s1', slides: [] }, { id: 'song-1-s1', slides: [] }] } satisfies Action, 'Name each section once.'],
     [{ type: 'edit_slides', itemId: 'nope', sections: [] } satisfies Action, 'No such item.'],

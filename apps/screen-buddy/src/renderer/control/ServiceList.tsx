@@ -6,6 +6,7 @@ import type { ControlView, ItemView } from '../../shared/view'
 import { OwnStyle } from './Build'
 import { draggedMedia } from './media-drag'
 import { MediaThumbnail } from './MediaThumbnail'
+import { SampleButton } from './SampleButton'
 
 const ITEM_DRAG = 'application/x-screen-buddy-item'
 const GROUP_DRAG = 'application/x-screen-buddy-section'
@@ -119,7 +120,10 @@ export function ServiceList({ view, send, move, collapsed, onCollapse }: {
           </div>}
         </Fragment>
       })}
-      {!items.length && !groups.length && <span className="mute">Add a song, text, scripture, media or countdown.</span>}
+      {!items.length && !groups.length && <div className="order-empty">
+        <span className="mute">Add a song, text, scripture, media or countdown.</span>
+        <SampleButton />
+      </div>}
     </div>
   )
 }

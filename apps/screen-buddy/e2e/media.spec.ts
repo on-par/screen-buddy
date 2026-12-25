@@ -42,7 +42,7 @@ test('a background for all songs, an image cue, a refused file and the media doo
   // G7: a file the probe cannot play is refused and adds nothing.
   await pickNext(join(dir, 'broken.mp4'))
   await control.getByRole('button', { name: 'Add media…' }).click()
-  await expect(control.getByRole('status')).toHaveText("broken.mp4: Media can't be played. Convert it to H.264 MP4.")
+  await expect(control.getByRole('status').filter({ hasText: "broken.mp4: Media can't be played. Convert it to H.264 MP4." })).toBeVisible()
   await expect(control.getByRole('tab')).toHaveCount(0)
 
   // A3: an image cue goes on the Slide layer over the background.
@@ -152,6 +152,10 @@ test('media dragged from the bin goes behind the words of one slide, or into the
   // Another slide changes at once and the live picture stays.
   await tile.dragTo(cue('02'))
   await expect(control.getByRole('button', { name: 'Remove sunrise.png from slide 02' })).toBeVisible()
+  // A duplicate keeps it.
+  await cue('02').click({ button: 'right' })
+  await control.getByRole('menuitem', { name: 'Duplicate' }).click()
+  await expect(control.getByRole('button', { name: 'Remove sunrise.png from slide 03' })).toBeVisible()
   await expect.poll(async () => (await layersOf())?.[0]).toBe('background:aurora')
   await cue('02').click()
   await expect.poll(async () => (await layersOf())?.[0]).toBe('background:sunrise.png')

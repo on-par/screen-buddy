@@ -2,10 +2,13 @@ import { useState } from 'react'
 import type { Action } from '../../shared/model'
 import type { ControlView } from '../../shared/view'
 import { Templates } from './Templates'
+import { MacroEditor, MacroStrip } from './Macros'
 import { SongScope, type SongEdit } from './SongScope'
 import { useSongImport } from './SongImport'
 import { ScripturePicker } from './ScripturePicker'
 import { act, Popover } from './parts'
+import { hint } from '../../shared/shortcuts'
+import { SpellInput, SpellTextarea } from './spelling/SpellField'
 import { warn } from '../../shared/warn'
 import { GROUP_NAMES, stepGroup, stepItem } from '../../shared/groups'
 import { ServiceList } from './ServiceList'
@@ -24,6 +27,7 @@ export function ServiceOrder({ view, build, onBrowse, ...list }: {
   const [rename, setRename] = useState<SongEdit | null>(null)
   const songImport = useSongImport()
   const [templates, setTemplates] = useState(false)
+  const [macros, setMacros] = useState(false)
   const [query, setQuery] = useState('')
   const search = query.trim().toLowerCase()
   const results = view.library.filter(song => [song.title, song.firstLine].some(value => value.toLowerCase().includes(search)))
@@ -77,13 +81,15 @@ export function ServiceOrder({ view, build, onBrowse, ...list }: {
     <aside className="order panel" aria-label="Service order">
       <header>
         <h2>Service</h2>
-        <button type="button" className="btn primary" onClick={() => open('add')}>Add item</button>
+        <button type="button" className="btn primary" title="Add a song, text, scripture, media or countdown" onClick={() => open('add')}>Add item</button>
       </header>
       <div className="order-buttons">
         <button className="btn" type="button" onClick={() => open('library')}>Song library</button>
         <button className="btn" type="button" onClick={() => setTemplates(true)}>Templates</button>
+        {!view.macros.length && <button className="btn" type="button" title="Run several actions with one press" onClick={() => setMacros(true)}>Macros</button>}
       </div>
       {templates && <Templates names={view.templates} onClose={() => setTemplates(false)} />}
+      {macros && <MacroEditor view={view} onClose={() => setMacros(false)} />}
       {songImport.review}
       {rename && <SongScope title={item?.title ?? ''} onChoose={scope => {
         setRename(null)
@@ -93,17 +99,18 @@ export function ServiceOrder({ view, build, onBrowse, ...list }: {
         if (action.type === 'select_item' || action.type === 'select_group') onBrowse()
         void send(action)
       }} {...list} />
+      {view.macros.length > 0 && <MacroStrip view={view} edit={() => setMacros(true)} />}
       {chosen && <div className="order-buttons">
-        <button className="btn step" type="button" aria-label={`Move ${chosen.name} up`} title="Move up (⌥↑)" onClick={() => move(chosen.id, -1)}>↑</button>
-        <button className="btn step" type="button" aria-label={`Move ${chosen.name} down`} title="Move down (⌥↓)" onClick={() => move(chosen.id, 1)}>↓</button>
+        <button className="btn step" type="button" aria-label={`Move ${chosen.name} up`} title={hint('moveUp', 'Move up')} onClick={() => move(chosen.id, -1)}>↑</button>
+        <button className="btn step" type="button" aria-label={`Move ${chosen.name} down`} title={hint('moveDown', 'Move down')} onClick={() => move(chosen.id, 1)}>↓</button>
         <button className="btn" type="button" onClick={() => open('rename')}>Rename</button>
         {item ? <button className="btn destructive" type="button" onClick={() => void send({ type: 'delete_item', itemId: item.id })}>Delete</button>
           : group && <button className="btn" type="button" title="Take this heading away and keep its items"
             onClick={() => void send({ type: 'delete_group', groupId: group.id })}>Ungroup</button>}
       </div>}
       <div className="order-buttons">
-        <button className="btn" type="button" disabled={!view.canUndo} title="Undo (⌘Z)" onClick={() => void send({ type: 'undo' })}>Undo</button>
-        <button className="btn" type="button" disabled={!view.canRedo} title="Redo (⇧⌘Z)" onClick={() => void send({ type: 'redo' })}>Redo</button>
+        <button className="btn" type="button" disabled={!view.canUndo} title={hint('undo')} onClick={() => void send({ type: 'undo' })}>Undo</button>
+        <button className="btn" type="button" disabled={!view.canRedo} title={hint('redo')} onClick={() => void send({ type: 'redo' })}>Redo</button>
       </div>
       {scripture && <ScripturePicker view={view} onClose={() => setScripture(false)} />}
       {error && !editor && <span role="alert" className="warn-text">{error}</span>}
@@ -141,11 +148,14 @@ export function ServiceOrder({ view, build, onBrowse, ...list }: {
           <button type="button" className="row" onClick={() => open('slot')}><span>Empty slot<small>A place to fill in later</small></span></button>
         </> : <form onSubmit={event => { event.preventDefault(); submit(event.currentTarget) }}>
           {editor === 'section' ? <SectionFields view={view} />
-            : <label>{group && editor === 'rename' ? 'Section name' : editor === 'slot' ? 'What goes here' : 'Item title'}
-              <input name="title" autoFocus defaultValue={editor === 'rename' ? chosen?.name : ''} placeholder={editor === 'slot' ? 'Opening song' : ''} /></label>}
-          {editor === 'slot' && <span className="mute">Select the slot and add an item to fill it. The audience never sees an empty slot, and Next skips it.</span>}
+            : editor === 'slot' ? <>
+              <label>What goes here<input name="title" autoFocus placeholder="Opening song" /></label>
+              <span className="mute">Select the slot and add an item to fill it. The audience never sees an empty slot, and Next skips it.</span>
+            </>
+            : editor === 'rename' && (group || item?.kind === 'slot') ? <label>{group ? 'Section name' : 'What goes here'}<input name="title" autoFocus defaultValue={chosen?.name} /></label>
+            : <label>Item title<SpellInput name="title" autoFocus defaultValue={editor === 'rename' ? item?.title : ''} /></label>}
           {editor === 'text' && <label>Slide blocks
-            <textarea name="text" required rows={7} placeholder="Leave a blank line between slides." />
+            <SpellTextarea name="text" required rows={7} placeholder="Leave a blank line between slides." />
           </label>}
           {editor === 'countdown' && <>
             <label>Count down by

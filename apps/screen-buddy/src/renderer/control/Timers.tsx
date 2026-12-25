@@ -3,6 +3,7 @@ import type { Action } from '../../shared/model'
 import { overlayText } from '../../shared/overlay'
 import type { ControlView } from '../../shared/view'
 import { act, Popover } from './parts'
+import { SpellInput } from './spelling/SpellField'
 import './timers.css'
 
 /** The operator, preview and both outputs read one countdown on the show's clock. */
@@ -49,7 +50,7 @@ export function Timers({ view }: { view: ControlView }) {
   return (
     <div className="anchor">
       <button type="button" className="btn timer-toggle" aria-haspopup="dialog" aria-expanded={open}
-        aria-label={time ? 'Timers · ' + time : 'Timers'} title="Timers"
+        aria-label={time ? 'Timers · ' + time : 'Timers'} title="Start or pause a countdown"
         data-muted={hidden || paused} data-finished={finished}
         onClick={() => { setError(''); setOpen(!open) }}>
         {time ? <span>{paused ? 'Ⅱ ' : ''}{time}</span> : 'Timers'}
@@ -72,7 +73,7 @@ export function Timers({ view }: { view: ControlView }) {
                 : { seconds: Number(fields.get('minutes')) * 60 + Number(fields.get('seconds')) }
               void send({ type: 'add_countdown', title, ...value })
             }}>
-              <label>Name<input name="title" placeholder="Countdown" /></label>
+              <label>Name<SpellInput name="title" placeholder="Countdown" /></label>
               <div className="buttons">
                 <button type="button" className="btn" aria-pressed={!until} onClick={() => setUntil(false)}>Duration</button>
                 <button type="button" className="btn" aria-pressed={until} onClick={() => setUntil(true)}>Until</button>
@@ -111,7 +112,7 @@ export function Timers({ view }: { view: ControlView }) {
           )}
           {error && <span className="error" role="alert">{error}</span>}
           <span className={view.onAir ? 'error' : 'mute'}>
-            Starting a timer replaces the overlay on Full and Stage screens{view.onAir ? ' immediately.' : ' when live.'}
+            Starting a timer replaces the overlay on Full and Stage screens, and Stream screens set to show it{view.onAir ? ' immediately.' : ' when live.'}
           </span>
           <div className="buttons">
             {[1, 3, 5, 10].map(minutes => <button key={minutes} type="button" className="btn"

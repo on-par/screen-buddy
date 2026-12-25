@@ -23,6 +23,7 @@ import { START_AHEAD_MS } from '../../shared/playback'
 import type { Cue } from '../cues'
 import type { Applied, ShowState } from '../show'
 import { applyMusic } from './music'
+import { isFreeId } from '../macros'
 
 /** A media item's cues: one per slide, each one file. */
 export const mediaCues = (item: MediaItem): Cue[] =>
@@ -112,8 +113,8 @@ export function withMedia(layers: SnapshotLayer[], video: VideoPlayback | null, 
 const fromSpec = (spec: BackgroundSpec | null | undefined): FileRef | undefined =>
   spec?.media.type === 'media' && spec.media.ref.type === 'file' ? spec.media.ref : undefined
 
-/** Files the service shows or plays, by path. Only a media cue knows how long its file is. */
-function usedMedia(service: Service): Map<string, BinMedia> {
+/** Files the service shows or plays, by path, with or without PDF deck pages. Only a media cue knows how long its file is. */
+function usedMedia(service: Service, deckPages = true): Map<string, BinMedia> {
   const used = new Map<string, BinMedia>()
   const add = (file: FileRef | undefined, duration: number | null = null) => {
     if (file && !used.get(file.path)?.duration) used.set(file.path, { file, duration })
@@ -121,7 +122,9 @@ function usedMedia(service: Service): Map<string, BinMedia> {
   add(fromSpec(service.defaultBackground))
   for (const layer of service.layers) if (layer.kind === 'background') add(fromSpec(layer.content))
   for (const item of service.items) {
-    if (item.kind === 'media') for (const slide of item.slides) add(slide.content.media, slide.duration ?? null)
+    if (item.kind === 'media') for (const slide of item.slides) {
+      if (deckPages || slide.page === undefined) add(slide.content.media, slide.duration ?? null)
+    }
     else if ('sections' in item) {
       if (item.background) add(fromSpec(backgroundFor(service, item)))
       for (const slide of item.sections.flatMap((s) => s.slides)) add(fromSpec(slide.background))
@@ -138,6 +141,12 @@ export function mediaOf(service: Service): (BinMedia & { used: boolean })[] {
     ...bin.map((entry) => ({ ...entry, used: used.has(entry.file.path) })),
     ...[...used.values()].filter((entry) => !bin.some((b) => b.file.path === entry.file.path)).map((entry) => ({ ...entry, used: true })),
   ]
+}
+
+/** What the media bin lists: everything but pages only a PDF deck uses, which would bury the rest. */
+export function binOf(service: Service): ReturnType<typeof mediaOf> {
+  const listed = new Set([...(service.mediaBin ?? []).map((entry) => entry.file.path), ...usedMedia(service, false).keys()])
+  return mediaOf(service).filter((entry) => listed.has(entry.file.path))
 }
 
 /** Every file path the service has: the only ones the media scheme serves (spec 1.1, Q-G). */
@@ -209,8 +218,10 @@ export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, u
  * (main's open dialog), so a page can never make the media scheme serve a file the operator did not pick.
  */
 export function pageMayAct(action: unknown, service: Service): boolean {
+  if (isRecord(action) && action['type'] === 'set_logo' && action['file'] !== null) return false
   if (!isRecord(action)) return true
-  if (action['type'] === 'add_media' || action['type'] === 'add_to_bin' || action['type'] === 'add_deck') return false
+  // Edits in a list would not be looked at one by one here. Only the assistant's gate sends them, from main.
+  if (['add_media', 'add_to_bin', 'add_deck', 'apply_edits'].some((type) => type === action['type'])) return false
   const setsBackground = ['set_default_background', 'set_item_background', 'set_slide_background'].some((type) => type === action['type'])
   if (!setsBackground || !isSpec(action['spec'])) return true
   const { media } = action['spec']
@@ -286,7 +297,7 @@ export function applyMedia(state: ShowState, action: Exclude<MediaAction, { type
   switch (action.type) {
     case 'add_media': {
       let n = service.items.length + 1
-      while (service.items.some((i) => i.id === `media-${n}`)) n++
+      while (!isFreeId(service, `media-${n}`)) n++
       const id = `media-${n}`
       const file = fileRef(action.file.path)
       const slide: MediaSlide = {

@@ -6,6 +6,7 @@ import type { ActionResult } from '../../shared/model'
 import type { ControlView } from '../../shared/view'
 import { warn } from '../../shared/warn'
 import type { Deck } from './deck-pdf'
+import { SpellInput } from './spelling/SpellField'
 import './deck.css'
 
 const THUMB = { width: 480, height: 270 }
@@ -173,7 +174,7 @@ export function DeckSheet({ view, name, bytes, onClose }: { view: ControlView; n
           {deck && <>
             <label className="add-after">
               Title
-              <input value={title} disabled={adding !== null} onChange={(e) => setTitle(e.target.value)} />
+              <SpellInput value={title} disabled={adding !== null} onChange={(e) => setTitle(e.target.value)} />
             </label>
             <label className="add-after">
               Add after

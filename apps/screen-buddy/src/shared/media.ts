@@ -7,6 +7,8 @@ export interface FileRef {
   path: string
   kind: 'image' | 'video' | 'audio'
   name: string
+  /** When the operator chose it (ms since epoch), so choosing the same path again loads the file afresh. The logo only. */
+  chosenAt?: number
 }
 
 /** A file in the service's media bin, with its length from the import probe (null for a picture). */
@@ -112,10 +114,11 @@ export interface MediaSnapshotLayer {
   clock?: VideoClock
 }
 
-/** The scheme renderers load media through (spec 1.1, Q-G). Main serves only paths the service references. */
+/** The scheme renderers load media through (spec 1.1, Q-G). Main serves only the logo and paths the service references. */
 export const MEDIA_SCHEME = 'sb-media'
 
-export const mediaUrl = (path: string): string => `${MEDIA_SCHEME}://file/${encodeURIComponent(path)}`
+export const mediaUrl = (path: string, chosenAt?: number): string =>
+  `${MEDIA_SCHEME}://file/${encodeURIComponent(path)}${chosenAt === undefined ? '' : `?v=${chosenAt}`}`
 
 /** The path in a media URL, or null when the URL is not one of ours. */
 export function pathOfUrl(url: string): string | null {

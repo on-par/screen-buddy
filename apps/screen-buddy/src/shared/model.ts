@@ -1,7 +1,11 @@
 import type { LyricStyle, ResolvedStyle } from './style'
+import type { Hold } from './hold'
 import type { StageFields } from './stage'
 import type { Group } from './groups'
+import type { Macro, MacroInput } from './macro'
+import type { Band, StreamFields } from './stream'
 import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
+import type { SpellingFix } from './check-service'
 
 // Show data shared by the main process, the control window and the outputs (spec 16, the parts that exist so far).
 import type { BackgroundSpec, BinMedia, FileRef, MediaAction, MediaItem, MediaSnapshotLayer } from './media'
@@ -33,6 +37,8 @@ export interface Slide {
   edited: boolean
   /** A scripture slide's canonical reference, shown as its last line (spec 9.4, 16). */
   reference?: string
+  /** A lyric slide the assistant created or edited, until the operator marks it reviewed or puts their own words there. */
+  unverified?: true
   /** Media put on this slide: it plays behind the words here instead of the item's own background. */
   background?: BackgroundSpec
 }
@@ -139,6 +145,10 @@ export interface Service {
   style?: LyricStyle
   /** Plays behind every song without its own background (A2). */
   defaultBackground?: BackgroundSpec
+  /** "Ignore in this service" (spec 12.2): words spell check leaves alone for anyone who opens this service. */
+  ignoredWords?: string[]
+  /** Actions to run together (issue 20). */
+  macros?: Macro[]
   /** Media kept ready for this service, whether or not anything uses it yet. */
   mediaBin?: BinMedia[]
 }
@@ -155,9 +165,12 @@ export type ScreenTarget = { type: 'display'; displayKey: DisplayKey } | { type:
 export interface Screen {
   id: string
   name: string
-  layout: 'full' | 'stage'
+  /** Full for the room, Stage for the people on it, Stream for the livestream. */
+  layout: 'full' | 'stage' | 'stream'
   /** What it shows as a Stage screen; Worship when not set. Kept on this Mac with the screen, never in a service. */
   stage?: StageFields
+  /** What it shows as a Stream screen; words over a green key when not set. Kept like `stage`. */
+  stream?: StreamFields
   target: ScreenTarget
 }
 
@@ -169,7 +182,7 @@ export function screenNameError(screens: Pick<Screen, 'id' | 'name'>[], name: st
 }
 
 /** Spec 14.1, the states this slice has. */
-export type ScreenStatus = 'opening' | 'error' | 'missing' | 'ready' | 'live' | 'lost'
+export type ScreenStatus = 'stopped' | 'opening' | 'error' | 'missing' | 'ready' | 'live' | 'lost'
 
 /** One cue: a slide at a position in an item's arrangement. */
 export interface CueRef {
@@ -180,7 +193,8 @@ export interface CueRef {
 /** The slides a section should have, in order (`edit_slides`). */
 export interface SectionEdit {
   id: string
-  slides: { id?: string; lines: string[] }[]
+  /** `copyOf`: the slide in this section that a new slide was duplicated or split from. It starts with the same media. */
+  slides: { id?: string; copyOf?: string; lines: string[] }[]
 }
 
 /** One song to import, as reviewed. */
@@ -204,6 +218,9 @@ export type Action =
   | { type: 'rename_screen'; screenId: string; name: string }
   | { type: 'set_screen_layout'; screenId: string; layout: Screen['layout'] }
   | { type: 'set_stage_fields'; screenId: string; fields: StageFields }
+  | { type: 'set_stream_fields'; screenId: string; fields: StreamFields }
+  /** Stops or starts one Stream screen's output. The other screens carry on, and ending the show clears a stop. */
+  | { type: 'set_stream_running'; screenId: string; running: boolean }
   /** A private message for one Stage screen, or all of them (null). It goes away after `seconds`, or stays until dismissed. */
   | { type: 'set_stage_message'; text: string; screenId: string | null; seconds?: number }
   | { type: 'clear_stage_message' }
@@ -229,6 +246,9 @@ export type Action =
   | { type: 'set_layer_opacity'; layer: LayerKind; opacity: number }
   | { type: 'restore_layer'; layer: LayerKind }
   | { type: 'clear_all' }
+  /** Covers the audience (Full) screens with Black or the logo; null lets go. The show behind it does not change. */
+  | { type: 'set_hold'; hold: Hold | null }
+  | { type: 'set_logo'; file: FileRef | null }
   | { type: 'add_library_song'; libraryId: string }
   | { type: 'add_song_from_lyrics'; title: string; lyrics: string; linesPerSlide?: 1 | 2 | 3 | 4; after?: string }
   /** Adds songs to the library only; the service stays as it is. A song already there word for word is left alone. */
@@ -241,7 +261,14 @@ export type Action =
   /** Adds a Bible passage, found and split in main (passage.ts), as a text item. Never changes what is live. */
   | { type: 'add_scripture'; reference: string; after?: string }
   | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4 }
+  /** Clears the mark on unverified lyrics: these slides, or the whole song. The operator only. */
+  | { type: 'mark_lyrics_reviewed'; documentId?: number; itemId: string; slideIds?: string[] }
+  /** Several edits of the service as one step: all of them or none, and one Undo. `from` is the item new ones go after. */
+  | { type: 'apply_edits'; from: string | null; fromGroup?: string | null; actions: Action[] }
   | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[] }
+  | { type: 'delete_slide'; documentId?: number; itemId: string; slideId: string }
+  | { type: 'fix_spelling'; documentId?: number; fixes: SpellingFix[] }
+  | { type: 'ignore_word'; word: string }
   /** Replaces the slides of the sections named; other sections stay. A slide without an id is new; a section left empty goes. */
   | { type: 'edit_slides'; scope?: 'service' | 'library'; itemId: string; sections: SectionEdit[] }
   | { type: 'set_arrangement'; scope?: 'service' | 'library'; itemId: string; sectionIds: string[] }
@@ -254,10 +281,21 @@ export type Action =
   | { type: 'set_lyric_style'; scope: StyleScope; itemId?: string; style: LyricStyle }
   | { type: 'reset_lyric_style'; scope: StyleScope; itemId?: string; fields?: (keyof LyricStyle)[] }
   | { type: 'apply_style_to_all_songs'; from: StyleScope; itemId?: string }
-  /** Spec 10.6: refused while on air, and with unsaved changes unless `discard` is true. */
-  | { type: 'create_service'; name: string; discard?: boolean }
+  /**
+   * Spec 10.6: refused while on air, and with unsaved changes unless `discard` is true.
+   * `sample` fills the new service with the sample Sunday and previews its first slide.
+   */
+  | { type: 'create_service'; name: string; discard?: boolean; sample?: boolean }
   /** `template` starts a new, unsaved service from the file and leaves the file alone. */
   | { type: 'open_service'; path: string; discard?: boolean; template?: boolean }
+  /** Adds a macro, or changes the one with `macroId`. Saving never runs it. */
+  | { type: 'save_macro'; macroId?: string; macro: MacroInput }
+  | { type: 'delete_macro'; macroId: string }
+  | { type: 'run_macro'; macroId: string }
+  /** Drops the steps a waiting macro has left. */
+  | { type: 'stop_macro' }
+  /** Lets macros start by themselves, or stops them all. */
+  | { type: 'arm_macros'; armed: boolean }
   | MediaAction
 
 /** Where a style edit is written (A1 5, Q-V): a song, the service, or all songs on this Mac. */
@@ -268,7 +306,7 @@ export type ActionResult = { ok: true } | { ok: false; error: string; detail?: s
 /** What one output (or a preview) draws, bottom to top. Only visible layers are listed. */
 export type SnapshotLayer =
   | { kind: 'background'; media: BackgroundSpec['media']; dim: number; opacity: number }
-  | { kind: 'slide'; lines: string[]; opacity: number; style: ResolvedStyle }
+  | { kind: 'slide'; lines: string[]; opacity: number; style: ResolvedStyle; band?: Band }
   | { kind: 'lowerThird'; title: string; subtitle: string; opacity: number }
   | { kind: 'overlay'; overlay: OverlayPicture; opacity: number }
   | MediaSnapshotLayer
@@ -288,7 +326,12 @@ export interface StagePicture {
 export interface Snapshot {
   clockOffset?: number
   stage?: StagePicture
+  /** A flat color behind everything, for a video switcher to replace. Boxes are then drawn solid. */
+  key?: string
   layers: SnapshotLayer[]
+  /** The audience sees Black or `logo` instead of `layers` (hold.ts). */
+  hold?: Hold
+  logo?: MediaSnapshotLayer
   transition: { kind: 'cut' } | { kind: 'fade'; seconds: number }
   /** When this content takes effect (ms since epoch). */
   at: number
@@ -307,6 +350,8 @@ export interface FrameReport {
     color?: string
     opacity: number
   }[]
+  /** The key color behind a Stream screen's picture. */
+  key?: string
   /** A Stage screen's own parts, as drawn. */
   stage?: Pick<StagePicture, 'next' | 'notes' | 'nextItem' | 'message'>
 }

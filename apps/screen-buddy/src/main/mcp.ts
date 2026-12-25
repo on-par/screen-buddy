@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createServer as createSecureServer } from 'node:https'
 import { MCP_URL, type McpStatus } from '../shared/mcp'
 import { warn } from '../shared/warn'
-import { callTool, tools } from './mcp-tools'
+import { callTool, tools, type RunCheck } from './mcp-tools'
 import type { Show } from './outputs'
 
 import { lanAddresses, sessionCertificate, subnetFor } from './mcp-lan'
@@ -18,7 +18,7 @@ function respond(res: ServerResponse, status: number, body: unknown): void {
 }
 
 // Stateless Streamable HTTP. No event stream or server-initiated requests.
-function dispatch(show: Show, res: ServerResponse, message: unknown): void {
+async function dispatch(show: Show, check: RunCheck, res: ServerResponse, message: unknown): Promise<void> {
   if (!object(message) || message.jsonrpc !== '2.0' || typeof message.method !== 'string'
     || (message.id !== undefined && typeof message.id !== 'string' && !Number.isSafeInteger(message.id))) {
     respond(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request' } })
@@ -53,7 +53,7 @@ function dispatch(show: Show, res: ServerResponse, message: unknown): void {
         return fail(-32602, 'Unknown tool or invalid arguments')
       }
       try {
-        return reply(callTool(show, name, args))
+        return reply(await callTool(show, check, name, args))
       } catch (error) {
         warn('mcp-call', error)
         return fail(-32603, 'Tool failed')
@@ -63,7 +63,7 @@ function dispatch(show: Show, res: ServerResponse, message: unknown): void {
   }
 }
 
-function receive(show: Show, req: IncomingMessage, res: ServerResponse, token: string, endpoint: URL, active: () => boolean): void {
+function receive(show: Show, check: RunCheck, req: IncomingMessage, res: ServerResponse, token: string, endpoint: URL, active: () => boolean): void {
   const headers = req.headers
   if (headers.host !== endpoint.host || (headers.origin !== undefined && headers.origin !== endpoint.origin)) {
     res.writeHead(403).end()
@@ -113,7 +113,7 @@ function receive(show: Show, req: IncomingMessage, res: ServerResponse, token: s
       respond(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } })
       return
     }
-    dispatch(show, res, message)
+    void dispatch(show, check, res, message).catch((error: unknown) => warn('mcp-dispatch', error))
   })
 }
 
@@ -125,7 +125,7 @@ interface Session {
   fingerprint?: string
 }
 
-export function controlMcp(show: Show) {
+export function controlMcp(show: Show, check: RunCheck) {
   let session: Session | undefined
   let generation = 0
 
@@ -176,7 +176,7 @@ export function controlMcp(show: Show) {
         res.writeHead(403, { Connection: 'close' }).end()
         return
       }
-      receive(show, req, res, token, endpoint, active)
+      receive(show, check, req, res, token, endpoint, active)
     }
     const options = { requestTimeout: 10000, headersTimeout: 5000 }
     try {

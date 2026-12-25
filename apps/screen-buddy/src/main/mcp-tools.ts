@@ -1,6 +1,8 @@
+import type { CheckView } from '../shared/check-service'
 import { findPassage } from './bible'
-import type { LayerKind } from '../shared/model'
+import type { LayerKind, SnapshotLayer } from '../shared/model'
 import { MAX_LYRICS } from '../shared/lyrics'
+import { drawn } from '../shared/hold'
 import { positionAt } from '../shared/media'
 import { overlayText } from '../shared/overlay'
 import { videoView } from './media/media-view'
@@ -19,6 +21,7 @@ const itemIdSchema: Field = { type: 'string', minLength: 1, description: 'Item I
 const layer: Field = { type: 'string', enum: ['background', 'slide', 'lowerThird', 'overlay'] satisfies LayerKind[] }
 const line: Field = { type: 'string', pattern: '^[^\\r\\n]*$' }
 const requiredLine: Field = { ...line, minLength: 1 }
+const macroId: Field = { type: 'string', minLength: 1, description: 'Macro ID from list_macros.' }
 const reference: Field = { ...requiredLine, description: 'A chapter, verse or verse range, such as John 3:16-18.' }
 
 function valid(field: Field, value: unknown): boolean {
@@ -53,6 +56,7 @@ export const tools = [
   tool('move_to_section', 'Move an item to the end of a section. What is live stays live, but the next cue may change.', false, {
     itemId: itemIdSchema, sectionId: { type: 'string', minLength: 1, description: 'Section ID from get_show.' },
   }),
+  tool('check_service', 'Check the service before going live, without changing it. Lists misspelled words with suggestions, missing or unplayable media, text that is too long, empty slides, screens with no display, and lyrics you added or changed that the operator has not reviewed.', true),
   tool('search_library', 'Find songs by title or first line. Use an empty query to list all songs.', true, { query: line }),
   tool('add_library_song', 'Insert a library song after the selection and select it without taking it live.', false, {
     libraryId: { type: 'string', minLength: 1, description: 'Library ID from search_library.' },
@@ -62,24 +66,27 @@ export const tools = [
   }),
   tool('preview_scripture', 'Read a Bible passage from the bundled Berean Standard Bible, split into slides. Changes nothing.', true, { reference }),
   tool('add_scripture', 'Insert a Bible passage as slides after the selection and select it without taking it live.', false, { reference }),
-  tool('set_lower_third', 'Show a lower third immediately on live full screens. Use an empty subtitle for title only.', false, {
+  tool('set_lower_third', 'Show a lower third immediately on live full and stream screens. Use an empty subtitle for title only.', false, {
     title: requiredLine, subtitle: line,
   }),
   tool('list_lower_thirds', 'List the lower thirds saved on the presentation Mac, with the seconds after which each hides itself, if any.', true),
-  tool('show_saved_lower_third', 'Show a saved lower third immediately on live full screens, replacing the current one.', false, {
+  tool('show_saved_lower_third', 'Show a saved lower third immediately on live full and stream screens, replacing the current one.', false, {
     lowerThirdId: { type: 'string', minLength: 1, description: 'Lower third ID from list_lower_thirds.' },
   }),
-  tool('set_message', 'Replace the live overlay with a one-line message on full screens immediately.', false, {
+  tool('set_message', 'Replace the live overlay with a one-line message immediately, on full screens and on stream screens set to show messages. For the team only, use set_stage_message.', false, {
     text: requiredLine, placement: { type: 'string', enum: ['chip', 'banner'] },
   }),
-  tool('set_clock', 'Replace the live overlay with the presentation Mac’s clock on full screens immediately.', false, {
+  tool('set_clock', 'Replace the live overlay with the presentation Mac’s clock immediately, on full screens and on stream screens set to show it.', false, {
     hour24: { type: 'boolean' },
   }),
-  tool('set_stage_message', 'Show a private one-line message on every Stage screen. It never reaches Full screens. Use 0 seconds to keep it until cleared.', false, {
+  tool('set_stream_running', 'Stop or start one Stream screen’s output to the livestream. The room and Stage screens carry on. Read screen IDs with list_screens.', false, {
+    screenId: { type: 'string', minLength: 1, description: 'ID of a Stream screen from list_screens.' }, running: { type: 'boolean' },
+  }),
+  tool('set_stage_message', 'Show a private one-line message on every Stage screen. It never reaches Full or Stream screens. Use 0 seconds to keep it until cleared.', false, {
     text: requiredLine, seconds: { type: 'integer', minimum: 0, maximum: 86_400 },
   }),
   tool('clear_stage_message', 'Take the private message off the Stage screens.', false),
-  tool('start_countdown', 'Replace the live overlay with a countdown on full and stage screens, starting now.', false, {
+  tool('start_countdown', 'Replace the live overlay with a countdown on full and stage screens, and on stream screens set to show it, starting now.', false, {
     seconds: { type: 'integer', minimum: 1 },
   }),
   tool('start_service_timer', 'Start a saved countdown item on the overlay, replacing the current overlay.', false, { itemId: itemIdSchema }),
@@ -98,6 +105,10 @@ export const tools = [
   }),
   tool('next', 'Take the next cue immediately, including on live outputs. May start media.', false),
   tool('prev', 'Take the previous cue immediately, including on live outputs. May start media.', false),
+  tool('list_macros', 'List this service’s macros with their steps and any problem that would stop them, whether macros may start by themselves, what is running, and the latest runs.', true),
+  tool('preview_macro', 'Work out what a macro would do now, step by step, and what Full screens would show at the end. Changes nothing.', true, { macroId }),
+  tool('run_macro', 'Run a macro now, including on live outputs. Its steps cannot start or end the show. If it has waits, this returns at the first one: follow it with list_macros.', false, { macroId }),
+  tool('stop_macro', 'Cancel the steps a waiting macro has left. Steps that already ran stay.', false),
   tool('clear_layer', 'Hide one layer immediately, including on live outputs.', false, { layer }),
   tool('restore_layer', 'Show a cleared layer immediately, including on live outputs.', false, { layer }),
   tool('clear_all', 'Hide all layers immediately, including on live outputs. The show stays running.', false),
@@ -111,7 +122,18 @@ interface ToolResult {
 const success = (data: unknown): ToolResult => ({ content: [{ type: 'text', text: JSON.stringify(data) }] })
 const failure = (text: string): ToolResult => ({ content: [{ type: 'text', text }], isError: true })
 
-export function callTool(show: Show, toolName: string, args: Record<string, unknown>): ToolResult {
+/** A layer without the path of its file: clients get the name only. */
+function withoutPath(picture: SnapshotLayer) {
+  if (picture.kind === 'media') return { ...picture, media: { kind: picture.media.kind, name: picture.media.name } }
+  if (picture.kind !== 'background' || picture.media.type !== 'media' || picture.media.ref.type !== 'file') return picture
+  const { kind, name } = picture.media.ref
+  return { ...picture, media: { type: 'media', ref: { type: 'file', kind, name } } }
+}
+
+/** Runs the Check service pass and answers with what it found. */
+export type RunCheck = () => Promise<CheckView>
+
+export function callTool(show: Show, check: RunCheck, toolName: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult> {
   const entry = tools.find(t => t.name === toolName)
   if (!entry) return failure('Unknown tool.')
   const { properties, required } = entry.inputSchema
@@ -124,7 +146,7 @@ export function callTool(show: Show, toolName: string, args: Record<string, unkn
 
   const { itemId } = args
   function act(action: unknown): ToolResult {
-    const result = show.act(action)
+    const result = show.act(action, 'assistant')
     return result.ok ? success(result) : failure(result.error)
   }
 
@@ -152,6 +174,15 @@ export function callTool(show: Show, toolName: string, args: Record<string, unkn
         items: service.items.map(({ id, kind, title, groupId }) => ({ itemId: id, kind, title, ...(groupId && { sectionId: groupId }) })),
       })
     }
+    case 'check_service':
+      // The same findings as the Check panel, without file paths.
+      return check().then(({ findings, spellingUnavailable }) => success({
+        clear: !findings.length, spellingUnavailable,
+        findings: findings.map(({ group, kind, title, location, itemId: id, slideId, screenId, spelling }) => ({
+          group, kind, title, location, itemId: id, slideId, screenId,
+          ...(spelling && { word: spelling.word, suggestions: spelling.suggestions }),
+        })),
+      }))
     case 'list_screens': {
       const { screens, displays } = show.view()
       return success({
@@ -179,7 +210,7 @@ export function callTool(show: Show, toolName: string, args: Record<string, unkn
     case 'add_scripture':
     case 'add_library_song':
     case 'add_song_from_lyrics': {
-      const result = show.act({ ...args, type: toolName })
+      const result = show.act({ ...args, type: toolName }, 'assistant')
       return result.ok ? success({ itemId: show.state().selectedItemId }) : failure(result.error)
     }
     case 'add_section': {
@@ -202,6 +233,22 @@ export function callTool(show: Show, toolName: string, args: Record<string, unkn
     }
     case 'start_service_timer':
       return act({ type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', itemId, nextDay: true } })
+    case 'list_macros': {
+      const { macros, macrosArmed, macroRun, macroLog } = show.view()
+      return success({
+        automatic: macrosArmed,
+        running: macroRun && { macroId: macroRun.macroId, name: macroRun.name, next: macroRun.next, seconds: Math.max(0, Math.ceil((macroRun.resumeAt - Date.now()) / 1000)) },
+        macros: macros.map(({ id, name, when, triggerProblem, lines }) => ({ macroId: id, name, startsBy: when ?? null, ...(triggerProblem && { startProblem: triggerProblem }), steps: lines })),
+        recent: macroLog.map(({ name, trigger, status, ran, total, detail }) => ({ name, startedBy: trigger, status, ran, total, ...(detail && { detail }) })),
+      })
+    }
+    case 'preview_macro': {
+      const macro = show.state().service.macros?.find(candidate => candidate.id === args.macroId)
+      const rehearsal = macro && show.rehearse(macro)
+      if (!rehearsal) return failure('No such macro.')
+      const { steps, ok, snapshot } = rehearsal
+      return success({ ok, steps, fullScreens: drawn(snapshot).layers.map(withoutPath) })
+    }
     case 'control_media':
       return act({ type: String(args.command) + '_video' })
     case 'control_music':
@@ -219,8 +266,11 @@ export function callTool(show: Show, toolName: string, args: Record<string, unkn
     }
     case 'set_stage_message':
       return act({ type: toolName, text: args.text, screenId: null, ...(args.seconds !== 0 && { seconds: args.seconds }) })
+    case 'set_stream_running':
     case 'clear_stage_message':
     case 'select_item':
+    case 'run_macro':
+    case 'stop_macro':
     case 'set_countdown_paused':
     case 'go_to_cue':
     case 'next':

@@ -17,7 +17,8 @@ const inGroup = <T extends Item>(item: T, groupId: string | undefined): T => {
 /** The service with these items and sections, in play order. No sections leaves no trace in the file. */
 export function withGroups(service: Service, items: Item[], groups: Group[]): Service {
   const { groups: _old, ...rest } = service
-  return { ...rest, items: inOrder(items, groups), ...(groups.length && { groups }) }
+  // Spread over the whole service, so the fields keep their order: a move that is undone leaves the file as it was.
+  return { ...(groups.length ? service : rest), items: inOrder(items, groups), ...(groups.length && { groups }) }
 }
 
 /** The selected section: the one new items go into while no item is selected. */

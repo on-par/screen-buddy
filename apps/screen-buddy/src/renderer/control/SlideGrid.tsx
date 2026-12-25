@@ -2,6 +2,7 @@ import { MusicToggle } from './MusicBar'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { AUDIO_ON_SLIDE } from '../../shared/media'
 import type { CueRef } from '../../shared/model'
+import { hint } from '../../shared/shortcuts'
 import type { ControlView, CueView, ItemView } from '../../shared/view'
 import { carries, PICTURE_DRAG, SOUND_DRAG } from './media-drag'
 import { MediaThumbnail } from './MediaThumbnail'
@@ -79,6 +80,7 @@ function SlideTile({ item, cue, state, onSlideMenu, putMedia, clearMedia, onErro
         <div className="meta">
           <span className="mono">{cue.number}</span>
           <span className="section">{cue.section}</span>
+          {cue.unverified && <span className="pill unverified">Unverified</span>}
           {state && <span className={`pill ${state}`}>{PILLS[state]}</span>}
         </div>
       </button>
@@ -156,6 +158,9 @@ export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onPas
         </span>
         {(item?.kind === 'song' || item?.kind === 'text') &&
           <button type="button" className="btn" onClick={() => onEdit(item.id)}>Edit slides</button>}
+        {item?.cues.some((cue) => cue.unverified) &&
+          <button type="button" className="btn warn" title="The assistant wrote some of these lyrics. Read them, then mark them as reviewed."
+            onClick={() => void act({ type: 'mark_lyrics_reviewed', itemId: item.id })}>Mark lyrics reviewed</button>}
         {item && selectedMusic && view.video?.itemId !== item.id && <MusicToggle itemId={item.id} {...selectedMusic} />}
         {item && selectedVideo && liveHere === undefined && <VideoEndPicker itemId={item.id} {...selectedVideo} />}
         {liveItem && liveItem.id !== item?.id && (
@@ -173,7 +178,7 @@ export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onPas
           {view.next?.group && <span className="next-group">{view.next.group}</span>}
           <span className="text">{view.next ? view.next.lines.join(' ') || view.next.section : 'End of service'}</span>
         </div>
-        <input ref={search} type="search" aria-label="Find a slide" placeholder="Find a slide" title="Find a slide in this service (⌘F)"
+        <input ref={search} type="search" aria-label="Find a slide" placeholder="Find a slide" title={hint('find', 'Find a slide in this service')}
           value={find} onChange={(event) => setFind(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
@@ -186,7 +191,7 @@ export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onPas
               cues.current?.querySelector('button')?.focus()
             }
           }} />
-        <button type="button" className="btn" aria-pressed={mediaOpen} title="Show or hide the media bin (⇧⌘M)" onClick={onMedia}>Media</button>
+        <button type="button" className="btn" aria-pressed={mediaOpen} title={hint('media', 'Show or hide the media bin')} onClick={onMedia}>Media</button>
       </header>
       {!view.items.length && !group && (
         <div className="rail-empty">

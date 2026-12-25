@@ -1,10 +1,12 @@
 // Named sections and empty slots (issue 14), through the action layer and the control window's view.
 import { describe, expect, it } from 'vitest'
 import type { Action } from '../shared/model'
+import { findingsOf } from './check-rules'
 import { savePresentation, openPresentation } from './presentation'
 import { fileText, parseFile } from './service-file'
-import { apply, initialState, type ShowState } from './show'
+import { apply, initialState, isDirty, type ShowState } from './show'
 import { emptyService, serviceFromTemplate } from './songs'
+import { serviceTexts } from './spelling-texts'
 import { buildView } from './view'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -246,6 +248,44 @@ describe('empty slots', () => {
     expect(show.order()).toEqual(['Bye'])
     show.ok({ type: 'add_slot', title: 'Song' }, { type: 'select_item', itemId: show.item('Bye') }, song('Grace'))
     expect(show.order()).toEqual(['Bye', 'Grace', 'Song'])
+  })
+})
+
+describe('sections and slots with the rest of the app', () => {
+  it('Check service says nothing about an empty slot, not even its spelling', () => {
+    const show = planned()
+    show.ok({ type: 'add_screen', name: 'Main', target: { type: 'window' } })
+    expect(findingsOf(show.state(), { media: [], misspellings: [], tooLong: new Set() })).toEqual([])
+    expect(serviceTexts(show.state().service)).toEqual([])
+    show.ok({ type: 'select_item', itemId: show.item('Opening song') }, song('Grace'))
+    expect(serviceTexts(show.state().service).map((t) => t.text)).toEqual(['Grace', 'La la'])
+  })
+
+  it('a macro that takes the next slide starts from the selected section', () => {
+    const show = sunday()
+    show.ok({ type: 'save_macro', macro: { name: 'Go on', steps: [{ do: 'next' }] } }, { type: 'select_group', groupId: show.group('Sermon') }, { type: 'run_macro', macroId: 'macro-1' })
+    expect(show.view().live).toEqual({ itemId: show.item('Notes'), cueIndex: 0 })
+  })
+
+  it('a move that is undone leaves a service with sections and macros as it was saved', () => {
+    const made = sunday()
+    made.ok({ type: 'save_macro', macro: { name: 'Go on', steps: [{ do: 'next' }] } })
+    const opened = parseFile(fileText(made.state().service, FILE), FILE)
+    if ('code' in opened) throw new Error(opened.code)
+    const show = start(opened.service)
+    show.ok({ type: 'move_item', itemId: show.item('Holy'), before: show.item('Grace') })
+    expect(isDirty(show.state())).toBe(true)
+    show.ok({ type: 'undo' })
+    expect(isDirty(show.state())).toBe(false)
+  })
+
+  it('undoing a spelling fix keeps the sections', () => {
+    const show = sunday()
+    const itemId = show.item('Notes')
+    show.ok({ type: 'fix_spelling', fixes: [{ place: { at: 'title', itemId }, start: 0, word: 'Notes', replacement: 'Outline' }] })
+    expect(show.order()[2]).toBe('Sermon: Outline')
+    show.ok({ type: 'undo' })
+    expect(show.order()).toEqual(['Pre-service: Welcome', 'Worship: Grace, Holy', 'Sermon: Notes'])
   })
 })
 

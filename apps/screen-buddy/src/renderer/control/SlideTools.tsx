@@ -1,8 +1,9 @@
 // The right-click menu on a slide, and Edit text: a small editor beside the slide. Both sit in the top layer.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { isChanged, linesToSave, replaceSlide, draftOf, changesIn } from '../../shared/slide-draft'
+import { copyOfSlide, isChanged, linesToSave, replaceSlide, draftOf, changesIn } from '../../shared/slide-draft'
 import type { ControlView, ItemView } from '../../shared/view'
 import { act } from './parts'
+import { SpellTextarea } from './spelling/SpellField'
 import { failure, LibraryChoice, repeats, SlideEditor } from './SlideEditor'
 import './slides.css'
 
@@ -61,7 +62,7 @@ function SlideMenu({ item, slideId, live, x, y, open, onClose, say }: { item: It
         <button type="button" role="menuitem" onClick={() => open({ kind: 'editor', itemId: item.id, slideId })}>Edit slides…</button>
         <hr />
         <button type="button" role="menuitem" onClick={() => open({ kind: 'editor', itemId: item.id, slideId, addAfter: true })}>New slide after</button>
-        <button type="button" role="menuitem" onClick={() => change('Slide duplicated', (slide) => [slide, { key: 'copy', text: slide.text }])}>Duplicate</button>
+        <button type="button" role="menuitem" onClick={() => change('Slide duplicated', (slide) => [slide, copyOfSlide(slide, 'copy')])}>Duplicate</button>
         <button type="button" role="menuitem" className="danger" disabled={live || only}
           onClick={() => change('Slide deleted', () => [])}>
           Delete{live ? <small>On screen now</small> : only && <small>Only slide</small>}
@@ -87,7 +88,7 @@ function QuickEdit({ item, slideId, live, x, y, onClose }: { item: ItemView; sli
   }
   return (
     <AtPoint x={x} y={y} label="Edit text" className="quick-edit" onClose={onClose}>
-      <textarea aria-label="Slide text" autoFocus rows={5} value={text}
+      <SpellTextarea aria-label="Slide text" autoFocus rows={5} value={text}
         onFocus={(event) => event.target.setSelectionRange(text.length, text.length)}
         onChange={(event) => { setError(null); setText(event.target.value) }}
         onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void save() }} />
