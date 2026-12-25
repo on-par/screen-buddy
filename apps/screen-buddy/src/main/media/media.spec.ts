@@ -347,6 +347,16 @@ describe('media put on one slide', () => {
   const picture: BackgroundSpec = { media: { type: 'media', ref: PICTURE }, dim: 0 }
   const put = (itemId: string, slideId: string, spec: BackgroundSpec | null = picture): Action => ({ type: 'set_slide_background', itemId, slideId, spec })
 
+  it('restores the prior background when the editor removes the previewed slide', () => {
+    const { ok, last } = setUp()
+    ok({ type: 'end_show' }, { type: 'set_default_background', spec: loopSpec },
+      { type: 'add_text_item', title: 'Sermon', text: 'One\n\nTwo' }, put('text-3', 'text-3-1'),
+      { type: 'go_to_cue', itemId: 'text-3', cueIndex: 0 },
+      { type: 'edit_slides', itemId: 'text-3', sections: [{ id: 'text-3', slides: [{ id: 'text-3-2', lines: ['Two'] }] }] },
+      { type: 'go_live' })
+    expect(backdrop(last())).toBe('loop.mp4')
+  })
+
   it('plays behind that slide only: the song background comes back on the next one', () => {
     const { ok, last, show } = setUp()
     ok({ type: 'set_default_background', spec: loopSpec }, put('hymn', 'hymn-2'), { type: 'go_to_cue', itemId: 'hymn', cueIndex: 0 })

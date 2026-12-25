@@ -919,7 +919,7 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       if (gone && state.onAir) return fail('That slide is on screen. Take another slide first.')
       const edited = withItem(next, liveAfterReorder(state.service.live, item, next))
       if (gone) edited.service = setLayer(edited.service, 'slide', l => ({ ...l, content: null }))
-      return { ok: true, state: edited }
+      return { ok: true, state: followBackground(state, edited) }
     }
     case 'set_arrangement': {
       if (item.kind !== 'song') return fail('Only songs have lyrics to edit.')
