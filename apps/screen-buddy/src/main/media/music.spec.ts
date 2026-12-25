@@ -230,6 +230,59 @@ describe('starting and ending the show', () => {
     expect(show.view().music).toMatchObject({ duration: 40, queued: true, clock: { position: 0 } })
   })
 
+  it('unmarking a waiting bed stops it starting under other slides', () => {
+    const { show, ok, playing } = setUp(false)
+    ok(markBed, takeBed, next, { ...markBed, music: false })
+    expect(show.view().music).toBeNull()
+    ok({ type: 'go_live' })
+    expect(playing()).toBeNull()
+    expect(audioCue(show.state())).toBeNull()
+  })
+
+  it('unmarking a waiting bed on its own cue still starts it with Go Live, as an ordinary cue', () => {
+    const { show, ok, playing } = setUp(false)
+    ok(markBed, takeBed, { ...markBed, music: false }, { type: 'go_live' })
+    expect(playing()).toBeNull()
+    expect(audioCue(show.state())?.clock).toEqual({ playing: true, startAt: 10_150 })
+  })
+
+  it('unmarking a playing bed on its own cue finishes the current pass, then the next cue ends it', () => {
+    const { show, ok, playing } = setUp()
+    ok(markBed, takeBed)
+    vi.advanceTimersByTime(70_150)
+    ok({ ...markBed, music: false })
+    expect(playing()).toBeNull()
+    expect(audioCue(show.state())?.clock).toEqual({ playing: true, startAt: 70_150 })
+    ok(next)
+    expect(audioCue(show.state())).toBeNull()
+  })
+
+  it.each<[string, Action]>([
+    ['under another slide', next],
+    ['under a cleared layer', { type: 'clear_all' }],
+    ['while it fades', { type: 'fade_out_music' }],
+  ])('refuses to unmark a bed playing %s, so it never goes silent or loud by surprise', (_where, action) => {
+    const { show, ok, playing } = setUp()
+    ok(markBed, takeBed, action)
+    const before = playing()
+    expect(show.act({ ...markBed, music: false })).toEqual({ ok: false, error: 'That music is playing. Stop it first.' })
+    expect(playing()).toEqual(before)
+  })
+
+  it('a fade, a timed name and a timed Stage message each end on their own time', () => {
+    const { show, ok, playing } = setUp()
+    const nameUp = () => show.view().layers.find(l => l.kind === 'lowerThird')?.cleared === false
+    ok(markBed, takeBed, next, { type: 'add_screen', name: 'Band', layout: 'stage', target: { type: 'window' } },
+      { type: 'set_layer_content', layer: 'lowerThird', content: { title: 'Ann Lee', subtitle: '', hideAfter: 8 } },
+      { type: 'set_stage_message', text: 'Wrap up', screenId: null, seconds: 10 }, { type: 'fade_out_music' })
+    vi.advanceTimersByTime(FADE_OUT_MS)
+    expect([playing(), nameUp(), show.state().stageMessage !== null]).toEqual([null, true, true])
+    vi.advanceTimersByTime(3000)
+    expect([nameUp(), show.state().stageMessage !== null]).toEqual([false, true])
+    vi.advanceTimersByTime(2000)
+    expect(show.state().stageMessage).toBeNull()
+  })
+
   it('only audio can be a bed', () => {
     const { show } = setUp()
     expect(show.act({ type: 'set_cue_video', itemId: 'media-3', slideId: 'media-3-1', music: true })).toEqual({ ok: false, error: 'Only audio can keep playing across slides.' })

@@ -6,14 +6,12 @@ import type { Service } from '../../shared/model'
 import { START_AHEAD_MS } from '../../shared/playback'
 import type { MusicView } from '../../shared/view'
 import type { Applied, ShowState } from '../show'
-import { clockOf } from './media-show'
+import { clockOf, mediaSlide } from './media-show'
 
 type Place = Pick<VideoPlayback, 'itemId' | 'slideId'>
 
-const slideOf = (service: Service, { itemId, slideId }: Place): MediaSlide | undefined => {
-  const item = service.items.find(i => i.id === itemId)
-  return item?.kind === 'media' ? item.slides.find(s => s.id === slideId) : undefined
-}
+const slideOf = (service: Service, { itemId, slideId }: Place): MediaSlide | undefined =>
+  mediaSlide(service.items.find(i => i.id === itemId), slideId)
 
 const samePlace = (a: Place, b: Place): boolean => a.itemId === b.itemId && a.slideId === b.slideId
 
@@ -34,13 +32,24 @@ function takeOver(state: ShowState): ShowState {
   return { ...state, video: null, music: keep ? music : video }
 }
 
-/** Keeps the bed right after any action: Go Live starts a waiting one, End show stops it, and its file must still be in the service. */
+/** Unmarking the bed whose cue is still on the Slide layer makes it that cue again, from where it is and without the repeat. */
+function handBack(state: ShowState, music: MusicPlayback, now: number): ShowState | null {
+  const layer = state.service.layers.find(l => l.kind === 'slide')
+  if (!layer?.content || layer.cleared || !samePlace(layer.content, music) || music.fadeAt !== undefined) return null
+  const video = music.playing && music.startAt < now
+    ? { ...music, startAt: now - positionAt(musicClock(music), music.duration, now) * 1000 } : music
+  return { ...state, video, music: null }
+}
+
+/** Keeps the bed right after any action: Go Live starts a waiting one, End show stops it, and its file must still be in the service and marked as music. */
 export function settleMusic(before: ShowState, after: ShowState, now: number): Applied {
   const state = takeOver(after)
   const { music } = state
   if (!music) return { ok: true, state }
   const slide = slideOf(state.service, music)
-  if (!slide) {
+  if (!slide?.video?.music) {
+    const cue = slide && handBack(state, music, now)
+    if (cue) return { ok: true, state: cue }
     return state.onAir && music.playing
       ? { ok: false, error: 'That music is playing. Stop it first.' }
       : { ok: true, state: { ...state, music: null } }

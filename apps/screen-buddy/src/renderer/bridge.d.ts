@@ -1,9 +1,13 @@
 import type { MediaCheck } from '../shared/check-service'
 import type { McpCopyField, McpStatus } from '../shared/mcp'
+import type { WatchStatus } from '../shared/watch'
 import type { AudioDevice, AudioPlan, AudioView } from '../shared/audio'
 import type { Action, ActionResult, FrameReport, Snapshot } from '../shared/model'
 import type { ControlView } from '../shared/view'
+import type { DeckRead } from '../shared/deck'
 import type { NotesDoc } from '../shared/notes'
+import type { SongFiles } from '../shared/song-import'
+import type { Passage } from '../shared/passage'
 
 // What the preload scripts expose to the pages.
 declare global {
@@ -12,6 +16,12 @@ declare global {
       copy(field: McpCopyField): Promise<boolean>
       status(): Promise<McpStatus>
       enable(enabled: boolean, address?: string): Promise<McpStatus>
+    }
+    /** Watching the screens from other devices (watch.ts). */
+    watch: {
+      status(): Promise<WatchStatus>
+      enable(enabled: boolean, address?: string): Promise<WatchStatus>
+      shareStage(share: boolean): Promise<WatchStatus>
     }
     buddy: {
       view(): Promise<ControlView>
@@ -40,6 +50,19 @@ declare global {
       readPicked(): Promise<{ ok: true; doc: NotesDoc } | { ok: false; error: string }>
       read(name: string, bytes: Uint8Array): Promise<{ ok: true; doc: NotesDoc } | { ok: false; error: string }>
     }
+    /** A finished PDF deck (control window): the page draws it, main keeps the pictures. */
+    deck: {
+      /** The bytes of the PDF chosen with `notes.pick`. */
+      readPicked(): Promise<DeckRead>
+      /** Starts a new deck, dropping one that was not added. */
+      start(): Promise<void>
+      page(number: number, picture: Uint8Array): Promise<ActionResult>
+      add(title: string, after: string | null): Promise<ActionResult>
+    }
+    /** Song import (control window): opens the native picker; the songs read from the chosen files, or null. */
+    songs: { pick(): Promise<SongFiles | null> }
+    /** Scripture (control window): the passage as slides, or why it could not be found. Changes nothing. */
+    scripture: { find(reference: string): Promise<Passage | string> }
     /** The service file (control window): ⌘S, Save as, ⌘O, ⌘N, and answers to the open question. */
     files: {
       command(command: 'save' | 'saveAs' | 'open' | 'create'): Promise<void>
@@ -59,6 +82,9 @@ declare global {
     output: {
       onSnapshot(listener: (snapshot: Snapshot) => void): void
       report(frame: FrameReport): void
+      /** A watching device wants a picture of what is on screen now. The answer carries the same request number. */
+      onCapture(listener: (request: number) => void): void
+      captured(request: number, jpeg: ArrayBuffer | null, isPrivate: boolean): void
     }
   }
 }

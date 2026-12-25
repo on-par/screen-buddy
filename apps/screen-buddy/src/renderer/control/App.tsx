@@ -8,6 +8,7 @@ import type { ControlView } from '../../shared/view'
 import { CueRail } from './CueRail'
 import { BrandMark, MonitorIcon } from './icons'
 import { McpSettings } from './McpSettings'
+import { WatchSettings } from './WatchSettings'
 import { CheckService } from './CheckService'
 import { Timers } from './Timers'
 import { MusicBar } from './MusicBar'
@@ -21,6 +22,7 @@ import { warn } from '../../shared/warn'
 import { Canvas, ScreenMenu } from './Screens'
 import { ImportBox, ReviewSheet, useNotesReader } from './NotesSheet'
 import { Ask } from './Ask'
+import { DeckSheet } from './DeckSheet'
 
 type Tab = 'build' | 'show' | 'screens'
 function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio: ReturnType<typeof useAudioView>; view: ControlView; tab: Tab; setTab: (tab: Tab) => void; lines: LinesPerSlide | null; setLines: (n: LinesPerSlide) => void; onStyle: () => void }) {
@@ -54,6 +56,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
       <Timers view={view} />
       <MusicBar music={view.music} audio={audio} />
       <StageMessage view={view} />
+      <WatchSettings />
       <McpSettings />
       {audio?.status === 'missing' && <span className="chip-warn" title="Sound output not found"><span>Sound output not found</span></span>}
       {view.lostChip && (
@@ -180,11 +183,15 @@ export function App() {
   // Notes import (spec 9.1): the Import notes box, then the review sheet once main has the notes.
   const [importing, setImporting] = useState(false)
   const showToast = useCallback((text: string) => setToast({ id: Date.now(), text }), [])
-  const reader = useNotesReader(showToast)
+  // A finished PDF deck under review (issue 15).
+  const [deck, setDeck] = useState<{ name: string; bytes: Uint8Array } | null>(null)
+  const openDeck = useCallback((name: string, bytes: Uint8Array) => setDeck({ name, bytes }), [])
+  const closeDeck = useCallback(() => setDeck(null), [])
+  const reader = useNotesReader(showToast, openDeck)
   const reviewing = useRef(false)
   useEffect(() => {
-    reviewing.current = Boolean(view?.review)
-  }, [view?.review])
+    reviewing.current = Boolean(view?.review ?? deck)
+  }, [view?.review, deck])
   // Drop a notes file anywhere on the window (spec 9.1). Outside a review, it opens the review sheet.
   useEffect(() => {
     const over = (event: DragEvent) => event.preventDefault()
@@ -248,7 +255,7 @@ export function App() {
       // ⌘⇧I opens Import notes anywhere (spec 9.1).
       if (event.metaKey && event.shiftKey && event.key.toLowerCase() === 'i') {
         event.preventDefault()
-        if (!view.review) setImporting(true)
+        if (!view.review && !deck) setImporting(true)
         return
       }
       if (document.querySelector('[role="dialog"], dialog[open]')) return
@@ -283,7 +290,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, shakeNext, styling, tab])
+  }, [view, deck, shakeNext, styling, tab])
 
   if (!view) return null
   // The song being styled: the selected one, except while a new song is being pasted in Build.
@@ -347,6 +354,7 @@ export function App() {
           }}
         />
       )}
+      {deck && <DeckSheet view={view} name={deck.name} bytes={deck.bytes} onClose={closeDeck} />}
       {toast && <Toast key={toast.id} text={toast.text} undo={toast.undo === true} />}
       {view.ask && <Ask key={view.ask.id} ask={view.ask} />}
     </>

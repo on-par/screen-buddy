@@ -142,6 +142,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
     onScreenItem: service.layers.find(l => l.kind === 'slide')?.content?.itemId ?? null,
     songBackground: own ? { spec: own, name: backgroundText(own, false).name } : null,
     defaultBackground: { spec: standard, name: backgroundText(standard, true).name },
+    documentId: state.documentId,
     canUndo: state.undo.length > 0,
     canRedo: state.redo.length > 0,
     library: state.library.map(song => ({
@@ -203,6 +204,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
     lostChip: lostCount ? `${lostCount} screen${lostCount === 1 ? '' : 's'} lost` : null,
     banner: banner(screens),
     notice: state.notice,
+    lowerThirds: state.lowerThirds,
     review: state.review,
     serviceStyle: service.style ?? null,
     appStyle: state.appStyle,

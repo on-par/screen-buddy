@@ -15,6 +15,7 @@ import {
   type VideoClock,
   type VideoPlayback,
 } from '../../shared/media'
+import { isPageNumber } from '../../shared/deck'
 import { START_AHEAD_MS } from '../../shared/playback'
 import type { Cue } from '../cues'
 import type { Applied, ShowState } from '../show'
@@ -26,13 +27,13 @@ export const mediaCues = (item: MediaItem): Cue[] =>
     itemId: item.id,
     cueIndex,
     slide,
-    sectionName: slide.content.media.kind === 'audio' ? 'Audio' : slide.content.media.kind === 'video' ? 'Video' : 'Image',
+    sectionName: slide.page ? `Page ${slide.page}` : slide.content.media.kind === 'audio' ? 'Audio' : slide.content.media.kind === 'video' ? 'Video' : 'Image',
   }))
 
 /** The words of a cue's slide; a media slide has none. */
 export const slideLines = (slide: Cue['slide']): string[] => (slide.content.type === 'text' ? slide.content.lines : [])
 
-const mediaSlide = (item: Item | undefined, slideId: string): MediaSlide | undefined =>
+export const mediaSlide = (item: Item | undefined, slideId: string): MediaSlide | undefined =>
   item?.kind === 'media' ? item.slides.find((s) => s.id === slideId) : undefined
 
 /** The Slide layer's drawing when it holds a media slide, or null when it does not. */
@@ -78,11 +79,11 @@ export const clockOf = (video: VideoPlayback, end?: VideoEnd): VideoClock =>
   video.playing ? { playing: true, startAt: video.startAt, ...(end === 'loop' && { loop: true }) }
     : { playing: false, position: video.position }
 
-/** Gives the live media layer its clock and lists the next cue's video to load ahead (Q-X 5). */
+/** Gives the live media layer its clock and lists the next cue's picture or video to load ahead (Q-X 5). */
 export function withMedia(layers: SnapshotLayer[], video: VideoPlayback | null, next: Cue | null, end?: VideoEnd): { layers: SnapshotLayer[]; preload?: string[] } {
   const timed = layers.map((l) => (l.kind === 'media' && video && l.media.kind === 'video' ? { ...l, clock: clockOf(video, end) } : l))
   const media = next?.slide.content.type === 'media' ? next.slide.content.media : null
-  return media?.kind === 'video' ? { layers: timed, preload: [mediaUrl(media.path)] } : { layers: timed }
+  return media && media.kind !== 'audio' ? { layers: timed, preload: [mediaUrl(media.path)] } : { layers: timed }
 }
 
 /** Every file path the service uses: the only ones the media scheme serves (spec 1.1, Q-G). */
@@ -123,9 +124,13 @@ export function isSpec(value: unknown): value is BackgroundSpec {
   return ok && typeof dim === 'number' && dim >= 0 && dim <= 0.8
 }
 
+const isDeckPage = (value: unknown): boolean =>
+  isRecord(value) && isPageNumber(value['page']) && isFile(value['file']) && value['file'].kind === 'image'
+
 /** The fields each media action needs; actions arrive over IPC, so none is trusted before it is checked. */
 export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, unknown>) => boolean> = {
   add_media: (a) => isFile(a['file']) && (a['duration'] === null || (typeof a['duration'] === 'number' && a['duration'] >= 0)),
+  add_deck: (a) => isText(a['title']) && (a['after'] === null || isText(a['after'])) && Array.isArray(a['pages']) && a['pages'].every(isDeckPage),
   set_item_background: (a) => isText(a['itemId']) && (a['spec'] === null || isSpec(a['spec'])),
   set_default_background: (a) => a['spec'] === null || isSpec(a['spec']),
   play_video: () => true,
@@ -152,7 +157,7 @@ export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, u
  */
 export function pageMayAct(action: unknown, service: Service): boolean {
   if (!isRecord(action)) return true
-  if (action['type'] === 'add_media') return false
+  if (action['type'] === 'add_media' || action['type'] === 'add_deck') return false
   if ((action['type'] !== 'set_default_background' && action['type'] !== 'set_item_background') || !isSpec(action['spec'])) return true
   const { media } = action['spec']
   return media.type !== 'media' || media.ref.type !== 'file' || referencedPaths(service).has(media.ref.path)
@@ -185,7 +190,7 @@ function transport(video: VideoPlayback, action: MediaAction, now: number, queue
 }
 
 /** Applies a media action (already shape-checked). */
-export function applyMedia(state: ShowState, action: MediaAction, now: number): Applied {
+export function applyMedia(state: ShowState, action: Exclude<MediaAction, { type: 'add_deck' }>, now: number): Applied {
   const { service } = state
   switch (action.type) {
     case 'add_media': {

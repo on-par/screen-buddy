@@ -9,7 +9,7 @@ import type { ActionResult } from '../../shared/model'
 import type { ControlView, VideoView } from '../../shared/view'
 import { warn } from '../../shared/warn'
 import { ToneButton } from './ToneButton'
-import { act, Popover } from './parts'
+import { act, Popover, useNow } from './parts'
 import { media, mediaUsers } from './Preview'
 import './media.css'
 import { MediaDock } from './MediaDock'
@@ -27,17 +27,6 @@ export function useAudioView(): AudioView | null {
     void window.media.audioView().then(setView, (error: unknown) => warn('audio-view', error))
   }, [])
   return view
-}
-
-/** Ticks while a media cue is live so the time remaining counts down. */
-function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!active) return undefined
-    const timer = setInterval(() => setNow(Date.now()), 250)
-    return () => clearInterval(timer)
-  }, [active])
-  return now
 }
 
 function Volume({ label, value, change, disabled = false }: {

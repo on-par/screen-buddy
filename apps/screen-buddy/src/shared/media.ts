@@ -34,6 +34,8 @@ export interface MediaSlide {
   id: string
   content: { type: 'media'; media: FileRef }
   edited: boolean
+  /** The page of a finished PDF deck this slide shows (issue 15). */
+  page?: number
   /** Timed media only. */
   video?: VideoSettings
   /** Seconds, from the import probe. Timed media only. */
@@ -68,6 +70,8 @@ export type VideoClock = { playing: true; startAt: number; loop?: boolean } | { 
 /** Actions on media (catalog names from A2 §13 and A3 §10). */
 export type MediaAction =
   | { type: 'add_media'; file: FileRef; duration: number | null }
+  /** A finished PDF deck, one picture per page. `after` null: the end of the service. */
+  | { type: 'add_deck'; title: string; pages: { page: number; file: FileRef }[]; after: string | null }
   | { type: 'set_default_background'; spec: BackgroundSpec | null }
   | { type: 'set_item_background'; itemId: string; spec: BackgroundSpec | null }
   | { type: 'play_video' }

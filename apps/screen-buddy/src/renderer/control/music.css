@@ -10,6 +10,7 @@
 /* With music and a Stage message both showing, LIVE must still fit in the smallest window (1280 px). */
 @media (max-width: 1599px) {
   .toolbar:has(.music-bar) { gap: 6px; }
+  .toolbar:has(.music-bar) .brand .word { display: none; }
   .toolbar:has(.music-bar) :is(.tab, .anchor > .btn, .style-button, .music-bar .btn) { padding-inline: 8px; }
   .toolbar:has(.music-bar) .transition { width: 88px; padding-inline: 8px; }
 }

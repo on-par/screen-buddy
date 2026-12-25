@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { fadeLevel, type AudioView } from '../../shared/audio'
 import { clockText, positionAt } from '../../shared/media'
 import type { MusicView } from '../../shared/view'
-import { act, Popover } from './parts'
+import { act, Popover, useNow } from './parts'
 import './music.css'
 
 /** Marks an audio cue as a music bed: it keeps playing while other cues are taken. */
@@ -19,13 +19,7 @@ export function MusicToggle({ itemId, slideId, on }: { itemId: string; slideId: 
 /** The music bed's controls, in the toolbar so silence is one click away in every view. */
 export function MusicBar({ music, audio }: { music: MusicView | null; audio: AudioView | null }) {
   const [open, setOpen] = useState(false)
-  const [now, setNow] = useState(Date.now)
-  const running = music !== null && !music.queued
-  useEffect(() => {
-    if (!running) return undefined
-    const timer = setInterval(() => setNow(Date.now()), 250)
-    return () => clearInterval(timer)
-  }, [running])
+  const now = useNow(music !== null && !music.queued)
   if (!music) return null
   const { itemId, slideId, title, duration, clock, queued, fadeAt, sound, volume } = music
   const position = positionAt(clock, duration, now)
