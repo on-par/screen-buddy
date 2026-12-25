@@ -1,6 +1,7 @@
 // Control window preload: the only door from the page to the show. It passes actions in and views out, nothing else.
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { MediaCheck } from '../shared/check-service'
+import type { CheckView, FitQuestion } from '../shared/check-service'
+import type { SpellingSettings, SpellingView, Word } from '../shared/spelling'
 import type { McpCopyField, McpStatus } from '../shared/mcp'
 import type { WatchStatus } from '../shared/watch'
 import type { Action, ActionResult } from '../shared/model'
@@ -25,8 +26,6 @@ contextBridge.exposeInMainWorld('buddy', {
 
 // Media and sound: native pickers and the sound output choice live in main; the page only asks.
 contextBridge.exposeInMainWorld('media', {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
-  check: (decode: boolean): Promise<MediaCheck[]> => ipcRenderer.invoke('media:check', decode) as Promise<MediaCheck[]>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   relink: (path: string): Promise<ActionResult> => ipcRenderer.invoke('media:relink', path) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
@@ -108,6 +107,39 @@ contextBridge.exposeInMainWorld('mcp', {
   status: (): Promise<McpStatus> => ipcRenderer.invoke('mcp:status') as Promise<McpStatus>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   enable: (enabled: boolean, address?: string): Promise<McpStatus> => ipcRenderer.invoke('mcp:enable', enabled, address) as Promise<McpStatus>,
+})
+
+// Spelling (spec 12): the page sends a text and gets its misspelled words back. The dictionaries stay in main.
+contextBridge.exposeInMainWorld('spelling', {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  view: (): Promise<SpellingView> => ipcRenderer.invoke('spelling:view') as Promise<SpellingView>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  check: (text: string): Promise<Word[]> => ipcRenderer.invoke('spelling:check', text) as Promise<Word[]>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  suggest: (word: string): Promise<string[]> => ipcRenderer.invoke('spelling:suggest', word) as Promise<string[]>,
+  set: (change: Partial<Omit<SpellingSettings, 'words'>>): Promise<void> => ipcRenderer.invoke('spelling:set', change).then(() => undefined),
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  add: (word: string): Promise<boolean> => ipcRenderer.invoke('spelling:add', word) as Promise<boolean>,
+  remove: (word: string): Promise<void> => ipcRenderer.invoke('spelling:remove', word).then(() => undefined),
+  ignore: (word: string): Promise<void> => ipcRenderer.invoke('spelling:ignore', word).then(() => undefined),
+  onChange(listener: (view: SpellingView) => void): void {
+    ipcRenderer.on('spelling:changed', (_event, view: SpellingView) => listener(view))
+  },
+})
+
+// Check service (spec 12.5): main runs the pass; the page shows it, and measures slide text when main asks.
+contextBridge.exposeInMainWorld('check', {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  view: (): Promise<CheckView> => ipcRenderer.invoke('check:view') as Promise<CheckView>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  run: (): Promise<CheckView> => ipcRenderer.invoke('check:run') as Promise<CheckView>,
+  onView(listener: (view: CheckView) => void): void {
+    ipcRenderer.on('check:view', (_event, view: CheckView) => listener(view))
+  },
+  onMeasure(listener: (question: FitQuestion) => void): void {
+    ipcRenderer.on('check:measure', (_event, question: FitQuestion) => listener(question))
+  },
+  measured: (id: number, tooLong: boolean[]): void => ipcRenderer.send('check:measured', id, tooLong),
 })
 
 // Watching the screens from other devices: the switch, who is watching, and how to connect.

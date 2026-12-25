@@ -1,3 +1,4 @@
+import type { Author } from './unverified'
 import { FADE_OUT_MS } from '../shared/audio'
 import type { ActionResult, Rect, Service, Snapshot } from '../shared/model'
 import type { LyricStyle } from '../shared/style'
@@ -39,7 +40,8 @@ export interface ControlWindow {
 
 export interface Show {
   /** Takes anything: a malformed action is answered, not trusted. */
-  act(action: unknown): ActionResult
+  /** `by` is who asks; anything but the assistant's door is the operator. */
+  act(action: unknown, by?: Author): ActionResult
   view(): ControlView
   /** The show as it is now, for main's own media and audio doors. */
   state(): ShowState
@@ -259,9 +261,9 @@ export function runShow(
     render()
   }
 
-  function act(action: unknown): ActionResult {
+  function act(action: unknown, by?: Author): ActionResult {
     state = syncWorld(state, world(), now()) // a Reconnect looks at the displays as they are now
-    const result = apply(state, action, now(), openFile)
+    const result = apply(state, action, now(), openFile, by)
     if (result.ok) state = result.state
     render()
     return result.ok ? { ok: true } : result

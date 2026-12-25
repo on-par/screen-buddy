@@ -3,7 +3,7 @@ import type { Item, Layer, LayerKind, Snapshot, SnapshotLayer, SongItem, TextIte
 import type { ControlView, ItemView, LayerView, ScreenView } from '../shared/view'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { joinNames, statusOf, type ShowState } from './show'
-import { snapshotOf, visibleLayers } from './snapshot'
+import { layersFor, snapshotOf, visibleLayers } from './snapshot'
 import { fieldsOf, screenSnapshot } from './stage'
 import { backgroundFor, mediaLayer, mediaOf, slideLines, THEME_BACKGROUND } from './media/media-show'
 import { backgroundText, mediaLayerText, videoView } from './media/media-view'
@@ -72,7 +72,7 @@ function screenView(state: ShowState, snapshot: Snapshot, screen: ShowState['scr
     kind: target.type,
     layout: screen.layout,
     stage: fieldsOf(screen),
-    carries: screen.layout === 'stage' ? ['slide', 'overlay'] : ['background', 'slide', 'lowerThird', 'overlay'],
+    carries: layersFor(screen.layout),
     status,
     subtitle: { opening: 'Opening…', error: "Couldn't open output", missing: 'Display not found', ready: 'Ready', live: 'Live', lost: 'Display unplugged' }[status],
     port,
@@ -115,6 +115,7 @@ const songParts = (state: ShowState, item: SongItem | TextItem): Pick<ItemView, 
     slides: section.slides.map((slide) => ({
       id: slide.id,
       lines: slide.content.lines,
+      ...(slide.unverified && { unverified: true as const }),
       thumb: cueThumb(state, item, { itemId: item.id, cueIndex: -1, slide, sectionName: section.name }),
     })),
   })),

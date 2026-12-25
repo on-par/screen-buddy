@@ -92,6 +92,15 @@ export function withSlideLines<T extends SongItem | TextItem>(item: T, slideId: 
   }
 }
 
+/** The item without one slide. A section left with no slides goes too, wherever the arrangement plays it. */
+export function withoutSlide<T extends SongItem | TextItem>(item: T, slideId: string): T | null {
+  const sections = item.sections
+    .map((s) => (s.slides.some((slide) => slide.id === slideId) ? { ...s, slides: s.slides.filter((slide) => slide.id !== slideId) } : s))
+  if (sections.every((s, n) => s === item.sections[n])) return null
+  const kept = sections.filter((s, n) => s === item.sections[n] || s.slides.length > 0)
+  return { ...item, sections: kept, arrangement: item.arrangement.filter((id) => kept.some((s) => s.id === id)) }
+}
+
 const sameLines = (a: string[], b: string[]): boolean => a.length === b.length && a.every((line, i) => line === b[i])
 
 /** Does saving `lines` leave a slide that holds `old` as it is? Imported text may hold indents; those alone are no edit. */

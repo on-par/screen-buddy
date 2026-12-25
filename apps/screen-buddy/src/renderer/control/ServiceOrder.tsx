@@ -8,6 +8,7 @@ import { OwnStyle } from './Build'
 import { useSongImport } from './SongImport'
 import { ScripturePicker } from './ScripturePicker'
 import { act, Popover } from './parts'
+import { SpellInput, SpellTextarea } from './spelling/SpellField'
 import { warn } from '../../shared/warn'
 import { draggedMedia } from './media-drag'
 
@@ -147,9 +148,9 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
           }}>Media</button>
           <button type="button" className="row" onClick={() => open('countdown')}>Countdown</button>
         </> : <form onSubmit={event => { event.preventDefault(); submit(event.currentTarget) }}>
-          <label>Item title<input name="title" autoFocus defaultValue={editor === 'rename' ? item?.title : ''} /></label>
+          <label>Item title<SpellInput name="title" autoFocus defaultValue={editor === 'rename' ? item?.title : ''} /></label>
           {editor === 'text' && <label>Slide blocks
-            <textarea name="text" required rows={7} placeholder="Leave a blank line between slides." />
+            <SpellTextarea name="text" required rows={7} placeholder="Leave a blank line between slides." />
           </label>}
           {editor === 'countdown' && <>
             <label>Count down by
