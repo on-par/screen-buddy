@@ -11,7 +11,8 @@ import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, songFromLyrics, withSlideLines } from './songs'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
-import type { VideoPlayback } from '../shared/media'
+import { pageName } from '../shared/deck'
+import type { MediaItem, VideoPlayback } from '../shared/media'
 import { applyMedia, backgroundFor, isAudioCue, MEDIA_SHAPES, videoForCue } from './media/media-show'
 import { findPassage } from './bible'
 import { notesDocOf, type NotesDoc } from '../shared/notes'
@@ -384,7 +385,11 @@ function checkpoint(state: ShowState): ItemEditState {
 }
 
 function samePicture(current: Item, restored: Item | undefined): boolean {
-  if (current.kind === 'media') return restored?.kind === 'media' && restored.slides === current.slides
+  if (current.kind === 'media') {
+    // A deck's pages carry its title; a rename alone does not change the picture.
+    const pictures = (item: MediaItem) => JSON.stringify(retitled(item, '').slides)
+    return restored?.kind === 'media' && pictures(restored) === pictures(current)
+  }
   if (current.kind === 'countdown' || restored?.kind !== current.kind) return false
   return current.sections === restored.sections && current.style === restored.style && current.background === restored.background
 }
@@ -575,6 +580,8 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
         sections: [{ id, name: 'Text', slides }], arrangement: [id], themeId: 'deep',
       }, action.after)
     }
+    case 'add_deck':
+      return addDeck(state, action)
     case 'add_library_song': {
       const song = state.library.find(entry => entry.id === action.libraryId)
       if (!song) return fail('Song not found.')
@@ -729,6 +736,29 @@ function addNotes(state: ShowState, action: Extract<Action, { type: 'add_notes' 
   return { ok: true, state: { ...next, selectedItemId: first, review: null, notice: { id: (state.notice?.id ?? 0) + 1, text, undo: true } } }
 }
 
+/** A finished PDF deck (issue 15): one media item with a cue per page, selected, and the toast offers Undo. */
+function addDeck(state: ShowState, action: Extract<Action, { type: 'add_deck' }>): Applied {
+  if (!action.pages.length) return fail('Choose at least one page to add.')
+  const id = nextId(state, 'media')
+  const title = action.title.trim() || 'Slides'
+  const added = addItem(state, {
+    kind: 'media', id, title, loop: false,
+    slides: action.pages.map(({ page, file }, i) => ({
+      id: `${id}-${i + 1}`, content: { type: 'media', media: { ...file, name: pageName(title, page) } }, edited: false, page,
+    })),
+  }, action.after ?? state.service.items.at(-1)?.id)
+  if (!added.ok) return added
+  const text = `Added ${title} · ${action.pages.length} ${action.pages.length === 1 ? 'slide' : 'slides'}`
+  return { ok: true, state: { ...added.state, notice: { id: (state.notice?.id ?? 0) + 1, text, undo: true } } }
+}
+
+/** A media item under a new title. Its deck pages carry the title too, on Stage screens. */
+const retitled = (item: MediaItem, title: string): MediaItem => ({
+  ...item, title,
+  slides: item.slides.map((slide) => slide.page === undefined ? slide
+    : { ...slide, content: { ...slide.content, media: { ...slide.content.media, name: pageName(title, slide.page) } } }),
+})
+
 function nextId(state: ShowState, kind: string): string {
   let n = state.service.items.length + 1
   while (state.service.items.some(i => i.id === kind + '-' + n)) n++
@@ -799,7 +829,8 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
     case 'rename_item': {
       const title = action.title.trim()
       if (title === item.title) return { ok: true, state }
-      return title ? { ok: true, state: withItem({ ...item, title }) } : fail('Name the item.')
+      if (!title) return fail('Name the item.')
+      return { ok: true, state: withItem(item.kind === 'media' ? retitled(item, title) : { ...item, title }) }
     }
     case 'move_item': {
       if (action.before === item.id) return { ok: true, state }

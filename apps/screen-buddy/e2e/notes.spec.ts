@@ -35,7 +35,7 @@ test('a .docx opens the review sheet; Cancel changes nothing; Add adds the item 
   await control.getByRole('button', { name: 'Build', exact: true }).click()
 
   await pickNext(file('Sunday sermon notes.docx', sermonDocx()))
-  await control.getByRole('button', { name: 'Import notes' }).click()
+  await control.getByRole('button', { name: 'Import sermon' }).click()
   await control.getByRole('button', { name: 'Choose file…' }).click()
   const sheet = control.getByRole('dialog', { name: 'Review notes' })
   await expect(sheet.getByRole('region', { name: / draft section$/ })).toHaveCount(3)
@@ -66,7 +66,7 @@ test('pasted notes: scripture flagged, edits stay in the draft, re-parse asks fi
   launched = await launch()
   const { control } = launched
   await control.getByRole('button', { name: 'Build', exact: true }).click()
-  await control.getByRole('button', { name: 'Import notes' }).click()
+  await control.getByRole('button', { name: 'Import sermon' }).click()
   const box = control.getByRole('dialog', { name: 'Import notes' })
   await box.getByRole('tab', { name: 'Paste notes' }).click()
   await box.getByLabel('Notes').fill('Grace goes first\n\nWe love because he first loved us.\nNote: pause here\n\nEphesians 2:8\n\nAs Paul wrote in Romans 8:28, all things work together.')
@@ -106,12 +106,13 @@ test('refusals: unsupported type and scanned PDF; a dropped .md file; notes that
   await control.getByRole('button', { name: 'Build', exact: true }).click()
 
   await pickNext(file('old.doc', 'x'))
-  await control.getByRole('button', { name: 'Import notes' }).click()
+  await control.getByRole('button', { name: 'Import sermon' }).click()
   await control.getByRole('button', { name: 'Choose file…' }).click()
   await expect(control.getByRole('status').filter({ hasText: "That file type isn't supported. Try .docx, .pdf, .md or .txt." })).toBeVisible()
 
   await pickNext(file('scan.pdf', pdf([[]])))
   await control.getByRole('button', { name: 'Choose file…' }).click()
+  await control.getByRole('button', { name: /^As notes/ }).click()
   await expect(control.getByRole('alert')).toHaveText("This PDF has no text we can read. Scanned pages aren't supported yet.")
   await control.getByRole('dialog', { name: 'Import notes' }).getByRole('button', { name: 'Cancel' }).click()
 

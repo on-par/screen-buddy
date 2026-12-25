@@ -5,6 +5,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isOpacity, type Item, type MediaRef, type SavedLowerThird, type Screen, type Service, type SongItem } from '../shared/model'
+import { isPageNumber } from '../shared/deck'
 import { isVideoEnd, type MediaItem } from '../shared/media'
 import { isStageFields } from '../shared/stage'
 import { parseStyle, type LyricStyle } from '../shared/style'
@@ -66,7 +67,8 @@ function isSong(value: Record<string, unknown>): boolean {
 
 const isMediaSlide = (value: unknown): boolean => {
   if (!isRecord(value) || !isText(value['id']) || typeof value['edited'] !== 'boolean') return false
-  const { content, video, duration, fit } = value
+  const { content, video, duration, fit, page } = value
+  if (page !== undefined && !isPageNumber(page)) return false
   if (fit !== undefined && fit !== 'fit' && fit !== 'fill') return false
   if (!isRecord(content) || content['type'] !== 'media' || !isFile(content['media'])) return false
   if (content['media'].kind === 'audio' && (!video || typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0)) return false

@@ -258,7 +258,7 @@ export interface Snapshot {
   transition: { kind: 'cut' } | { kind: 'fade'; seconds: number }
   /** When this content takes effect (ms since epoch). */
   at: number
-  /** Media URLs to load ahead: the next cue's video (Q-X 5). */
+  /** Media URLs to load ahead: the next cue's picture or video (Q-X 5). */
   preload?: string[]
 }
 

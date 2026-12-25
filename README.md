@@ -58,7 +58,7 @@ A Stage screen shows the current words large, plus the parts you choose. Open th
 - **Sermon** shows the next slide, the item's speaker notes, the clock and a running countdown.
 - Turn single parts on or off below the two views. Each Stage screen keeps its own choice on this Mac.
 
-Speaker notes come from **Import notes**. While there is a Stage screen, **Stage message** on the toolbar sends a private line to one or all of them, until you dismiss it or for a set time. Notes and stage messages never appear on Full screens.
+Speaker notes come from **Import sermon** in Build. While there is a Stage screen, **Stage message** on the toolbar sends a private line to one or all of them, until you dismiss it or for a set time. Notes and stage messages never appear on Full screens.
 
 ## Watch from a phone or laptop
 
