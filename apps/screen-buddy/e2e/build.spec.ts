@@ -20,7 +20,7 @@ test('paste lyrics, see them split, add two songs, edit a slide and run them wit
   const { control } = launched
 
   // Spec 14.4: the app starts with an empty service.
-  await expect(control.getByText('Cues show up here')).toBeVisible()
+  await expect(control.getByText('Slides show up here')).toBeVisible()
   await control.getByRole('button', { name: 'Paste lyrics' }).click()
 
   // 10: whitespace and nothing else changes nothing and says why.
@@ -125,10 +125,8 @@ test('service order adds text and countdown, renames, drags, deletes and undoes 
   await expect(tabs).toHaveText(['Welcome', 'Reading'])
   await tabs.last().click()
   await button('Edit slides').click()
-  await control.getByRole('button', { name: /Slide First line/ }).click()
   await control.getByLabel('Slide text').fill('Edited')
-  await control.getByLabel('Slide text').blur()
-  await button('Show').click()
+  await button('Save').click()
   await expect(control.getByRole('img', { name: 'Edited' }).first()).toBeVisible()
 })
 
@@ -140,6 +138,7 @@ test('editing an on-air slide asks before changing the picture (12)', async () =
   await control.getByRole('button', { name: /^Cue 01/ }).click()
   await control.getByRole('button', { name: 'Go Live' }).click()
   await control.getByRole('button', { name: 'Edit slides' }).click()
+  await control.getByRole('button', { name: 'Lyrics and order…' }).click()
   await control.getByRole('button', { name: 'Slide Welcome' }).click()
   await control.getByLabel('Slide text').fill('Good morning')
   await control.getByLabel('Slide text').blur()
@@ -164,11 +163,9 @@ test('library searches titles and first lines and adds a copy with one click', a
   await button('Add Grace').click()
   await expect(control.getByRole('tab', { name: 'Grace' })).toHaveCount(2)
   await button('Edit slides').click()
-  await control.getByRole('button', { name: /Slide Amazing grace/ }).click()
   await control.getByLabel('Slide text').fill('New first line')
-  await control.getByLabel('Slide text').blur()
-  await button('Update library song').click()
-  await button('Show').click()
+  await control.getByLabel('Also update the song library').check()
+  await button('Save').click()
   await button('Song library').click()
   await control.getByRole('searchbox').fill('new first')
   await expect(button('Add Grace')).toBeVisible()

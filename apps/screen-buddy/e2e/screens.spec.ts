@@ -51,6 +51,7 @@ test('Review opens Screens for multiple lost displays, and missing displays can 
   await launched.close()
   launched = await launch(undefined, [laptop], launched.userData)
   const { control } = launched
+  await control.getByRole('button', { name: 'Screens', exact: true }).click()
   const main = control.getByRole('article', { name: 'Main screen' })
   await expect(main).toContainText('Display not found')
   await control.getByRole('button', { name: 'Choose display' }).click()
@@ -72,5 +73,6 @@ test('Rename validates the name before saving and keeps the same display', async
   await expect(save).toBeDisabled()
   await menu.getByLabel('Name').fill('Front')
   await save.click()
+  await control.getByRole('button', { name: 'Screens', exact: true }).click()
   await expect(control.getByRole('article', { name: 'Front screen' })).toContainText('Projector')
 })

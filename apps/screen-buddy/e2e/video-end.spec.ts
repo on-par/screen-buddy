@@ -57,9 +57,12 @@ test('a real video on two screens follows a seek, then holds, loops, clears or a
   const dir = mkdtempSync(join(tmpdir(), 'screen-buddy-clip-'))
   writeFileSync(join(dir, 'clip.mp4'), Buffer.from(await recordClip(control)))
   writeFileSync(join(dir, 'after.png'), PNG)
+  await control.getByRole('button', { name: 'Media', exact: true }).click()
   for (const [title, name] of [['clip', 'clip.mp4'], ['after', 'after.png']] as const) {
     await pickNext(launched, 'open', join(dir, name))
     await control.getByRole('button', { name: 'Add media…' }).click()
+    await control.getByRole('button', { name, exact: true }).click()
+    await control.getByRole('group', { name: `Use ${name}` }).getByRole('button', { name: 'Add to service' }).click()
     await control.getByRole('tab', { name: title }).waitFor()
   }
   await addScreen(control, 'Main', 'Projector')

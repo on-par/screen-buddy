@@ -10,6 +10,10 @@
   background: var(--color-panel);
   display: flex; flex-direction: column; gap: var(--space-8);
 }
+/* In Show the panel stands beside the slides, never over them: the operator can always take the next one. */
+:root:has(.show-main) .assistant-panel { bottom: var(--rail-bottom); }
+:root:has(.assistant-panel) .show-main { right: calc(24px + 420px + var(--space-16)); }
+:root:has(.assistant-panel) .slides-head { flex-wrap: wrap; }
 /* An open toolbar popover (End show) stays clickable over the panel. */
 .toolbar:has(.popover) { z-index: 14; }
 .assistant-panel > *, .assistant-dialog > * { flex-shrink: 0; }

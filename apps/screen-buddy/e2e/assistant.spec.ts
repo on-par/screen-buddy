@@ -204,6 +204,29 @@ test('the top bar holds the assistant beside Stage message, Watch and Go Live in
   await expect(control.getByRole('dialog', { name: 'Stage message' })).toBeVisible()
 })
 
+test('with the panel open the slides stay in reach, and only words the operator changed lose the Unverified mark', async () => {
+  const { control, app } = run
+  await connect(control)
+  await act(control, { type: 'add_song_from_lyrics', title: 'Holy Night', lyrics: 'O holy night\n\nThe stars are bright\n\nIt is the night', linesPerSlide: 1, unverified: true })
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('/control/'))?.setSize(1280, 800))
+  await expect.poll(() => control.evaluate(() => innerWidth)).toBeLessThanOrEqual(1280)
+  await expect(panel(control)).toBeVisible()
+  for (const name of ['Edit slides', 'Mark lyrics reviewed', 'Media']) await control.getByRole('button', { name, exact: true }).click({ trial: true })
+  const cue = (n: string) => control.getByRole('button', { name: new RegExp(`^Cue ${n}`) })
+  for (const n of ['01', '02', '03']) await cue(n).click()
+  expect(await liveCue(control)).toBe(2)
+
+  await cue('01').click({ button: 'right' })
+  await control.getByRole('menuitem', { name: 'Duplicate' }).click()
+  await expect(control.getByRole('button', { name: /^Cue/ }).filter({ hasText: 'Unverified' })).toHaveCount(4)
+  await cue('01').click({ button: 'right' })
+  await control.getByRole('menuitem', { name: 'Edit text' }).click()
+  await control.getByLabel('Slide text').fill('My own words')
+  await control.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(cue('01')).not.toContainText('Unverified')
+  await expect(cue('02')).toContainText('Unverified')
+})
+
 test('Go Live shows a floating card with the panel closed, and Deny keeps the show off air', async () => {
   const { control } = run
   await connect(control)

@@ -22,9 +22,13 @@ import { clock, testSeam } from './test-seam'
 import { warn } from '../shared/warn'
 import { loopback, watchServer } from './watch'
 import { mayUse as mediaMayUse, registerMediaScheme, startMedia } from './media/media-main'
+import { deckImport } from './media/deck-import'
 import { pageMayAct } from './media/media-show'
 import { readNotes, type NotesRead } from './notes-read'
+import { DECK_MESSAGE, isPdf, MAX_DECK_BYTES } from '../shared/deck'
 import { checkNotesFile, NOTES_MESSAGE } from '../shared/notes'
+import { readSongFiles } from './song-files'
+import { SONG_EXTENSIONS, type SongFiles } from '../shared/song-import'
 
 const seam = testSeam(process.env, app.isPackaged)
 // Electron shows a native dialog for an uncaught main-process error (often a test quitting mid-IPC); headless runs log it instead.
@@ -130,9 +134,27 @@ function start(): void {
     },
     create: () => session.create(),
   }
+  const openInPage = (what: 'media' | 'settings') => () => {
+    if (!control.isDestroyed()) control.webContents.send('menu:open', what)
+  }
   // The shortcuts are the page's (App.tsx), so they work the same in tests; the menu only shows them.
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { role: 'appMenu' },
+    {
+      label: app.name,
+      submenu: [
+        { role: 'about' },
+        { type: 'separator' },
+        { label: 'Settings…', accelerator: 'CmdOrCtrl+,', registerAccelerator: false, click: openInPage('settings') },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit' },
+      ],
+    },
     {
       label: 'File',
       submenu: [
@@ -145,7 +167,22 @@ function start(): void {
       ],
     },
     { role: 'editMenu' },
-    { role: 'viewMenu' },
+    {
+      label: 'View',
+      submenu: [
+        { label: 'Media Bin', accelerator: 'Shift+CmdOrCtrl+M', registerAccelerator: false, click: openInPage('media') },
+        { type: 'separator' },
+        { role: 'reload' },
+        { role: 'forceReload' },
+        { role: 'toggleDevTools' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+      ],
+    },
     { role: 'windowMenu' },
   ]))
   // The page's keys (⌘S, ⌘O, ⌘N) and its dialog answers. The page never names a path: the native pickers live here.
@@ -194,8 +231,8 @@ function start(): void {
     return picked ? basename(picked) : null
   })
   ipcMain.handle('notes:read-picked', async (event): Promise<NotesRead> => {
+    // The file stays picked: the operator may try a PDF as notes, then as finished slides.
     const path = picked
-    picked = null
     if (event.sender !== control.webContents || !path) return { ok: false, error: 'Choose a file first.' }
     try {
       const checked = checkNotesFile(path, (await stat(path)).size)
@@ -211,6 +248,32 @@ function start(): void {
       return { ok: false, error: 'Use the control window.' }
     }
     return readNotes(basename(name), bytes)
+  })
+  // A finished PDF deck (issue 15): the page draws the picked PDF, main keeps the pictures and adds them.
+  const deck = deckImport(join(folder, 'deck-pages'), show)
+  const notControl = { ok: false, error: 'Use the control window.' }
+  ipcMain.handle('deck:read-picked', async (event) => {
+    if (!isControl(event)) return notControl
+    if (!picked || !isPdf(picked)) return { ok: false, error: 'Choose a PDF first.' }
+    try {
+      if ((await stat(picked)).size > MAX_DECK_BYTES) return { ok: false, error: DECK_MESSAGE.tooBig }
+      return { ok: true, bytes: new Uint8Array(await readFile(picked)) }
+    } catch (error) {
+      warn('deck-read', error)
+      return { ok: false, error: DECK_MESSAGE.cantOpen }
+    }
+  })
+  ipcMain.handle('deck:start', (event) => isControl(event) ? deck.start() : undefined)
+  ipcMain.handle('deck:page', (event, number: unknown, picture: unknown) => isControl(event) ? deck.page(number, picture) : notControl)
+  ipcMain.handle('deck:add', (event, name: unknown, after: unknown) => isControl(event) ? deck.add(name, after) : notControl)
+  // Song import: the native picker; main reads, the page reviews, only `import_songs` changes the library.
+  ipcMain.handle('songs:pick', async (event): Promise<SongFiles | null> => {
+    if (!isControl(event)) return null
+    const result = await dialog.showOpenDialog(control, {
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'ProPresenter text or SongSelect', extensions: SONG_EXTENSIONS }],
+    })
+    return result.canceled ? null : readSongFiles(result.filePaths, show.state().library)
   })
   // Scripture preview: reads the bundled text and changes nothing; Add sends `add_scripture`.
   ipcMain.handle('scripture:find', (event, reference: unknown) =>

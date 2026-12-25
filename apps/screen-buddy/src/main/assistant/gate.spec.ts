@@ -101,6 +101,9 @@ describe('reading', () => {
   })
 
   it('gives no file path away', async () => {
+    const file = { type: 'file', path: '/Users/sam/Private/wall.jpg', kind: 'image', name: 'wall.jpg' }
+    t.ok({ type: 'add_to_bin', file, duration: null },
+      { type: 'set_slide_background', itemId: t.songId(), slideId: t.slideId(), spec: { media: { type: 'media', ref: file }, dim: 0 } }, { type: 'next' })
     t.ok({ type: 'add_media', file: { type: 'file', path: '/Users/sam/Private/clip.mp4', kind: 'video', name: 'clip.mp4' }, duration: 5 })
     const outcomes = await t.run(['get_state'], ['get_service', { includeSlides: true }], ['get_item', { itemId: t.state().service.items.at(-1)?.id }], ['list_screens'], ['list_displays'], ['get_activity'])
     expect(outcomes.every((o) => o.ok)).toBe(true)
@@ -198,6 +201,20 @@ it('says that a Stage screen changes when an edit renames the next item it names
   const itemId = t.state().service.items.find((i) => i.title === 'Offering')?.id
   await t.run(['rename_item', { itemId, title: 'Giving' }])
   expect(t.proposal()?.effects).toEqual(['Band changes.'])
+})
+
+it('says on the card that music under the slides starts, and asks before it does', async () => {
+  t.ok({ type: 'add_media', file: { type: 'file', path: '/media/bed.mp3', kind: 'audio', name: 'bed.mp3' }, duration: 60 })
+  const itemId = t.state().selectedItemId
+  t.ok({ type: 'set_cue_video', itemId, slideId: `${itemId}-1`, music: true }, { type: 'select_item', itemId: t.songId() })
+  t.goLive()
+  const run = t.run(['go_to_cue', { itemId, cueIndex: 0 }])
+  await t.settled()
+  expect(t.card()?.rows[0]?.text).toContain('What is playing changes.')
+  expect(t.state().music).toBeNull()
+  t.gate.answer(t.card()?.id ?? '', true)
+  await run
+  expect(t.state().music).toMatchObject({ playing: true })
 })
 
 describe('a proposal', () => {

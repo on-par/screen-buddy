@@ -8,6 +8,7 @@ const VERSE_2B = 'How precious did that grace appear\nThe hour I first believed.
 
 const cue = (control: Page, number: string) => control.getByRole('button', { name: new RegExp(`^Cue ${number} `) })
 const card = (control: Page, name: string) => control.getByRole('article', { name: `${name} screen` })
+const view = (control: Page, name: string) => control.getByRole('navigation', { name: 'Views' }).getByRole('button', { name })
 const outputWindows = (launched: Launched) => launched.app.windows().filter((w) => w.url().includes('/output/'))
 
 let launched: Launched
@@ -19,7 +20,7 @@ test('with no screens it asks for one and cannot go live (55)', async () => {
   launched = await launch()
   const { control } = launched
 
-  await expect(control.getByRole('heading', { name: 'Add your first screen' })).toBeVisible()
+  await expect(control.getByRole('group', { name: 'Screens' }).getByText('Add your first screen')).toBeVisible()
   const goLive = control.getByRole('button', { name: 'Go Live' })
   await expect(goLive).toBeDisabled()
   await expect(goLive).toHaveAttribute('title', 'Add a screen first')
@@ -44,11 +45,13 @@ test('screens, cues, Go Live, keys, clear and End show (24-28, 30-34)', async ()
   await dialog.getByLabel('Name').fill('Lobby')
   await dialog.getByRole('button', { name: /Lobby TV/ }).click()
   await addScreen(control, 'Booth', 'Window on this Mac')
-  await expect(control.getByRole('article')).toHaveCount(3)
+  await expect(control.getByRole('group', { name: 'Screens' }).getByRole('button', { name: /settings$/ })).toHaveCount(3)
 
   // 26: off air a cue changes the previews, opens nothing, and its pill reads PREVIEW.
   await cue(control, '02').click()
+  await view(control, 'Screens').click()
   await expect(card(control, 'Main').getByRole('img')).toHaveAttribute('aria-label', VERSE_1B)
+  await view(control, 'Show').click()
   await expect(cue(control, '02')).toContainText('PREVIEW')
   expect(outputWindows(launched)).toHaveLength(0)
 
@@ -133,6 +136,7 @@ test('a display unplugged mid-show, Reconnect, return and Pick another display (
   await cue(control, '02').click()
   await control.getByRole('button', { name: 'Go Live' }).click()
   await expect.poll(() => outputWindows(launched).length).toBe(3)
+  await view(control, 'Screens').click()
   const mainOutput = outputWindows(launched).find((w) => w.url().includes('display=2'))
 
   // 39: the output closes within 500 ms; the card, banner and chip say so; the others stay as they were.

@@ -1,17 +1,17 @@
-// Media and sound controls in the Layers dock (A2, A3, A4): Add media, the background for all songs, the live
-// video's transport and the sound output. Thin: it renders views from main and sends actions.
+// Sound and playback in the control window (A3, A4): the bar for the media that is live, and the sound settings.
+// Thin: it renders views from main and sends actions.
 import { useEffect, useState, type PointerEvent } from 'react'
 import type { AudioView } from '../../shared/audio'
+import { MusicToggle } from './MusicBar'
 import { VideoEndPicker } from './VideoEndPicker'
 import { clockText, positionAt } from '../../shared/media'
 import type { ActionResult } from '../../shared/model'
 import type { ControlView, VideoView } from '../../shared/view'
 import { warn } from '../../shared/warn'
 import { ToneButton } from './ToneButton'
-import { act, Popover } from './parts'
+import { act, useNow, type RequestChange } from './parts'
 import { media, mediaUsers } from './Preview'
 import './media.css'
-import { MediaDock } from './MediaDock'
 
 const ask = (where: string, call: () => Promise<ActionResult>): Promise<ActionResult | null> =>
   call().catch((error: unknown) => {
@@ -26,17 +26,6 @@ export function useAudioView(): AudioView | null {
     void window.media.audioView().then(setView, (error: unknown) => warn('audio-view', error))
   }, [])
   return view
-}
-
-/** Ticks while a media cue is live so the time remaining counts down. */
-function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!active) return undefined
-    const timer = setInterval(() => setNow(Date.now()), 250)
-    return () => clearInterval(timer)
-  }, [active])
-  return now
 }
 
 function Volume({ label, value, change, disabled = false }: {
@@ -181,6 +170,7 @@ function Transport({ video, audio, onAir, cleared }: { video: VideoView; audio: 
         </div>
       )}
       {!video.audioOnly && <VideoEndPicker itemId={video.itemId} slideId={video.slideId} end={video.end ?? 'hold'} />}
+      {video.audioOnly && <MusicToggle itemId={video.itemId} slideId={video.slideId} on={video.music === true} />}
       <Volume label="Volume" value={video.volume} change={volume =>
         void act({ type: 'set_cue_video', itemId: video.itemId, slideId: video.slideId, volume })} />
       {standby && <span className="small mute">{video.queued ? 'Audio starts at this position when you go live.' : 'Queue to start audio when you go live.'}</span>}
@@ -192,87 +182,14 @@ function Transport({ video, audio, onAir, cleared }: { video: VideoView; audio: 
   )
 }
 
-type Picker = { picking: boolean; setPicking: (open: boolean) => void }
-
-function SoundOutput({ audio, picking, setPicking, live }: Picker & { audio: AudioView | null; live: boolean }) {
-  if (!audio) return null
-  const text =
-    audio.status === 'ok' ? `Sound: ${audio.label ?? ''}` : audio.status === 'missing' ? 'Sound output not found' : 'Choose a sound output'
-  return (
-    <div className="anchor">
-      <button
-        type="button"
-        className={`btn sound ${audio.status === 'ok' ? '' : 'warn'}`}
-        title={audio.status === 'missing' ? `${audio.label ?? ''} is not connected. Sound is off.` : undefined}
-        onClick={() => setPicking(true)}
-      >
-        {text}
-      </button>
-      {picking && (
-        <Popover onClose={() => setPicking(false)} label="Sound output">
-          <h3>Sound output</h3>
-          <Volume label="Master volume" value={audio.masterVolume} disabled={audio.status === 'none'}
-            change={level => void ask('master-volume', () => window.media.masterVolume(level))} />
-          <ToneButton audio={audio} live={live} />
-          <span className="mute small">All cue sound plays here. Screens are always muted.</span>
-          {audio.devices.map((d) => (
-            <button
-              key={d.deviceId}
-              type="button"
-              className="row"
-              aria-pressed={d.selected}
-              onClick={() => {
-                setPicking(false)
-                void ask('audio-choose', () => window.media.chooseAudio(d.deviceId))
-              }}
-            >
-              <span>{d.label || 'Unnamed output'}</span>
-              <small>{d.selected ? 'Selected' : ''}</small>
-            </button>
-          ))}
-          {audio.status === 'missing' && (
-            <div className="row" aria-disabled="true">
-              <span>{audio.label}</span>
-              <small className="warn-text">Not found</small>
-            </div>
-          )}
-          {!audio.devices.length && <span className="mute">No sound outputs found.</span>}
-          {audio.devices.some((d) => /dante/i.test(d.label)) && (
-            <span className="mute small">If you use Dante: match the sample rate in Dante Controller.</span>
-          )}
-        </Popover>
-      )}
-    </div>
-  )
-}
-
-type RequestChange = (description: string, apply: () => void) => void
-
-export function MediaControls({ view, audio, ...picker }: Picker & { view: ControlView; audio: AudioView | null }) {
-  const context = JSON.stringify([view.onAir, view.live, view.selectedItemId])
-  const [pending, setPending] = useState<{ context: string; description: string; apply(): void } | null>(null)
-  const request: RequestChange = (description, apply) => {
-    if (view.onAir) setPending({ context, description, apply })
-    else apply()
-  }
-  const song = view.items.find(item => item.id === view.selectedItemId && item.kind === 'song')?.id
+/** The bar for the picture, video or sound that is live: only there while one is. */
+export function NowPlaying({ view, audio, request }: { view: ControlView; audio: AudioView | null; request: RequestChange }) {
   const cue = view.mediaCue
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    if (!error) return undefined
-    const timer = setTimeout(() => setError(null), 6000)
-    return () => clearTimeout(timer)
-  }, [error])
+  if (!cue && !view.video) return null
   return (
-    <aside className="media-controls panel" aria-label="Media and sound">
-      <h2>Media</h2>
-      {pending?.context === context && <Popover label="Change live screen" onClose={() => setPending(null)}>
-        <h3>{pending.description}</h3>
-        <div className="media-row">
-          <button type="button" className="btn" onClick={() => setPending(null)}>Cancel</button>
-          <button type="button" className="btn destructive" onClick={() => { setPending(null); pending.apply() }}>Apply live</button>
-        </div>
-      </Popover>}
+    <aside className="now-playing panel" aria-label="Now playing">
+      {view.video && <Transport key={JSON.stringify([view.video.itemId, view.video.slideId])} video={view.video} audio={audio}
+        onAir={view.onAir} cleared={view.layers.some(layer => layer.kind === 'slide' && layer.cleared)} />}
       {cue && !view.video?.audioOnly && <div className="media-row" role="group" aria-label="Picture size">
         {(['fit', 'fill'] as const).map(fit => (
           <button key={fit} type="button" className="btn" aria-pressed={cue.fit === fit}
@@ -282,15 +199,57 @@ export function MediaControls({ view, audio, ...picker }: Picker & { view: Contr
           </button>
         ))}
       </div>}
-      {view.video && <Transport key={JSON.stringify([view.video.itemId, view.video.slideId])} video={view.video} audio={audio}
-        onAir={view.onAir} cleared={view.layers.some(layer => layer.kind === 'slide' && layer.cleared)} />}
-      <SoundOutput live={view.onAir} audio={audio} {...picker} />
-      {error && (
-        <div className="warn-text" role="alert">
-          {error}
+    </aside>
+  )
+}
+
+/** The sound output's name or what is wrong with it; opens the sound settings. */
+export function SoundStatus({ audio, onOpen }: { audio: AudioView | null; onOpen: () => void }) {
+  if (!audio) return null
+  const text =
+    audio.status === 'ok' ? `Sound: ${audio.label ?? ''}` : audio.status === 'missing' ? 'Sound output not found' : 'Choose a sound output'
+  return (
+    <button
+      type="button"
+      className={`btn sound ${audio.status === 'ok' ? '' : 'warn'}`}
+      title={audio.status === 'missing' ? `${audio.label ?? ''} is not connected. Sound is off.` : 'Sound settings'}
+      onClick={onOpen}
+    >
+      {text}
+    </button>
+  )
+}
+
+export function SoundSettings({ audio, live }: { audio: AudioView; live: boolean }) {
+  return (
+    <section className="settings-section" aria-label="Sound output">
+      <h4>Sound output</h4>
+      <Volume label="Master volume" value={audio.masterVolume} disabled={audio.status === 'none'}
+        change={level => void ask('master-volume', () => window.media.masterVolume(level))} />
+      <ToneButton audio={audio} live={live} />
+      <span className="mute small">All cue sound plays here. Screens are always muted.</span>
+      {audio.devices.map((d) => (
+        <button
+          key={d.deviceId}
+          type="button"
+          className="row"
+          aria-pressed={d.selected}
+          onClick={() => void ask('audio-choose', () => window.media.chooseAudio(d.deviceId))}
+        >
+          <span>{d.label || 'Unnamed output'}</span>
+          <small>{d.selected ? 'Selected' : ''}</small>
+        </button>
+      ))}
+      {audio.status === 'missing' && (
+        <div className="row" aria-disabled="true">
+          <span>{audio.label}</span>
+          <small className="warn-text">Not found</small>
         </div>
       )}
-      <MediaDock key={song} view={view} request={request} onError={setError} />
-    </aside>
+      {!audio.devices.length && <span className="mute">No sound outputs found.</span>}
+      {audio.devices.some((d) => /dante/i.test(d.label)) && (
+        <span className="mute small">If you use Dante: match the sample rate in Dante Controller.</span>
+      )}
+    </section>
   )
 }

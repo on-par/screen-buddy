@@ -40,8 +40,8 @@ export function effects(before: ShowState, after: ShowState): string[] {
   const names = screensChanged(before, after)
   return [
     ...(names.length ? [`${joinNames(names)} ${names.length === 1 ? 'changes' : 'change'}.`] : []),
-    // A sound cue draws nothing, so its playback is compared by itself.
-    ...(before.onAir && JSON.stringify(before.video) !== JSON.stringify(after.video) ? ['What is playing changes.'] : []),
+    // A sound cue and the music under the slides draw nothing, so what plays is compared by itself.
+    ...(before.onAir && JSON.stringify([before.video, before.music]) !== JSON.stringify([after.video, after.music]) ? ['What is playing changes.'] : []),
     ...(before.video === after.video && upNext(before) !== upNext(after) ? ['The cue that follows this video by itself changes.'] : []),
   ]
 }

@@ -36,6 +36,31 @@ describe('unverified lyrics', () => {
     expect(t.flags()).toEqual([false, true])
   })
 
+  it('clear on a slide changed in the slide editor, and stay on the others and on a copy nobody has read', () => {
+    const t = setUp()
+    const [section] = t.song().sections
+    if (!section) throw new Error('no section')
+    const [one, two] = section.slides.map(({ id, content }) => ({ id, lines: content.lines }))
+    if (!one) throw new Error('no slide')
+    const rest = two ? [two] : []
+    t.ok({ type: 'edit_slides', itemId: t.song().id, sections: [{ id: section.id, slides: [one, { lines: one.lines }, { lines: ['Typed by hand'] }, ...rest] }] })
+    expect(t.flags().slice(0, 3)).toEqual([true, true, false])
+    t.ok({ type: 'edit_slides', itemId: t.song().id, sections: [{ id: section.id, slides: [{ id: one.id, lines: ['Now mine'] }, ...rest] }] })
+    expect(t.flags()[0]).toBe(false)
+    expect(t.flags().at(-1)).toBe(true)
+  })
+
+  it('stay on a slide saved without a change, and through media put on it', () => {
+    const t = setUp()
+    const ids = { itemId: t.song().id, slideId: t.slideId(0) }
+    t.ok({ type: 'update_slide', ...ids, lines: ['One line here'] },
+      { type: 'set_slide_background', ...ids, spec: { media: { type: 'color', value: '#102030' }, dim: 0 } })
+    expect(t.flags()).toEqual([true, true])
+    t.ok({ type: 'verify_lyrics', itemId: ids.itemId })
+    expect(t.song().sections[0]?.slides[0]).toMatchObject({ background: { media: { value: '#102030' } } })
+    expect(t.flags()).toEqual([false, false])
+  })
+
   it('clear when the operator replaces the lyrics', () => {
     const t = setUp()
     t.ok({ type: 'edit_lyrics', scope: 'service', itemId: t.song().id, lyrics, linesPerSlide: 1 })

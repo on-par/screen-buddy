@@ -152,11 +152,34 @@ export function ScreenMenu({ view, screen, retry, displayOnly, onClose }: MenuPr
   )
 }
 
-/** The canvas: one live card per screen plus Add screen, and the Next card under the first row (spec 4.2). */
-export function Canvas({ view, nextShaking = false, managing = false }: { view: ControlView; nextShaking?: boolean; managing?: boolean }) {
+/** Show's status line: each screen by name and state, without its picture (that is on the Screens tab). */
+export function ScreenStrip({ view }: { view: ControlView }) {
+  const [open, setOpen] = useState<string | null>(null)
+  const close = () => setOpen(null)
+  const screen = view.screens.find(s => s.id === open)
+  return (
+    <div className="screen-strip" role="group" aria-label="Screens">
+      {view.screens.map(s => (
+        <button key={s.id} type="button" className="btn" aria-label={`${s.name} settings`} onClick={() => setOpen(s.id)}>
+          <span className={`status-dot ${s.status}`} />
+          {s.name} <span className={['live', 'ready', 'opening'].includes(s.status) ? 'mute' : 'warn-text'}>{s.subtitle}</span>
+        </button>
+      ))}
+      {!view.screens.length && <strong>Add your first screen</strong>}
+      <button type="button" className="btn" onClick={() => setOpen('')}>+ Add screen</button>
+      {!view.screens.length && <button type="button" className="btn" title="Try things out in a window on this Mac"
+        onClick={() => void act({ type: 'add_screen', name: view.suggestedName, target: { type: 'window' } })}>Use a window</button>}
+      {open === '' && <ScreenMenu view={view} onClose={close} />}
+      {screen && <ScreenMenu view={view} screen={screen} onClose={close} />}
+    </div>
+  )
+}
+
+/** The Screens tab: one live card per screen plus Add screen. */
+export function Canvas({ view }: { view: ControlView }) {
   const [adding, setAdding] = useState(false)
   const close = () => setAdding(false)
-  const className = `canvas${view.banner ? ' with-banner' : ''}${managing ? ' screen-manager' : ''}`
+  const className = `canvas${view.banner ? ' with-banner' : ''}`
   if (!view.screens.length) {
     return (
       <section className={className} aria-label="Screens">
@@ -187,7 +210,7 @@ export function Canvas({ view, nextShaking = false, managing = false }: { view: 
   }
   return (
     <section className={className} aria-label="Screens">
-      {managing && <h2>Screens</h2>}
+      <h2>Screens</h2>
       <div className="cards">
         {view.screens.map((screen) => (
           <ScreenCard view={view} key={screen.id} screen={screen} />
@@ -201,13 +224,6 @@ export function Canvas({ view, nextShaking = false, managing = false }: { view: 
           {adding && <ScreenMenu view={view} onClose={close} />}
         </div>
       </div>
-      {!managing && <div className={`next-card panel${nextShaking ? ' shake' : ''}`} aria-label="Next">
-        <div className="thumb">{view.next && <Preview snapshot={view.next.thumb} label={view.next.lines.join('\n')} />}</div>
-        <div>
-          <div className="label mono">Next · Space</div>
-          <div className="text">{view.next ? view.next.lines.join(' ') : 'End of service'}</div>
-        </div>
-      </div>}
     </section>
   )
 }
