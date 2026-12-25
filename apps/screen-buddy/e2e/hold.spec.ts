@@ -101,7 +101,8 @@ test('a Stage screen keeps its words while the audience sees black', async () =>
   await addScreen(control, 'Stage', 'Lobby TV')
   await control.getByRole('button', { name: 'Stage settings' }).click()
   await control.getByRole('dialog').getByRole('button', { name: 'Stage', exact: true }).click()
-  await control.keyboard.press('Escape')
+  // The choice closes the panel. Esc here could land after that and clear the screens.
+  await expect(control.getByRole('dialog')).toHaveCount(0)
   await control.getByRole('button', { name: 'Go Live' }).click()
   await expect.poll(async () => (await drawn())['3']?.length).toBeGreaterThan(0)
   const stage = (await drawn())['3']

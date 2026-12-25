@@ -25,13 +25,13 @@ function wav(seconds: number): Buffer {
 
 interface Sound { src: string; time: number; volume: number; muted: boolean; paused: boolean }
 
-/** Every toolbar button and how much of it is in the window (1 is all of it), measured together in one frame. */
+/** Every toolbar button (not those in a closed dialog) and how much of it is in the window (1 is all of it), measured together in one frame. */
 const toolbarButtons = (control: Page) => control.evaluate<{ text: string; visible: number }[]>(`new Promise(done => {
   const observer = new IntersectionObserver(entries => {
     observer.disconnect()
     done(entries.map(e => ({ text: e.target.textContent.trim(), visible: e.intersectionRatio })))
   })
-  for (const button of document.querySelectorAll('.toolbar button')) observer.observe(button)
+  for (const button of document.querySelectorAll('.toolbar button:not(dialog:not([open]) *)')) observer.observe(button)
 })`)
 
 test('issue 16: a music bed plays on through slide changes, fades, and stops at once', async () => {
