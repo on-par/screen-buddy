@@ -220,6 +220,10 @@ describe('running a macro', () => {
     ok({ type: 'rename_screen', screenId: 'screen-2', name: 'Singers' })
     expect(show.view().macros[0]?.lines).toEqual([
       { text: 'Switch Singers to Worship' }, { text: 'Switch Choir to Worship', problem: 'There is no Stage screen called Choir.' }, { text: 'Switch all Stage screens to Worship' }])
+    ok({ type: 'end_show' }, { type: 'undo' })
+    expect(show.view().macros[0]?.lines[0]).toEqual({ text: 'Switch Band to Worship' })
+    ok({ type: 'redo' })
+    expect(show.view().macros[0]?.lines[0]).toEqual({ text: 'Switch Singers to Worship' })
     ok({ type: 'set_screen_layout', screenId: 'screen-2', layout: 'full' })
     expect(show.view().macros[0]?.lines[2]?.problem).toBe('There is no Stage screen.')
   })
@@ -348,6 +352,27 @@ describe('macros that start by themselves', () => {
     expect(log()).toEqual([['Back', 'skipped', 0, 'It would have started itself again.'], ['Back', 'done', 1, undefined]])
   })
 
+  it.each([['a seek', { type: 'seek_video', seconds: 1 }], ['a pause', { type: 'pause_video' }]])('cannot start themselves over after %s', (_name, action) => {
+    sunday()
+    macro('Round', [item('clip')], on('media_ended', 'clip'))
+    arm()
+    play('clip')
+    wait(6)
+    ok(action, { type: 'play_video' })
+    wait(60)
+    expect(log().map((r) => r[1])).toEqual(['skipped', 'done'])
+  })
+
+  it('cannot start their own countdown over after a pause', () => {
+    sunday()
+    macro('Again', [{ do: 'start_timer', itemId: id('Starting soon') }], on('timer_finished', 'Starting soon'))
+    arm()
+    wait(70)
+    ok({ type: 'set_countdown_paused', paused: true }, { type: 'set_countdown_paused', paused: false })
+    wait(600)
+    expect(log().map((r) => r[1])).toEqual(['skipped', 'done'])
+  })
+
   it('cannot restart their own countdown for ever', () => {
     sunday()
     macro('Again', [{ do: 'start_timer', itemId: id('Starting soon') }], on('timer_finished', 'Starting soon'))
@@ -377,6 +402,12 @@ describe('macros that start by themselves', () => {
     macro('C', [{ do: 'next' }], on('item_shown', 'Starting soon'))
     macro('D', [{ do: 'next' }], on('item_shown', 'nowhere'))
     macro('E', [{ do: 'next' }], on('media_ended', 'clip'))
+    macro('Music', [{ do: 'next' }], on('media_ended', 'bed'))
+    expect(show.view().macros.at(-1)?.triggerProblem).toBe('bed never does that. Choose another item.')
+    ok({ type: 'delete_macro', macroId: 'macro-6' })
+    atEnd('loop')
+    expect(show.view().macros.at(-1)?.triggerProblem).toBe('clip never does that. Choose another item.')
+    atEnd('hold')
     expect(show.view().macros.map((m) => m.triggerProblem)).toEqual([
       'Grace never does that. Choose another item.', 'Grace never does that. Choose another item.', 'Starting soon never does that. Choose another item.',
       'That item is no longer in this service, so this macro won’t start by itself.', undefined])
@@ -396,6 +427,13 @@ describe('trying a macro', () => {
     expect(tried?.snapshot.layers).toContainEqual(expect.objectContaining({ kind: 'slide', lines: ['Amazing grace'] }))
     expect(show.state()).toBe(before)
     expect(words()).toBe('Good morning')
+  })
+
+  it('shows Black while the operator holds it', () => {
+    sunday()
+    ok({ type: 'set_hold', hold: 'black' })
+    expect(show.rehearse({ name: 'Draft', steps: [item('Grace')] })?.snapshot.hold).toBe('black')
+    expect(call('preview_macro', { macroId: macro('Go', [item('Grace')]) })).toMatchObject({ ok: true, fullScreens: [] })
   })
 
   it('stops at the first step that would fail, and still names later missing targets', () => {
@@ -455,6 +493,15 @@ describe('keeping macros', () => {
 })
 
 describe('macros over MCP', () => {
+  it('names the files in a preview without their paths', () => {
+    sunday()
+    ok({ type: 'set_default_background', spec: { media: { type: 'media', ref: file('waves.mp4', 'video') }, dim: 0 } })
+    const seen = JSON.stringify(['clip', 'Grace'].map((title) => call('preview_macro', { macroId: macro(title, [item(title)]) })))
+    expect(seen).toContain('clip.mp4')
+    expect(seen).toContain('waves.mp4')
+    expect(seen).not.toContain('/media/')
+  })
+
   it('lists, previews, runs and stops them, and cannot arm them or start the show', () => {
     sunday()
     const macroId = macro('Later', [{ do: 'stop_music' }, { do: 'wait', seconds: 5 }, item('Grace')], on('timer_finished', 'Starting soon'))

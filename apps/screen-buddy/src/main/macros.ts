@@ -8,6 +8,7 @@ import { presetOf, STAGE_PRESETS } from '../shared/stage'
 import type { ControlView, MacroView } from '../shared/view'
 import { cuesOf } from './cues'
 import type { Applied, ShowState } from './show'
+import { withHold } from './hold'
 import { snapshotOf } from './snapshot'
 import { fieldsOf } from './stage'
 
@@ -102,7 +103,8 @@ function triggerProblem({ on, itemId }: MacroTrigger, service: Service): string 
   const item = service.items.find((i) => i.id === itemId)
   if (!item) return 'That item is no longer in this service, so this macro won’t start by itself.'
   const fits = on === 'timer_finished' ? item.kind === 'countdown' : on === 'item_shown' ? cuesOf(item).length > 0
-    : item.kind === 'media' && item.slides.some((s) => s.content.media.kind !== 'image')
+    // Music and loops play until they are stopped, so they have no end.
+    : item.kind === 'media' && item.slides.some((s) => s.content.media.kind !== 'image' && !s.video?.music && s.video?.end !== 'loop')
   return fits ? null : `${item.title} never does that. Choose another item.`
 }
 
@@ -152,6 +154,17 @@ function withOrigins(before: ShowState, after: ShowState, chain: string[]): Show
   const made = [after.video !== before.video ? after.video : null, overlayOf(after.service) !== overlayOf(before.service) ? overlayOf(after.service) : null]
   const current = after.macros.origins.filter(({ of }) => of === after.video || of === overlayOf(after.service))
   return withMacros(after, { origins: [...current.filter(({ of }) => !made.includes(of)), ...made.flatMap((of) => (of ? [{ of, chain }] : []))] })
+}
+
+/** Seeking, pausing and playing make a new clock for the same media or countdown: it keeps the macros that set it going. */
+function keepOrigins(before: ShowState, after: ShowState, type: unknown): ShowState {
+  if (!after.macros.origins.length) return after
+  const [was, overlay] = [overlayOf(before.service), overlayOf(after.service)]
+  const same = (of: VideoPlayback | Overlay): VideoPlayback | Overlay => {
+    if (of === before.video && after.video?.itemId === before.video.itemId && after.video.slideId === before.video.slideId) return after.video
+    return of === was && overlay && type === 'set_countdown_paused' ? overlay : of
+  }
+  return withMacros(after, { origins: after.macros.origins.map(({ of, chain }) => ({ of: same(of), chain })) })
 }
 
 /** Carries out the run's steps up to its next wait, its end or its first failure. What already ran stays as it is. */
@@ -282,10 +295,10 @@ const TAKES_A_SLIDE = new Set<unknown>(['go_to_cue', 'next', 'prev'] satisfies A
 
 /** After something the operator did: their choice wins over a macro that is waiting, and showing an item may start one. */
 export function afterAction(before: ShowState, after: ShowState, type: unknown, now: number, perform: Perform): ShowState {
-  if (type === 'end_show') return stopRun(after, 'The show ended.')
-  if (type === 'clear_all') return stopRun(after, 'The screens were cleared.')
-  if (!TAKES_A_SLIDE.has(type)) return after
-  return itemShown(before, stopRun(after, 'Another slide was taken.'), [], now, perform)
+  if (TAKES_A_SLIDE.has(type)) return itemShown(before, stopRun(after, 'Another slide was taken.'), [], now, perform)
+  const next = keepOrigins(before, after, type)
+  if (type === 'end_show') return stopRun(next, 'The show ended.')
+  return type === 'clear_all' ? stopRun(next, 'The screens were cleared.') : next
 }
 
 /** Keeps the macros aimed at a Stage screen that gets a new name. */
@@ -371,7 +384,8 @@ export function rehearse(state: ShowState, macro: MacroInput, now: number, perfo
     copy = applied.state
     return idle ? { ...line, note: step.do === 'stage_view' ? 'Already set.' : 'No music is playing now.' } : line
   })
-  return { steps, ok, snapshot: { ...snapshotOf(copy.service, copy.changedAt, copy.appStyle, copy.video), transition: { kind: 'cut' } } }
+  const snapshot = withHold(snapshotOf(copy.service, copy.changedAt, copy.appStyle, copy.video), copy)
+  return { steps, ok, snapshot: { ...snapshot, transition: { kind: 'cut' } } }
 }
 
 export function macroViews(state: ShowState): Pick<ControlView, 'macros' | 'macroRun' | 'macrosArmed' | 'macroLog'> {

@@ -6,6 +6,7 @@ import type { ControlView, ItemView, MacroView } from '../../shared/view'
 import { warn } from '../../shared/warn'
 import { act, useNow } from './parts'
 import { Preview } from './Preview'
+import { SpellInput } from './spelling/SpellField'
 import './macros.css'
 
 /** One press runs a macro. Problems show here, before anyone needs it. */
@@ -130,12 +131,13 @@ function StepFields({ step, view, change }: { step: MacroStep; view: ControlView
     case 'lower_third': {
       const { content } = step
       return <>
-        <input aria-label="Title" placeholder="Name" list="macro-lower-thirds" value={content.title} onChange={(e) => {
+        <SpellInput aria-label="Title" placeholder="Name" list="macro-lower-thirds" value={content.title} onChange={(e) => {
           const title = e.target.value
           const saved = view.lowerThirds.find((l) => l.title === title)
-          change({ ...step, content: { ...content, title, ...(saved && { subtitle: saved.subtitle }) } })
+          // The time to hide belongs to the saved one: other words don't take it along.
+          change({ ...step, content: { title, subtitle: (saved ?? content).subtitle, ...(saved?.hideAfter && { hideAfter: saved.hideAfter }) } })
         }} />
-        <input aria-label="Subtitle" placeholder="Role" value={content.subtitle} onChange={(e) => change({ ...step, content: { ...content, subtitle: e.target.value } })} />
+        <SpellInput aria-label="Subtitle" placeholder="Role" value={content.subtitle} onChange={(e) => change({ ...step, content: { ...content, subtitle: e.target.value } })} />
         <datalist id="macro-lower-thirds">{view.lowerThirds.map((l) => <option key={l.id} value={l.title}>{l.subtitle}</option>)}</datalist>
       </>
     }

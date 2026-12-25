@@ -1,7 +1,8 @@
 import type { CheckView } from '../shared/check-service'
 import { findPassage } from './bible'
-import type { LayerKind } from '../shared/model'
+import type { LayerKind, SnapshotLayer } from '../shared/model'
 import { MAX_LYRICS } from '../shared/lyrics'
+import { drawn } from '../shared/hold'
 import { positionAt } from '../shared/media'
 import { overlayText } from '../shared/overlay'
 import { videoView } from './media/media-view'
@@ -114,6 +115,14 @@ interface ToolResult {
 const success = (data: unknown): ToolResult => ({ content: [{ type: 'text', text: JSON.stringify(data) }] })
 const failure = (text: string): ToolResult => ({ content: [{ type: 'text', text }], isError: true })
 
+/** A layer without the path of its file: clients get the name only. */
+function withoutPath(picture: SnapshotLayer) {
+  if (picture.kind === 'media') return { ...picture, media: { kind: picture.media.kind, name: picture.media.name } }
+  if (picture.kind !== 'background' || picture.media.type !== 'media' || picture.media.ref.type !== 'file') return picture
+  const { kind, name } = picture.media.ref
+  return { ...picture, media: { type: 'media', ref: { type: 'file', kind, name } } }
+}
+
 /** Runs the Check service pass and answers with what it found. */
 export type RunCheck = () => Promise<CheckView>
 
@@ -220,7 +229,7 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
       const rehearsal = macro && show.rehearse(macro)
       if (!rehearsal) return failure('No such macro.')
       const { steps, ok, snapshot } = rehearsal
-      return success({ ok, steps, fullScreens: snapshot.layers })
+      return success({ ok, steps, fullScreens: drawn(snapshot).layers.map(withoutPath) })
     }
     case 'control_media':
       return act({ type: String(args.command) + '_video' })

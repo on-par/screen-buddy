@@ -622,6 +622,16 @@ describe('on air', () => {
     expect(t.proposal()?.effects.join()).toContain('follows this video')
   })
 
+  it('a change to the song an armed macro brings on after a video says so', async () => {
+    t.ok({ type: 'add_media', file: { type: 'file', path: '/tmp/clip.mp4', kind: 'video', name: 'clip.mp4' }, duration: 5 })
+    const clip = t.state().service.items.at(-1)?.id
+    const song = t.songId()
+    t.ok({ type: 'save_macro', macro: { name: 'After', trigger: { on: 'media_ended', itemId: clip }, steps: [{ do: 'show_item', itemId: song }] } },
+      { type: 'arm_macros', armed: true }, { type: 'go_to_cue', itemId: clip, cueIndex: 0 })
+    await t.run(['set_item_background', { itemId: song, background: '#ff0000' }])
+    expect(t.proposal()?.effects.join()).toContain('follows this video')
+  })
+
   it('an undo that would stop the sound asks', async () => {
     t.ok({ type: 'add_media', file: { type: 'file', path: '/tmp/song.mp3', kind: 'audio', name: 'song.mp3' }, duration: 60 })
     const song = t.state().service.items.at(-1)?.id

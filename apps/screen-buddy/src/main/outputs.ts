@@ -301,8 +301,11 @@ export function runShow(
 
   function act(action: unknown, by?: Author): ActionResult {
     state = syncWorld(state, world(), now()) // a Reconnect looks at the displays as they are now
+    const last = state.macros.log[0]?.id
     const result = apply(state, action, now(), openFile, by)
     if (result.state) state = result.state
+    const [run] = state.macros.log
+    if (run && run.id !== last && run.status === 'failed') console.warn(`[screen-buddy] macro run ${run.id} failed code=MACRO_FAILED`)
     render()
     return result.ok ? { ok: true } : { ok: false, error: result.error, ...(result.detail !== undefined && { detail: result.detail }) }
   }

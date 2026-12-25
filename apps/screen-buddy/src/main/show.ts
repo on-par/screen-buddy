@@ -535,8 +535,13 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
   if ('screens' in target) {
     // What a Stage screen shows changes live, so it also comes back live.
     if (state.onAir && withoutStage(state.screens) !== withoutStage(target.screens)) return fail('End the show before undoing screen changes.')
+    // Macros name Stage screens, so they follow a screen back to its old name.
+    const renamed = target.screens.reduce((changed, { id, name }) => {
+      const old = state.screens.find(s => s.id === id)?.name
+      return old === undefined || old === name ? changed : renameInMacros(changed, old, name)
+    }, service)
     return { ok: true, state: syncWorld({
-      ...state, screens: target.screens, stageMessage: messageOn(target.screens, state.stageMessage),
+      ...state, service: renamed, screens: target.screens, stageMessage: messageOn(target.screens, state.stageMessage),
       [direction]: state[direction].slice(0, -1),
       [other]: [...state[other], { screens: state.screens }],
     }, state.world, now) }
