@@ -198,7 +198,7 @@ export type Action =
   | { type: 'set_screen_layout'; screenId: string; layout: Screen['layout'] }
   | { type: 'set_stage_fields'; screenId: string; fields: StageFields }
   | { type: 'set_stream_fields'; screenId: string; fields: StreamFields }
-  /** Stops or starts one Stream screen's output. The other screens carry on, and the next show starts it again. */
+  /** Stops or starts one Stream screen's output. The other screens carry on, and ending the show clears a stop. */
   | { type: 'set_stream_running'; screenId: string; running: boolean }
   /** A private message for one Stage screen, or all of them (null). It goes away after `seconds`, or stays until dismissed. */
   | { type: 'set_stage_message'; text: string; screenId: string | null; seconds?: number }

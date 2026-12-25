@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Action, DisplayInfo, Snapshot } from '../shared/model'
+import type { Action, DisplayInfo, Screen, Snapshot } from '../shared/model'
 import { STREAM_DEFAULT, type StreamFields } from '../shared/stream'
 import { FakeDisplays } from './fake-displays'
 import { callTool } from './mcp-tools'
@@ -243,6 +243,31 @@ describe('stopping and losing the stream (issue 25)', () => {
     ok(stream(false), { type: 'next' })
     expect(status()).toEqual(['live', 'live', 'stopped'])
     expect(show.view().notice?.text).not.toContain('is back')
+  })
+
+  it('stopping and starting a lost stream keeps when it was last seen, and says when it is back', () => {
+    const { ok, displays, status, show } = running
+    displays.unplug('4')
+    const seen = show.view().screens[2]?.lastSeenAt
+    expect(seen).toEqual(expect.any(Number))
+    vi.advanceTimersByTime(60_000)
+    ok(stream(false), stream(true))
+    expect(status()).toEqual(['live', 'live', 'lost'])
+    expect(show.view().screens[2]?.lastSeenAt).toBe(seen)
+    displays.plug(switcher)
+    expect(show.view().notice?.text).toBe('Online is back.')
+  })
+
+  it('stopping and starting a stream whose display was never found still asks for a display', () => {
+    const { id, label, bounds: { width, height } } = switcher
+    const screen: Screen = { id: STREAM, name: 'Online', layout: 'stream', target: { type: 'display', displayKey: { id, label, width, height } } }
+    const windows = { open: () => ({ show: () => undefined, close: () => undefined }) }
+    const control = { getBounds: () => laptop.bounds, setBounds: () => undefined }
+    const show = runShow(new FakeDisplays([laptop]), windows, control, emptyService(), Date.now, {}, [screen])
+    for (const action of [{ type: 'go_live' }, stream(false), stream(true)]) expect(show.act(action)).toEqual({ ok: true })
+    expect(show.view().screens[0]?.status).toBe('missing')
+    expect(show.view().banner?.title).toBe('Online has no display right now.')
+    show.stop()
   })
 
   it('a crashed stream window leaves the others live, and stop then start opens it again', () => {

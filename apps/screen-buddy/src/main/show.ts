@@ -193,10 +193,12 @@ export function syncWorld(state: ShowState, world: World, now: number): ShowStat
   const missing: string[] = []
   for (const screen of next.screens) {
     const since = state.lostSince[screen.id]
-    const status = statusOf(screen, next)
+    // A stopped stream raises no alarm, but where its display is stays known for when it starts again.
+    const stopped = statusOf(screen, next) === 'stopped'
+    const status = statusOf(screen, { ...next, stoppedStreams: [] })
     if (status === 'missing') missing.push(screen.id)
     else if (status === 'lost') lostSince[screen.id] = since ?? now
-    else if (since !== undefined && status !== 'stopped') back.push(screen.name)
+    else if (since !== undefined && !stopped) back.push(screen.name)
   }
   const outputStatus = { ...state.outputStatus }
   for (const id of [...missing, ...Object.keys(lostSince)]) delete outputStatus[id]
