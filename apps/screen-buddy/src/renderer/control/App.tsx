@@ -8,6 +8,7 @@ import type { ControlView } from '../../shared/view'
 import { CueRail } from './CueRail'
 import { BrandMark, MonitorIcon } from './icons'
 import { McpSettings } from './McpSettings'
+import { WatchSettings } from './WatchSettings'
 import { CheckService } from './CheckService'
 import { Timers } from './Timers'
 import { OutputSettings } from './OutputSettings'
@@ -56,6 +57,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle }: { audio
       <CheckService view={view} audio={audio} />
       <Timers view={view} />
       <StageMessage view={view} />
+      <WatchSettings />
       <McpSettings />
       <ShortcutsHelp />
       <OutputSettings view={view} />

@@ -6,6 +6,8 @@
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": [],
     "jsx": "react-jsx",
+    "allowJs": true,
+    "checkJs": true,
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
