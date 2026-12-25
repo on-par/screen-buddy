@@ -65,7 +65,7 @@ function start(): void {
   const firstRun = !['service.json', 'service.json.bad', 'songs.json', 'workspace.json', 'preferences.json', 'recovery']
     .some((name) => existsSync(join(folder, name)))
   const files = workspaceFiles(folder)
-  const show = runShow(displays, outputs, control, emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile)
+  const show = runShow(displays, outputs, control, emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile, files.lowerThirds)
   const mcp = controlMcp(show)
   const isControl = (event: Electron.IpcMainInvokeEvent) =>
     event.sender === controlContents && event.senderFrame === event.sender.mainFrame

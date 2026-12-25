@@ -49,3 +49,37 @@ test('countdown Start, lower third with F3, and a message reach the screens that
   await control.keyboard.press('F4')
   await expect.poll(() => drawn('overlay')).toEqual({ '2': '-', '3': '-' })
 })
+
+test('a saved lower third is prepared off screen, shown with one click, and hides itself (#19)', async () => {
+  launched = await launch()
+  const { control } = launched
+  const button = (name: string) => control.getByRole('button', { name, exact: true })
+  const editor = control.getByRole('dialog', { name: 'Lower third' })
+  await addScreen(control, 'Main', 'Projector')
+  await button('Go Live').click()
+
+  await button('Edit Lower third').click()
+  await editor.getByLabel('Title', { exact: true }).fill('Pastor Ana Lee')
+  await editor.getByRole('button', { name: 'Show', exact: true }).click()
+  await expect.poll(() => drawn('lowerThird')).toEqual({ '2': 'Pastor Ana Lee' })
+
+  await button('Edit Lower third').click()
+  await editor.getByLabel('Title', { exact: true }).fill('Jordan Kim')
+  await editor.getByLabel('Subtitle').fill('Guest speaker')
+  await editor.getByLabel('Hide after (seconds)').fill('3')
+  await editor.getByRole('button', { name: 'Save for later' }).click()
+  await expect(editor.getByRole('button', { name: 'Show Jordan Kim' })).toBeVisible()
+  await expect(editor.getByLabel('Title', { exact: true })).toHaveValue('')
+  expect(await drawn('lowerThird')).toEqual({ '2': 'Pastor Ana Lee' })
+
+  await editor.getByRole('button', { name: 'Edit Jordan Kim' }).click()
+  await editor.getByLabel('Subtitle').fill('Guest pastor')
+  await editor.getByLabel('Subtitle').press('Enter')
+  await expect(editor.getByRole('button', { name: 'Show Jordan Kim' })).toContainText('Guest pastor')
+  expect(await drawn('lowerThird')).toEqual({ '2': 'Pastor Ana Lee' })
+
+  await editor.getByRole('button', { name: 'Show Jordan Kim' }).click()
+  await expect(editor).toBeHidden()
+  await expect.poll(() => drawn('lowerThird')).toEqual({ '2': 'Jordan Kim\nGuest pastor' })
+  await expect.poll(() => drawn('lowerThird'), { timeout: 8_000 }).toEqual({ '2': '-' })
+})
