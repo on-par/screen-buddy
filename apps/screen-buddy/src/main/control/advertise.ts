@@ -20,7 +20,10 @@ export interface Child {
 }
 export type Spawn = (command: string, args: string[]) => Child
 
-const run: Spawn = (command, args) => spawn(command, args, { stdio: 'ignore' })
+// dns-sd would outlive an app that crashed, and go on advertising a server that is gone. So a shell starts it and waits:
+// its input closes when the app or the shell ends, however that happens, and that ends the command.
+const TIED = 'exec 3<&0; "$0" "$@" 3<&- & command=$!; { read -r _ <&3; kill "$command"; } & wait "$command"'
+export const run = (command: string, args: string[]) => spawn('/bin/sh', ['-c', TIED, command, ...args], { stdio: ['pipe', 'ignore', 'ignore'] })
 
 /** A Bonjour name holds 63 bytes. */
 const LONGEST = 63

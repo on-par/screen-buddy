@@ -1,9 +1,10 @@
 // The devices paired with this Mac (ADR-012), in control.json. A token is given out once; only its hash is kept.
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { isTokenScope, TOKEN_SCOPES, type TokenScope } from '../../shared/control-api'
 import { warn } from '../../shared/warn'
+import { isRecord } from '../assistant/records'
 import { writePrivate } from '../private-file'
 import { LIMITS } from './limits'
 import { sha256 } from './secret'
@@ -29,7 +30,6 @@ const VERSION = 1
 /** `lastSeen` is written at most this often: a device asks for something many times a second. */
 const SEEN_EVERY = 60_000
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const isKept = (value: unknown): value is Kept =>
   isRecord(value) && typeof value['id'] === 'string' && typeof value['name'] === 'string' &&
   (value['model'] === undefined || typeof value['model'] === 'string') &&
@@ -44,7 +44,14 @@ function load(path: string): Kept[] {
     warn('control-clients-read', Object.assign(new Error(), { code: 'BAD_FILE' }))
   } catch (error) {
     // Before the first device pairs there is no file.
-    if (!(isRecord(error) && error['code'] === 'ENOENT')) warn('control-clients-read', error)
+    if (isRecord(error) && error['code'] === 'ENOENT') return []
+    warn('control-clients-read', error)
+  }
+  // Kept beside it, as the library is (saved.ts): the next pairing would write over devices a newer version may still read.
+  try {
+    renameSync(path, `${path}.bad`)
+  } catch (error) {
+    warn('control-clients-set-aside', error)
   }
   return []
 }
@@ -59,7 +66,10 @@ function shown(kept: Kept): PairedDevice {
 
 export type Clients = ReturnType<typeof pairedClients>
 
-/** Changes throw when the file could not be written. What a device lost is gone at once all the same, until a restart. */
+/**
+ * Changes throw when the file could not be written. What a device lost is gone at once all the same, until a restart.
+ * What it would have gained, it does not get.
+ */
 export function pairedClients(folder: string, now: () => number = Date.now) {
   const path = join(folder, 'control.json')
   let clients = load(path)
@@ -110,8 +120,11 @@ export function pairedClients(folder: string, now: () => number = Date.now) {
     /** False when there is no such device. */
     setScopes(id: string, scopes: readonly TokenScope[]): boolean {
       if (!clients.some((client) => client.id === id)) return false
-      clients = clients.map((client) => (client.id === id ? { ...client, scopes: tidy(scopes) } : client))
-      save(clients)
+      const given = (allowed: readonly TokenScope[]) => clients.map((client) => (client.id === id ? { ...client, scopes: tidy(allowed) } : client))
+      const next = given(scopes)
+      clients = given(scopes.filter((scope) => clients.some((client) => client.id === id && client.scopes.includes(scope))))
+      save(next)
+      clients = next
       return true
     },
 

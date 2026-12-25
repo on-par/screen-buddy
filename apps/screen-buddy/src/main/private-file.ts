@@ -9,8 +9,7 @@ export function writePrivate(path: string, text: string): void {
   try {
     writeFileSync(temp, text, { mode: 0o600, flag: 'wx' })
     renameSync(temp, path)
-  } catch (error) {
+  } finally {
     rmSync(temp, { force: true })
-    throw error
   }
 }

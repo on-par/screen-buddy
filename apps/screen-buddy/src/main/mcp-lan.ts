@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
-import { X509Certificate } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createPrivateKey, generateKeyPair, randomBytes, X509Certificate } from 'node:crypto'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { BlockList } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -29,13 +29,16 @@ export function subnetFor(address: string) {
 export const sessionCertificate = (address: string) => certificateFor(address, 7)
 
 /** A self-signed certificate for `address`, from `key` (PEM) or a new one. */
-// macOS ships LibreSSL. Use a private temporary directory and expose only the public certificate.
+// macOS ships LibreSSL. It reads the key from a file, so the file has the key encrypted with a passphrase that is only in
+// memory: a crash can leave the file behind, but never a key someone could use.
 export async function certificateFor(address: string, days: number, key?: string) {
+  const privateKey = key === undefined ? (await promisify(generateKeyPair)('rsa', { modulusLength: 2048 })).privateKey : createPrivateKey(key)
+  const passphrase = randomBytes(32).toString('hex')
   const dir = await mkdtemp(join(tmpdir(), 'screen-buddy-'))
   const keyFile = join(dir, 'key.pem')
   const config = join(dir, 'request.cnf')
   try {
-    if (key !== undefined) await writeFile(keyFile, key, { mode: 0o600 })
+    await writeFile(keyFile, privateKey.export({ type: 'pkcs8', format: 'pem', cipher: 'aes-256-cbc', passphrase }), { mode: 0o600 })
     await writeFile(config, `[req]
 prompt = no
 distinguished_name = subject
@@ -49,11 +52,10 @@ keyUsage = critical,digitalSignature,keyEncipherment
 extendedKeyUsage = serverAuth
 `)
     const { stdout: cert } = await promisify(execFile)('/usr/bin/openssl', [
-      'req', '-x509', '-sha256', '-days', String(days), '-config', config,
-      ...(key === undefined ? ['-newkey', 'rsa:2048', '-nodes', '-keyout', keyFile] : ['-new', '-key', keyFile]),
-    ], { timeout: 15000 })
+      'req', '-x509', '-sha256', '-days', String(days), '-config', config, '-new', '-key', keyFile, '-passin', 'env:KEY_PASSPHRASE',
+    ], { timeout: 15000, env: { ...process.env, KEY_PASSPHRASE: passphrase } })
     const fingerprint = new X509Certificate(cert).fingerprint256
-    return { cert, key: await readFile(keyFile), fingerprint }
+    return { cert, key: key ?? privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(), fingerprint }
   } finally {
     await rm(dir, { recursive: true, force: true }).catch((error: unknown) => warn('mcp-cleanup', error))
   }

@@ -1,6 +1,9 @@
 import { EventEmitter } from 'node:events'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { dnsSdAdvertiser } from './advertise'
+import { dnsSdAdvertiser, run } from './advertise'
 import { FakeAdvertiser } from './fake-advertiser'
 
 class FakeChild extends EventEmitter {
@@ -83,6 +86,40 @@ describe('Bonjour', () => {
     advertiser.start(mac)
     expect(advertiser.running()).toBe(true)
     expect(states()).toEqual([false, false])
+  })
+})
+
+const isRunning = (pid: number): boolean => {
+  try {
+    return process.kill(pid, 0)
+  } catch (error) {
+    expect(error).toMatchObject({ code: 'ESRCH' })
+    return false
+  }
+}
+
+describe('the command that advertises', () => {
+  let folder: string
+  beforeEach(() => { folder = mkdtempSync(join(tmpdir(), 'advertise-')) })
+  afterEach(() => { rmSync(folder, { recursive: true }) })
+
+  it.each([
+    ['is told to stop', (child: ReturnType<typeof run>) => child.kill()],
+    // What the system does when the app crashes or is force-quit.
+    ['loses the app', (child: ReturnType<typeof run>) => child.stdin.destroy()],
+  ])('ends when it %s', async (_, end) => {
+    const file = join(folder, 'pid')
+    const child = run('/bin/sh', ['-c', 'echo $$ > "$0"; exec sleep 30', file])
+    await vi.waitFor(() => { expect(readFileSync(file, 'utf8')).toMatch(/^\d+\n$/) }, 5000)
+    const pid = Number(readFileSync(file, 'utf8'))
+    expect(isRunning(pid)).toBe(true)
+    end(child)
+    await vi.waitFor(() => { expect(isRunning(pid)).toBe(false) }, 5000)
+  })
+
+  it('says how the command ended by itself', async () => {
+    const child = run('/bin/sh', ['-c', 'exit "$1"', 'sh', '7'])
+    expect(await new Promise((resolve) => { child.on('exit', resolve) })).toBe(7)
   })
 })
 

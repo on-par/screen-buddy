@@ -94,6 +94,22 @@ describe('this Mac’s identity', () => {
     expect(await open()).toEqual(reset)
   })
 
+  it('stays, with every device paired, when a reset can’t make a new one', async () => {
+    const first = await open()
+    const revokeAll = vi.fn()
+    const failing = [crypt({ available: async () => false }), crypt({ encrypt: async () => { throw Object.assign(new Error('x'), { code: 'KEYCHAIN' }) } })]
+    for (const bad of failing) await expect(controlIdentity(folder, bad).reset(HERE, { revokeAll })).rejects.toThrow()
+    expect(revokeAll).not.toHaveBeenCalled()
+    expect(warned).toEqual(['NO_ENCRYPTION', 'KEYCHAIN'].map((code) => `[screen-buddy] control-identity-reset failed code=${code}`))
+    expect(await open()).toEqual(first)
+  })
+
+  it('stays when the devices could not be unpaired', async () => {
+    const first = await open()
+    await expect(controlIdentity(folder, crypt()).reset(HERE, { revokeAll: () => { throw new Error('full') } })).rejects.toThrow('full')
+    expect(await open()).toEqual(first)
+  })
+
   it('is never replaced by itself when it can’t be read; a reset does that', async () => {
     const first = await open()
     const kept = { version: 1, id: first.id, key: flip(Buffer.from(first.key)).toString('base64'), cert: first.cert }

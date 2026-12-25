@@ -4,6 +4,7 @@ import { createHash, randomUUID, X509Certificate } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { warn } from '../../shared/warn'
+import { isRecord } from '../assistant/records'
 import type { Crypt } from '../assistant/vault'
 import { certificateFor } from '../mcp-lan'
 import { writePrivate } from '../private-file'
@@ -30,7 +31,6 @@ const DAYS = 397
 const RENEW_BEFORE = 30 * 24 * 60 * 60 * 1000
 
 const problem = (code: string): Error => Object.assign(new Error(code), { code })
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 function load(path: string): Kept | null {
   let text: string
@@ -57,13 +57,15 @@ export const shortFingerprint = (fingerprint: string): string => (fingerprint.sl
 export function controlIdentity(folder: string, crypt: Crypt, now: () => number = Date.now) {
   const path = join(folder, 'control-identity.json')
 
-  async function create(address: string): Promise<Identity> {
+  /** `before` runs when the new identity is ready, just before it replaces what is kept. */
+  async function create(address: string, before?: () => void): Promise<Identity> {
     if (!(await crypt.available())) throw problem('NO_ENCRYPTION')
-    const made = await certificateFor(address, DAYS)
-    const key = made.key.toString('utf8')
+    const { cert, key } = await certificateFor(address, DAYS)
     const id = randomUUID()
-    writePrivate(path, JSON.stringify({ version: VERSION, id, key: (await crypt.encrypt(key)).toString('base64'), cert: made.cert }))
-    return { id, cert: made.cert, key, fingerprint: fingerprintOf(made.cert) }
+    const encrypted = (await crypt.encrypt(key)).toString('base64')
+    before?.()
+    writePrivate(path, JSON.stringify({ version: VERSION, id, key: encrypted, cert }))
+    return { id, cert, key, fingerprint: fingerprintOf(cert) }
   }
 
   async function open(address: string): Promise<Identity> {
@@ -99,10 +101,17 @@ export function controlIdentity(folder: string, crypt: Crypt, now: () => number 
      */
     open: (address: string): Promise<Identity> => inTurn(() => open(address)),
 
-    /** "Reset identity": a new id, key and certificate. Devices trust the old key only, so every one is unpaired first. */
+    /**
+     * "Reset identity": a new id, key and certificate. Devices trust the old key only, so every one is unpaired before
+     * it is replaced. When no new one can be made, they stay paired.
+     */
     reset: (address: string, clients: Pick<Clients, 'revokeAll'>): Promise<Identity> => inTurn(async () => {
-      clients.revokeAll()
-      return create(address)
+      try {
+        return await create(address, () => clients.revokeAll())
+      } catch (error) {
+        warn('control-identity-reset', error)
+        throw error
+      }
     }),
   }
 }

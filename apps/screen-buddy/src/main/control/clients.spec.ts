@@ -105,6 +105,16 @@ describe('the operator', () => {
     expect(clients.setScopes('nobody', ['edit'])).toBe(false)
   })
 
+  it('does not give access that could not be saved, but takes it away at once', () => {
+    const clients = open()
+    const { device, token } = pair(clients)
+    const other = pair(clients, 'Other', ['read', 'edit'])
+    chmodSync(folder, 0o500)
+    expect(() => clients.setScopes(device.id, ['read', 'edit'])).toThrow('EACCES')
+    expect(clients.authenticate(token)?.scopes).toEqual(['read'])
+    expect(clients.authenticate(other.token)?.scopes).toEqual(['read', 'edit'])
+  })
+
   it('removes one device, or all of them, for good', () => {
     const clients = open()
     const [a, b] = [pair(clients, 'A'), pair(clients, 'B')]
@@ -137,6 +147,22 @@ describe('the operator', () => {
 })
 
 describe('a file that does not check out', () => {
+  it('is kept beside the new one, so the next pairing does not write over it', () => {
+    pair(open())
+    const newer = onDisk().replace('"live"', '"a later scope"')
+    writeFileSync(file(), newer)
+    pair(open(), 'New')
+    expect(open().list().map(({ name }) => name)).toEqual(['New'])
+    expect(readFileSync(`${file()}.bad`, 'utf8')).toBe(newer)
+  })
+
+  it('says so when it can’t be set aside', () => {
+    writeFileSync(file(), '{')
+    chmodSync(folder, 0o500)
+    expect(open().list()).toEqual([])
+    expect(warned).toEqual(['[screen-buddy] control-clients-read failed code=SyntaxError', '[screen-buddy] control-clients-set-aside failed code=EACCES'])
+  })
+
   it('pairs nobody, and says so without its content', () => {
     const { device, token } = pair(open())
     const client = { ...device, tokenHash: createHash('sha256').update(token).digest('hex') }
