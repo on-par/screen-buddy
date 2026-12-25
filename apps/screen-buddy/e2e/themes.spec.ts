@@ -161,6 +161,10 @@ test('a new slide from a theme, saved as a theme of its own that updates the sli
   await expect(editor.getByText('Also update the slide that uses it')).toBeVisible()
   await editor.getByRole('button', { name: 'Headline', exact: true }).focus()
   await editor.getByLabel('ALL CAPS').check()
+  // A new name is kept when the next click is on the slide.
+  await editor.getByLabel('Name', { exact: true }).fill('Main line')
+  await editor.getByRole('button', { name: 'Details', exact: true }).click()
+  await expect(editor.getByRole('button', { name: 'Main line', exact: true })).toBeVisible()
   await button(control, 'Save').click()
   await expect(editor).toHaveCount(0)
   await expect(control.getByText('Saved Picnic · 1 slide updated')).toBeVisible()

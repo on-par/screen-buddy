@@ -156,9 +156,10 @@ export function themedLook(theme: Theme | null, from: Theme | undefined, { desig
 /** Do two designs look the same, whatever they are filled with? A slide changed by hand no longer matches its theme. */
 export const sameLook = (a: DesignElement[], b: DesignElement[]): boolean => JSON.stringify(blank(a)) === JSON.stringify(blank(b))
 
-/** Is the slide still exactly as this theme made it? */
-export const follows = (design: SlideDesign | undefined, theme: Theme): boolean =>
-  design?.themeId === theme.id && sameLook(design.elements, theme.elements)
+/** Is the slide still exactly as this theme made it? A theme without a background leaves the slide's own alone. */
+export const follows = ({ design, background }: Look, theme: Theme): boolean =>
+  design?.themeId === theme.id && sameLook(design.elements, theme.elements) &&
+  (!theme.background || JSON.stringify(theme.background) === JSON.stringify(background))
 
 const text = (id: string, name: string, box: Box, style: Partial<ResolvedStyle>): TextElement =>
   ({ id, kind: 'text', name, box, text: '', style: { ...BUILT_IN_STYLE, ...style } })

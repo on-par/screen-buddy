@@ -85,7 +85,7 @@ function Designer({ view, title, first, renamed = false, theme, behind, live, sa
     ],
     transition: { kind: 'cut' }, at: 0,
   }
-  const found = useDesignProblems(theme ? undefined : elements, words)
+  const found = useDesignProblems(shownElements, shownWords)
   const problems = !theme && elements.length > 0 && !field && words.length ? [...found, 'No text box shows the slide’s words. Add Text to show them.'] : found
   const emptyOf = (e: DesignElement): string | null => {
     if (e.kind === 'picture') return e.file ? null : theme ? e.name : `${e.name}: choose a picture`
@@ -254,7 +254,7 @@ export function SlideDesigner({ view, item, slide, onClose, say }: { view: Contr
     const lines = linesToSave(words, before.lines)
     if (!lines.some((line) => line.trim())) return 'Type the words for this slide.'
     // Untouched, a plain slide's text box is no design: it goes on following the lyric style.
-    const plain = !before.design && JSON.stringify(elements) === JSON.stringify(first.elements)
+    const plain = !before.design && themeId === undefined && JSON.stringify(elements) === JSON.stringify(first.elements)
     const design = plain || !elements.length ? null : { elements, ...(themeId !== undefined && { themeId }) }
     const result: ActionResult | null = await act({ type: 'set_slide_design', itemId: item.id, slideId: slide.id, lines, design, background, ...(live && { updateScreen: true }) })
     return failure(result)
@@ -269,7 +269,7 @@ export function ThemeEditor({ view, theme, onClose, say }: { view: ControlView; 
   const { id } = theme
   const saved = view.themes.find((t) => t.id === id)
   const slides = view.items.flatMap((item) => item.sections.flatMap((s) => s.slides))
-  const uses = saved ? slides.filter((slide) => follows(slide.design, saved)).length : 0
+  const uses = saved ? slides.filter((slide) => follows(slide, saved)).length : 0
   const save = async ({ elements, background }: DesignDraft) => {
     if (!elements.length) return 'Add something to the theme first.'
     const problem = failure(await act({ type: 'save_theme', ...(id !== undefined && { id }), name, elements, background, updateSlides: update && uses > 0 }), 'Could not save the theme. Try again.')

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   blank, boxIn, designArea, designFiles, drawnText, filled, fitField, follows, placePicture, sampleOf, sameLook, STARTER_THEMES, textOf, themedLook, tooLong, wordsField,
-  type DesignElement, type PictureElement, type TextElement, type Theme,
+  type DesignElement, type PictureElement, type SlideDesign, type TextElement, type Theme,
 } from './design'
 import type { FileRef } from './media'
 import { BUILT_IN_STYLE } from './style'
@@ -90,11 +90,15 @@ describe('themes', () => {
   })
 
   it('knows a slide that still looks like its theme from one changed by hand', () => {
+    const worn = (design: SlideDesign) => ({ design, background: theme.background })
     expect(sameLook(look, theme.elements)).toBe(true)
-    expect(follows({ themeId: 'theme-9', elements: look }, theme)).toBe(true)
-    expect(follows({ themeId: 'theme-1', elements: look }, theme)).toBe(false)
-    expect(follows({ themeId: 'theme-9', elements: look.slice(1) }, theme)).toBe(false)
-    expect(follows(undefined, theme)).toBe(false)
+    expect(follows(worn({ themeId: 'theme-9', elements: look }), theme)).toBe(true)
+    expect(follows(worn({ themeId: 'theme-1', elements: look }), theme)).toBe(false)
+    expect(follows(worn({ themeId: 'theme-9', elements: look.slice(1) }), theme)).toBe(false)
+    expect(follows({}, theme)).toBe(false)
+    const own = { media: { type: 'color' as const, value: '#000000' }, dim: 0 }
+    expect(follows({ design: { themeId: 'theme-9', elements: look }, background: own }, { ...theme, background: { ...own, dim: 0.5 } })).toBe(false)
+    expect(follows({ design: { themeId: 'theme-9', elements: look }, background: own }, { id: 'theme-9', name: 'Bare', elements: theme.elements })).toBe(true)
   })
 
   it('takes the old theme’s background away with it, and leaves one the operator chose', () => {

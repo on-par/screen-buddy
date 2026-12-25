@@ -9,7 +9,7 @@ import type { Action, Item, Service, Slide, SongItem, TextItem } from '../shared
 import { slideText } from '../shared/slide-draft'
 import { followBackground, isFile, isSpec, referencedPaths, sameBackground } from './media/media-show'
 import type { Applied, ShowState } from './show'
-import { keepsLines } from './songs'
+import { keepsLines, verified } from './songs'
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const isText = (value: unknown): value is string => typeof value === 'string'
@@ -96,7 +96,7 @@ function dressed(slide: Slide, design: SlideDesign | null, background: Backgroun
   const { design: oldDesign, background: oldBackground, ...rest } = slide
   if (lines === slide.content.lines && JSON.stringify(oldDesign ?? null) === JSON.stringify(design) && sameBackground(oldBackground, background ?? undefined)) return slide
   return {
-    ...rest, ...(lines !== slide.content.lines && { content: { type: 'text', lines }, edited: true }),
+    ...(lines === slide.content.lines ? rest : { ...verified(rest), content: { type: 'text', lines }, edited: true }),
     ...(background && { background }), ...(design && { design }),
   }
 }
@@ -138,7 +138,11 @@ function changeSlides(state: ShowState, itemId: string, ids: string[], change: (
   return { ok: true, state: followBackground(state, { ...state, service, changedAt: now }) }
 }
 
-const nextThemeId = (themes: Theme[]): string => `theme-${1 + Math.max(0, ...themes.map((t) => Number(/^theme-(\d+)$/.exec(t.id)?.[1] ?? 0)))}`
+/** An id no theme has and no slide remembers, so a slide made from a deleted theme never takes up with a new one. */
+function nextThemeId({ themes, service }: ShowState): string {
+  const used = [...themes.map((t) => t.id), ...service.items.flatMap((i) => (hasSlides(i) ? slidesOf(i).map((s) => s.design?.themeId ?? '') : []))]
+  return `theme-${1 + Math.max(0, ...used.map((id) => Number(/^theme-(\d+)$/.exec(id)?.[1] ?? 0)))}`
+}
 
 function saveTheme(state: ShowState, action: Extract<DesignAction, { type: 'save_theme' }>, now: number): Applied {
   const name = action.name.trim()
@@ -148,7 +152,7 @@ function saveTheme(state: ShowState, action: Extract<DesignAction, { type: 'save
   if (action.id !== undefined && !old) return fail('No such theme.')
   if (state.themes.some((t) => t !== old && t.name.toLowerCase() === name.toLowerCase())) return fail('Another theme has that name.')
   const theme: Theme = {
-    id: old?.id ?? nextThemeId(state.themes), name, elements: blank(action.elements), ...(action.background && { background: action.background }),
+    id: old?.id ?? nextThemeId(state), name, elements: blank(action.elements), ...(action.background && { background: action.background }),
   }
   const themes = old ? state.themes.map((t) => (t === old ? theme : t)) : [...state.themes, theme]
   const saved = { ...state, themes }
@@ -157,8 +161,9 @@ function saveTheme(state: ShowState, action: Extract<DesignAction, { type: 'save
   const done = { count: 0, left: false }
   const service = mapSlides(state.service, (slide, item) => {
     // A slide changed by hand keeps its own look.
-    if (!follows(slide.design, old)) return slide
-    const next = themed(slide, theme, old)
+    if (!follows(slide, old)) return slide
+    // What the operator put behind it stays, also when the theme now has a background.
+    const next = themed(slide, !old.background && slide.background ? { ...theme, background: slide.background } : theme, old)
     if (next === slide) return slide
     if (live?.itemId === item.id && live.slideId === slide.id) {
       done.left = true

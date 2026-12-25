@@ -24,10 +24,14 @@ async function find(elements: DesignElement[], lines: string[]): Promise<string[
   await Promise.all(fonts.map((font) => document.fonts.load(fontLoadKey(font)).catch((error: unknown) => warn('font-load', error))))
   const files = [...new Map(designFiles(elements).map((file) => [file.path, file])).values()]
   const there = await Promise.all(files.map((file) => isThere(file.path)))
-  if (!ctx) return NONE
+  const missing = files.filter((_file, i) => !there[i]).map((file) => `${file.name} is missing, so its place stays empty.`)
+  if (!ctx) {
+    console.warn('[screen-buddy] design-measure failed code=NO_2D_CONTEXT')
+    return missing
+  }
   return [
     ...tooLong(elements, lines, (style) => measureWith(ctx, style.font)).map((e) => `${e.name} is too long for its box, so some words are cut off.`),
-    ...files.filter((_file, i) => !there[i]).map((file) => `${file.name} is missing, so its place stays empty.`),
+    ...missing,
     ...[...new Set(fonts.map((font) => font.family))].filter((family) => !hasFont(family, ctx)).map((family) => `The font ${family} is not on this Mac, so Inter shows instead.`),
   ]
 }

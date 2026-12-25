@@ -119,6 +119,35 @@ it('changes a theme for the slides that follow it, but not one changed by hand o
   expect(colors()).toEqual(['#F5B841', '', '#F5B841'])
 })
 
+/** A starter theme's elements with every shape in red. */
+const recolored = (n: number) => (STARTER_THEMES[n]?.elements ?? []).map((e) => (e.kind === 'shape' ? { ...e, color: '#FF0000' } : e))
+
+it('never replaces a background the operator chose when a theme changes', () => {
+  const { ok, slides, itemId, ids } = start()
+  const behind = { media: { type: 'media' as const, ref: photo }, dim: 0 }
+  const shapes = () => slides().map((s) => s.design?.elements.find((e) => e.kind === 'shape')?.color)
+  ok({ type: 'apply_theme', itemId, slideIds: ids.slice(0, 2), themeId: 'theme-1' }, { type: 'apply_theme', itemId, slideIds: [ids[2]], themeId: 'theme-2' })
+  for (const slideId of [ids[0], ids[2]]) ok({ type: 'set_slide_background', itemId, slideId, spec: behind })
+  ok({ type: 'save_theme', id: 'theme-1', name: 'Sermon title', elements: recolored(0), background: DARK, updateSlides: true })
+  expect(shapes()).toEqual(['#F5B841', '#FF0000', '#000000A6'])
+  // The Scripture theme had no background, so the slide still follows it, and keeps the photo when the theme gets one.
+  ok({ type: 'save_theme', id: 'theme-2', name: 'Scripture', elements: recolored(1), background: DARK, updateSlides: true })
+  expect(shapes()).toEqual(['#F5B841', '#FF0000', '#FF0000'])
+  expect(slides().map((s) => s.background)).toEqual([behind, DARK, behind])
+})
+
+it('takes the operator’s own words in the designer as read, but not a new look', () => {
+  const { show, ok } = start()
+  expect(show.act({ type: 'add_song_from_lyrics', title: 'Grace', lyrics: 'Written by a machine', linesPerSlide: 2 }, 'assistant').ok).toBe(true)
+  const song = () => show.view().items.find((i) => i.kind === 'song')
+  const slide = () => song()?.sections[0]?.slides[0]
+  const save = (words: string) => ok({ type: 'set_slide_design', itemId: song()?.id, slideId: slide()?.id, lines: [words], design: { elements: sermon }, background: null })
+  save('Written by a machine')
+  expect(slide()?.unverified).toBe(true)
+  save('Joy unto you')
+  expect(slide()?.unverified).toBeUndefined()
+})
+
 it('keeps themes for the next launch and any service, deleted ones too', () => {
   const dir = folder()
   const { show, ok, looks, itemId, ids } = start(dir)
@@ -127,6 +156,8 @@ it('keeps themes for the next launch and any service, deleted ones too', () => {
   ok({ type: 'apply_theme', itemId, slideIds: [ids[0]], themeId: 'theme-4' }, { type: 'delete_theme', id: 'theme-4' })
   expect(looks()[0]).toEqual(['theme-4', ''])
   ok({ type: 'save_theme', name: 'Youth', elements: sermon, background: null }, { type: 'delete_theme', id: 'theme-1' })
+  // The slide made from the deleted theme does not belong to the new one of that name.
+  expect(show.view().themes.at(-1)?.id).toBe('theme-5')
   ok({ type: 'create_service', name: 'Next', discard: true })
   expect(show.view().themes.map((t) => t.name)).toEqual(['Scripture', 'Announcement', 'Youth'])
   const next = start(dir)

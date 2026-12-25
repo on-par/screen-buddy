@@ -1,5 +1,5 @@
 // The designer's side panel: what to fill in, or, with something selected, how it looks.
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { designFiles, MAX_THEME_NAME, TEXT_SIZE, type DesignElement, type TextElement } from '../../shared/design'
 import { change, copyElement, freeName, restack, type DesignDraft } from '../../shared/design-edit'
 import { BUNDLED_FONTS, type ResolvedStyle } from '../../shared/style'
@@ -116,6 +116,7 @@ function Background({ draft, edit, view, theme }: Props) {
 /** The selected element: its words or picture, its look, and its place in the stack. */
 export function ElementPanel({ element, draft, edit, view, theme, fonts, select }: Props & { element: DesignElement; fonts: string[]; select: (id: string | null) => void }) {
   const { elements } = draft
+  const [named] = useState(element.name)
   const at = elements.indexOf(element)
   const set = (next: (e: DesignElement) => DesignElement, tag?: string) => edit({ elements: change(elements, element.id, next) }, tag && `${tag}-${element.id}`)
   let look: ReactNode
@@ -164,11 +165,12 @@ export function ElementPanel({ element, draft, edit, view, theme, fonts, select 
       <button type="button" className="design-back" onClick={() => select(null)}>← All fields</button>
       <label className="design-field">
         <span>Name</span>
-        <input key={element.id} aria-label="Name" maxLength={MAX_THEME_NAME} defaultValue={element.name} onBlur={(event) => {
-          const wanted = event.currentTarget.value.trim()
-          const name = wanted ? freeName(elements, wanted, element.id) : element.name
-          event.currentTarget.value = name
-          if (name !== element.name) set((e) => ({ ...e, name }))
+        <input key={element.id} aria-label="Name" maxLength={MAX_THEME_NAME} defaultValue={element.name} onChange={(event) => {
+          // Kept while typing: ⌘Enter and a click on the slide can come before the field loses the focus.
+          const name = freeName(elements, event.currentTarget.value.trim() || named, element.id)
+          set((e) => ({ ...e, name }), 'name')
+        }} onBlur={(event) => {
+          event.currentTarget.value = element.name
         }} />
       </label>
       {look}

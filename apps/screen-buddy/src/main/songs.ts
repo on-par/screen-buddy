@@ -84,7 +84,7 @@ export function insertAfter(items: Item[], item: Item, after: string | null): It
 }
 
 /** The slide without its mark. `apply` puts it back when the new words are the assistant's, or only a waiting line touched up. */
-function verified(slide: Slide): Slide {
+export function verified(slide: Slide): Slide {
   const { unverified: _, ...rest } = slide
   return rest
 }
