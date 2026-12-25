@@ -214,11 +214,11 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
       return result.ok ? success({ itemId: show.state().selectedItemId }) : failure(result.error)
     }
     case 'add_section': {
-      const result = show.act({ type: 'add_group', name: args.name })
+      const result = show.act({ type: 'add_group', name: args.name }, 'assistant')
       return result.ok ? success({ sectionId: show.view().selectedGroupId }) : failure(result.error)
     }
     case 'add_empty_slot': {
-      const result = show.act({ type: 'add_slot', title: args.title })
+      const result = show.act({ type: 'add_slot', title: args.title }, 'assistant')
       return result.ok ? success({ itemId: show.state().selectedItemId }) : failure(result.error)
     }
     case 'move_to_section':

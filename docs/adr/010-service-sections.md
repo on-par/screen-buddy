@@ -10,7 +10,7 @@ A service has parts: Pre-service, Worship, Sermon, Response. A volunteer should 
 
 - **Order stays one flat list.** `service.items` is always in play order. `service.groups` lists the sections, and each item names the one it is in (`groupId`). Cues, Next, Prev, Stage screens and the network API needed no new rules. The alternative, headings as items in the list, would have made every reader of `items` skip them.
 - **"Group" in code, "section" in the app.** A song's verses are already `sections` in the code.
-- **Items in no section come first.** The first item under no heading has nowhere else to be. Moving never takes an item out of the sections once every item is in one.
+- **Items in no section come first.** The first item under no heading has nowhere else to be. Moving an item in the window never takes it out of the sections once every item is in one.
 - **One place decides where new items go** (`placeAdded` in `src/main/groups.ts`), whichever way they were added: into the selected empty slot, else beside the selected item in its section, else at the end of the selected section.
 - **An empty slot is an item without cues** (`kind: 'slot'`), so Next passes it by as it does a countdown. Adding a song, text, passage or media while it is selected replaces it. Timers never fill a slot.
 - **Next runs on into the next section.** It does not stop at a boundary, not even before a sermon: a press that does nothing, or needs a second press, is harder to explain under pressure than one that always goes on. The Next preview names the section when the next slide is in another one.

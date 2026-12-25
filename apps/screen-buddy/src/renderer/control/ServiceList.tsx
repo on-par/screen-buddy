@@ -1,6 +1,6 @@
 // The service order as a list: section headings with their items. Selecting and moving here never changes the screens.
 import { Fragment, useLayoutEffect, useRef, type DragEvent, type KeyboardEvent } from 'react'
-import { dropOnGroup, dropOnItem, type Group } from '../../shared/groups'
+import { dropGroup, dropOnGroup, dropOnItem, type Group } from '../../shared/groups'
 import type { Action } from '../../shared/model'
 import type { ControlView, ItemView } from '../../shared/view'
 import { OwnStyle } from './Build'
@@ -37,8 +37,8 @@ export function ServiceList({ view, send, move, collapsed, onCollapse }: {
     const groupId = target && ('group' in target ? target.group.id : target.item.groupId)
     const path = draggedMedia(event.dataTransfer)
     if (path) {
-      const end = groupId ?? (target ? undefined : groups.at(-1)?.id)
-      send({ type: 'add_bin_cue', path, ...(target && 'item' in target ? { before: target.item.id } : end !== undefined && { groupId: end }) })
+      const end = groupId ?? groups.at(-1)?.id
+      send({ type: 'add_bin_cue', path, before: target && 'item' in target ? target.item.id : null, ...(end !== undefined && { groupId: end }) })
       return
     }
     const itemId = event.dataTransfer.getData(ITEM_DRAG)
@@ -50,11 +50,9 @@ export function ServiceList({ view, send, move, collapsed, onCollapse }: {
       return
     }
     // A section dropped on another, or on an item in it, takes that section's place.
-    const moving = groups.findIndex(g => g.id === event.dataTransfer.getData(GROUP_DRAG))
-    const to = target ? groups.findIndex(g => g.id === groupId) : groups.length - 1
-    const group = groups[moving]
-    if (!group || moving === to) return
-    send({ type: 'move_group', groupId: group.id, before: groups[moving < to ? to + 1 : Math.max(0, to)]?.id ?? null })
+    const moving = event.dataTransfer.getData(GROUP_DRAG)
+    const before = dropGroup(groups, moving, target ? groupId ?? null : groups.at(-1)?.id ?? null)
+    if (before !== undefined) send({ type: 'move_group', groupId: moving, before })
   }
 
   const onKeyDown = (event: KeyboardEvent) => {

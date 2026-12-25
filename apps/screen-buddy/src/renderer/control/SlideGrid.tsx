@@ -72,7 +72,10 @@ function SlideTile({ item, cue, state, onSlideMenu, putMedia, clearMedia, onErro
           event.preventDefault()
           onSlideMenu({ itemId: item.id, slideId: cue.slideId }, event.clientX, event.clientY)
         }}
-        onClick={() => void act({ type: 'go_to_cue', itemId: item.id, cueIndex: cue.cueIndex })}
+        onClick={(event) => {
+          // Taking a slide can put other slides under the pointer. The second press of a double click must not take one of those.
+          if (event.detail < 2) void act({ type: 'go_to_cue', itemId: item.id, cueIndex: cue.cueIndex })
+        }}
       >
         <div className="thumb">
           {cue.media ? <MediaThumbnail cue={cue} /> : <Preview snapshot={cue.thumb} label={cue.lines.join('\n')} />}
@@ -222,6 +225,11 @@ export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onPas
       {/* A new item starts at its first slide. Taking a slide leaves the search, for the item it is in. */}
       <div className="cues" ref={cues} key={finding ? 'search' : item?.id ?? group?.id} onClick={(event) => {
         if (finding && event.target instanceof Element && event.target.closest('.cue')) setFind('')
+      }} onKeyDown={(event) => {
+        // Esc leaves the search from a result as it does from the field, and clears no screen.
+        if (!finding || event.key !== 'Escape') return
+        event.stopPropagation()
+        setFind('')
       }}>
         {shown.map(({ item: owner, cues: found }) => <Fragment key={owner.id}>
           {!item && <h3>{owner.title}{owner.kind === 'slot' && <small>Empty slot</small>}{owner.countdown && <small>Countdown · {owner.countdown}</small>}</h3>}

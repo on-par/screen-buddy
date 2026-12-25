@@ -344,7 +344,7 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   add_text_item: (a) => isText(a['title']) && isText(a['text']) && (a['after'] === undefined || isText(a['after'])),
   import_notes: (a) => isText(a['name']),
   close_notes: () => true,
-  add_notes: (a) => Array.isArray(a['items']) && a['items'].every(isNotesItem) && (a['after'] === undefined || isText(a['after'])),
+  add_notes: (a) => Array.isArray(a['items']) && a['items'].every(isNotesItem) && (a['after'] === undefined || a['after'] === null || isText(a['after'])),
   add_scripture: (a) => isText(a['reference']) && (a['after'] === undefined || isText(a['after'])),
   add_library_song: (a) => isText(a['libraryId']),
   add_song_from_lyrics: (a) =>
@@ -502,7 +502,8 @@ function applyEdits(state: ShowState, { from, fromGroup = null, actions }: Extra
   const added = next.selectedItemId !== null && !state.service.items.some((i) => i.id === next.selectedItemId)
   // No item selected means a section is, and edits never take one away.
   const kept = state.selectedItemId === null || next.service.items.some((i) => i.id === state.selectedItemId)
-  return { ok: true, state: { ...next, selectedItemId: !added && kept ? state.selectedItemId : next.selectedItemId, selectedGroupId: state.selectedGroupId, undo: [...state.undo.slice(-99), checkpoint(state)], redo: [] } }
+  const { selectedItemId, selectedGroupId } = !added && kept ? state : next
+  return { ok: true, state: { ...next, selectedItemId, selectedGroupId, undo: [...state.undo.slice(-99), checkpoint(state)], redo: [] } }
 }
 
 type Edit = ItemEditState | { graphic: Layer } | { screens: Screen[] } | { cleared: Partial<Record<LayerKind, boolean>> }
@@ -946,7 +947,7 @@ function importSongs(state: ShowState, action: Extract<Action, { type: 'import_s
 /** Spec 9.5 Add: one text item per chosen draft item, after `after`; the first is selected and the toast offers Undo. */
 function addNotes(state: ShowState, action: Extract<Action, { type: 'add_notes' }>): Applied {
   let next = state
-  let after = action.after ?? state.selectedItemId ?? undefined
+  let after = (action.after === null ? state.service.items.at(-1)?.id : action.after ?? state.selectedItemId) ?? undefined
   let first: string | null = null
   let slides = 0
   const titles: string[] = []
@@ -1148,15 +1149,18 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       if (isLive && state.onAir) return fail('That item is on screen. Take another cue first.')
       const deleted = withItem(null, state.service.live.itemId === item.id ? { itemId: null, cueIndex: null } : state.service.live)
       const at = items.indexOf(item)
-      const selectedItemId =
-        state.selectedItemId === item.id ? (items[at + 1] ?? items[at - 1] ?? null)?.id ?? null : state.selectedItemId
+      const near = [items[at + 1], items[at - 1]].filter((i) => i !== undefined)
+      // The last item of a section leaves its section selected, so what is added next still goes there.
+      const beside = near.find((i) => i.groupId === item.groupId) ?? (item.groupId === undefined ? near[0] : undefined)
+      const selection = state.selectedItemId !== item.id ? {}
+        : { selectedItemId: beside?.id ?? null, selectedGroupId: item.groupId ?? state.selectedGroupId }
       const shown = isLive
         ? setLayer(deleted.service, 'slide', (l) => ({ kind: 'slide', content: null, cleared: l.cleared, opacity: l.opacity }))
         : deleted.service
       // A deleted countdown leaves the Overlay, so a later item can never take over its place on screen.
       const service = setLayer(shown, 'overlay', l => l.kind === 'overlay' && l.content?.type === 'countdown' && l.content.itemId === item.id
         ? { ...l, content: null } : l)
-      return { ok: true, state: { ...deleted, service, selectedItemId, video: isLive ? null : deleted.video } }
+      return { ok: true, state: { ...deleted, service, ...selection, video: isLive ? null : deleted.video } }
     }
   }
 }

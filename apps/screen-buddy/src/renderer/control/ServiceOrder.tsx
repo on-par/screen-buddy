@@ -39,6 +39,7 @@ export function ServiceOrder({ view, build, onBrowse, ...list }: {
   const group = view.groups.find(g => g.id === view.selectedGroupId)
   const chosen = item ? { id: item.id, name: item.title } : group
   const open = (mode: Editor | null) => {
+    if (mode === 'add' || mode === 'library') onBrowse() // What is added shows up, not a search.
     setError('')
     setQuery('')
     setEditor(mode)
@@ -101,12 +102,16 @@ export function ServiceOrder({ view, build, onBrowse, ...list }: {
       }} {...list} />
       {view.macros.length > 0 && <MacroStrip view={view} edit={() => setMacros(true)} />}
       {chosen && <div className="order-buttons">
-        <button className="btn step" type="button" aria-label={`Move ${chosen.name} up`} title={hint('moveUp', 'Move up')} onClick={() => move(chosen.id, -1)}>↑</button>
-        <button className="btn step" type="button" aria-label={`Move ${chosen.name} down`} title={hint('moveDown', 'Move down')} onClick={() => move(chosen.id, 1)}>↓</button>
+        <button className="btn step" type="button" aria-label={`Move ${chosen.name} up`} title="Move up (⌥↑)" onClick={() => move(chosen.id, -1)}>↑</button>
+        <button className="btn step" type="button" aria-label={`Move ${chosen.name} down`} title="Move down (⌥↓)" onClick={() => move(chosen.id, 1)}>↓</button>
         <button className="btn" type="button" onClick={() => open('rename')}>Rename</button>
         {item ? <button className="btn destructive" type="button" onClick={() => void send({ type: 'delete_item', itemId: item.id })}>Delete</button>
           : group && <button className="btn" type="button" title="Take this heading away and keep its items"
-            onClick={() => void send({ type: 'delete_group', groupId: group.id })}>Ungroup</button>}
+            onClick={() => {
+              // A later section may get the same id: it must not start collapsed.
+              if (list.collapsed.has(group.id)) list.onCollapse(group.id)
+              void send({ type: 'delete_group', groupId: group.id })
+            }}>Ungroup</button>}
       </div>}
       <div className="order-buttons">
         <button className="btn" type="button" disabled={!view.canUndo} title={hint('undo')} onClick={() => void send({ type: 'undo' })}>Undo</button>

@@ -64,8 +64,16 @@ test('find and take a sermon slide while a song is live, then go straight back t
   await control.keyboard.press('Enter')
   await expect(control.getByRole('button', { name: /^Cue 02/ })).toBeFocused()
   expect(await slides(launched)).toEqual({ '2': 'Amazing grace' })
-  await control.getByRole('button', { name: /^Cue 02/ }).click()
+  // Esc from a result leaves the search, and clears no screen.
+  await control.keyboard.press('Escape')
+  await expect(control.getByLabel('Find a slide')).toHaveValue('')
+  expect(await slides(launched)).toEqual({ '2': 'Amazing grace' })
+  await control.getByLabel('Find a slide').fill('point two')
+  // A double click takes the slide it was on, not the one that comes under the pointer when the search closes.
+  await control.getByRole('button', { name: /^Cue 02/ }).dblclick()
   await expect.poll(() => slides(launched)).toEqual({ '2': 'Point two' })
+  await expect(control.getByRole('button', { name: /^Cue 02/ })).toHaveAttribute('aria-current', 'true')
+  expect(await slides(launched)).toEqual({ '2': 'Point two' })
   await expect(control.getByLabel('Find a slide')).toHaveValue('')
   await expect(tab(control, 'Notes')).toHaveAttribute('aria-selected', 'true')
 

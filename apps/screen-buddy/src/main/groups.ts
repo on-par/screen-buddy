@@ -117,8 +117,8 @@ export function placeAdded(before: ShowState, after: ShowState, action: Action |
   const groups = groupsOf(after.service)
   const named = 'after' in action ? action.after : 'before' in action ? action.before : undefined
   const chosen = 'groupId' in action ? action.groupId : undefined
-  // A deck sends null for "End of service"; every other action leaves its place out to mean the selection.
-  const beside = named ?? (chosen === undefined && action.type !== 'add_deck' ? before.selectedItemId : null)
+  // Null is the end; an action that leaves its place out means the selection.
+  const beside = named === undefined && chosen === undefined ? before.selectedItemId : named
   const anchor = rest.find((i) => i.id === beside)
   const put = (list: Item[]): ShowState => ({ ...after, service: withGroups(after.service, list, groups) })
   if (anchor?.kind === 'slot' && added.every(fills)) {

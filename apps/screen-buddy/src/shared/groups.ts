@@ -67,3 +67,14 @@ export function stepGroup(groups: Group[], id: string, step: 1 | -1): string | n
   if (at < 0 || !groups[at + step]) return undefined
   return groups[step === 1 ? at + 2 : at - 1]?.id ?? null
 }
+
+/**
+ * The section a dragged section goes before (null: last) when dropped on section `overId`, whose place it takes. Null
+ * `overId` is above every section. Undefined when nothing moves.
+ */
+export function dropGroup(groups: Group[], id: string, overId: string | null): string | null | undefined {
+  const from = groups.findIndex((g) => g.id === id)
+  const to = groups.findIndex((g) => g.id === overId)
+  if (from < 0 || from === Math.max(0, to)) return undefined
+  return groups[from < to ? to + 1 : Math.max(0, to)]?.id ?? null
+}

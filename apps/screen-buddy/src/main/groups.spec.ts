@@ -160,6 +160,16 @@ describe('sections of the service', () => {
     expect(show.view().selectedItemId).toBe(show.item('Welcome'))
   })
 
+  it('deleting the last item of a section leaves that section selected for what is added next', () => {
+    const show = sunday()
+    show.ok({ type: 'select_item', itemId: show.item('Holy') }, { type: 'delete_item', itemId: show.item('Holy') })
+    expect(show.view().selectedItemId).toBe(show.item('Grace'))
+    show.ok({ type: 'delete_item', itemId: show.item('Grace') })
+    expect(show.view()).toMatchObject({ selectedItemId: null, selectedGroupId: show.group('Worship') })
+    show.ok(song('Blessed'))
+    expect(show.order()).toEqual(['Pre-service: Welcome', 'Worship: Blessed', 'Sermon: Notes'])
+  })
+
   it('a new section never reuses the id of one still there', () => {
     const show = sunday()
     show.ok({ type: 'delete_group', groupId: show.group('Pre-service') }, { type: 'add_group', name: 'Response' })
@@ -234,6 +244,20 @@ describe('empty slots', () => {
     expect(show.order()[1]).toBe('Sermon: Part 1, Part 2')
     show.ok({ type: 'add_to_bin', file: image('a'), duration: null }, { type: 'add_bin_cue', path: '/a.png', before: show.item('Second song') })
     expect(show.order()[0]).toBe('Worship: Opening song, a')
+  })
+
+  it('stay empty when an item is added at the end of the service instead', () => {
+    const section = { name: 'One', slides: [{ lines: ['Point'] }] }
+    const show = start()
+    show.ok({ type: 'add_slot', title: 'Song' }, { type: 'add_countdown', title: 'End', seconds: 5 },
+      { type: 'add_text_item', title: 'Bye', text: 'Bye' })
+    show.ok({ type: 'select_item', itemId: show.item('Song') },
+      { type: 'add_notes', after: null, items: [{ title: 'Notes', notes: [], sections: [section] }] }, { type: 'select_item', itemId: show.item('Song') },
+      { type: 'add_to_bin', file: image('a'), duration: null }, { type: 'add_bin_cue', path: '/a.png', before: null })
+    expect(show.order()).toEqual(['Song', 'End', 'Bye', 'Notes', 'a'])
+    const grouped = planned()
+    grouped.ok({ type: 'select_item', itemId: grouped.item('Opening song') }, { type: 'add_notes', after: null, items: [{ title: 'Notes', notes: [], sections: [section] }] })
+    expect(grouped.order()).toEqual(['Worship: Opening song, Second song', 'Sermon: Empty slot, Notes'])
   })
 
   it('a timer goes beside a slot, never into it', () => {

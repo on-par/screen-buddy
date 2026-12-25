@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dropOnGroup, dropOnItem, inOrder, stepGroup, stepItem } from './groups'
+import { dropGroup, dropOnGroup, dropOnItem, inOrder, stepGroup, stepItem } from './groups'
 
 const groups = [{ id: 'worship', name: 'Worship' }, { id: 'empty', name: 'Offering' }, { id: 'sermon', name: 'Sermon' }]
 const items = [
@@ -76,4 +76,12 @@ describe('moving a section one place', () => {
     expect(stepGroup(groups, 'sermon', 1)).toBeUndefined()
     expect(stepGroup(groups, 'gone', 1)).toBeUndefined()
   })
+})
+
+it('a section dropped on another takes its place, and above every section it goes first', () => {
+  expect(dropGroup(groups, 'worship', 'empty')).toBe('sermon')
+  expect(dropGroup(groups, 'worship', 'sermon')).toBeNull()
+  expect(dropGroup(groups, 'sermon', 'worship')).toBe('worship')
+  expect(dropGroup(groups, 'sermon', null)).toBe('worship')
+  for (const [id, over] of [['worship', null], ['empty', 'empty'], ['gone', 'worship']] as const) expect(dropGroup(groups, id, over)).toBeUndefined()
 })
