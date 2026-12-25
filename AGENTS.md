@@ -11,6 +11,7 @@ How to work in this repo, for coding agents and people.
 - `examples/`: example `.screenbuddy` files, checked by the `schema` stage.
 - `src/main/media/`: media cues, the default background, the `sb-media` door, the audio window and the sound output port (ADR-005). `src/renderer/audio/` is the hidden audio window; `src/renderer/media-pool.ts` holds each page's muted media elements.
 - Show's main area is `SlideGrid.tsx` (one `SlideTile` per cue), with `MediaBin.tsx` under it; pictures of the screens are on the Screens tab only. A slide's own `background` wins over its song's; `service.mediaBin` keeps files nothing uses yet.
+- Watching from other devices (ADR-006): `src/main/watch.ts` is the view-only web server (off by default, own port and keys, never the MCP ones), `src/main/watch-pictures.ts` asks the output windows for JPEGs only while someone watches, and `src/renderer/watch/` is the page it serves, bundled into main as text. Stage pictures say they are private, and are withheld unless the operator shares them.
 - `packages/`: shared packages (`@buddy/*`), pure data and functions only. Empty in M0.
 - `docs/adr/`: decisions.
 
