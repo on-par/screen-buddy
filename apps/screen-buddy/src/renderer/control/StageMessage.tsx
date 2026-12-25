@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { Action } from '../../shared/model'
 import type { ControlView } from '../../shared/view'
 import { act, Popover } from './parts'
+import { SpellInput } from './spelling/SpellField'
 
 export function StageMessage({ view }: { view: ControlView }) {
   const [open, setOpen] = useState(false)
@@ -36,7 +37,7 @@ export function StageMessage({ view }: { view: ControlView }) {
           }}>
             <h3>Stage message</h3>
             {message && <span className="mute">On {message.to} now: {message.text}</span>}
-            <label>Message<input name="text" autoFocus placeholder="Five minutes left" /></label>
+            <label>Message<SpellInput name="text" autoFocus placeholder="Five minutes left" /></label>
             <label>Show on
               <select name="to" defaultValue="">
                 <option value="">All Stage screens</option>

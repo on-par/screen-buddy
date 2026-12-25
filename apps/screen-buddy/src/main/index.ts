@@ -17,6 +17,7 @@ import { SAMPLE_NAME } from './sample-service'
 import { EXTENSION } from './service-file'
 import { readServiceFile, serviceSession } from './service-session'
 import { emptyService } from './songs'
+import { startSpelling } from './spelling-main'
 import { clock, testSeam } from './test-seam'
 import { warn } from '../shared/warn'
 import { loopback, watchServer } from './watch'
@@ -71,7 +72,9 @@ function start(): void {
     .some((name) => existsSync(join(folder, name)))
   const files = workspaceFiles(folder)
   const show = runShow(displays, outputs, control, emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile, files.lowerThirds)
-  const mcp = controlMcp(show)
+  const media = startMedia(control, show)
+  const spelling = startSpelling(control, show, media.check)
+  const mcp = controlMcp(show, spelling.check)
   const isControl = (event: Electron.IpcMainInvokeEvent) =>
     event.sender === controlContents && event.senderFrame === event.sender.mainFrame
   ipcMain.handle('mcp:status', event => isControl(event) ? mcp.status() : { enabled: false, addresses: [] })
@@ -274,7 +277,6 @@ function start(): void {
   // Scripture preview: reads the bundled text and changes nothing; Add sends `add_scripture`.
   ipcMain.handle('scripture:find', (event, reference: unknown) =>
     isControl(event) && typeof reference === 'string' ? findPassage(reference) : 'Use the control window.')
-  const stopMedia = startMedia(control, show)
   if (seam.outputHook) {
     Object.assign(globalThis, { screenBuddyE2E: { outputs: () => outputs.reports() } })
   }
@@ -293,7 +295,8 @@ function start(): void {
     unsubscribe()
     mcp.stop()
     watch.stop()
-    stopMedia()
+    spelling.stop()
+    media.stop()
     offSave()
     offTitle()
     session.ended()

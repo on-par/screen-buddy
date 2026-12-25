@@ -1,19 +1,30 @@
 import { request } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
+import { fileRef } from '../shared/media'
 import type { DisplayInfo } from '../shared/model'
+import { serviceCheck } from './check-service'
+import { bundledDictionary } from './dictionaries'
 import { FakeDisplays } from './fake-displays'
 import { controlMcp } from './mcp'
 import { runShow } from './outputs'
 import { readServiceFile } from './service-session'
 import { emptyService } from './songs'
+import { runSpelling } from './spelling'
 
 const laptop: DisplayInfo = { id: '1', label: 'Built-in', bounds: { x: 0, y: 0, width: 1512, height: 982 } }
+
+const offs: (() => void)[] = []
 
 function setUp() {
   const windows = { open: () => ({ show: () => undefined, close: () => undefined }) }
   const control = { getBounds: () => ({ x: 10, y: 10, width: 1440, height: 900 }), setBounds: () => undefined }
   const show = runShow(new FakeDisplays([laptop]), windows, control, emptyService(), () => 1_000, {}, [], [], readServiceFile)
-  return { show, mcp: controlMcp(show) }
+  const store = { load: () => ({ enabled: true, language: null, churchWords: true, words: [] }), save: () => undefined }
+  const spelling = runSpelling(bundledDictionary, store, 'en-US', () => ({ documentId: show.state().documentId, ignoredWords: [] }))
+  const missing = { file: fileRef('/Users/someone/Private/intro.mp4'), uses: ['intro'], status: 'missing' as const }
+  const check = serviceCheck(show, spelling, { media: () => Promise.resolve([missing]), tooLong: (slides) => Promise.resolve(slides.map(() => false)) })
+  offs.push(() => check.stop(), () => show.stop())
+  return { show, check, mcp: controlMcp(show, () => check.run()) }
 }
 
 interface Reply { status: number; body: string }
@@ -35,8 +46,21 @@ function send(headers: Record<string, string>, body: unknown, method = 'POST', p
 const call = (id: number, name: string, args: Record<string, unknown> = {}) =>
   ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })
 
+/** The text of a tool's answer, wherever the envelope keeps it. */
+function resultText(reply: unknown): string {
+  const texts: string[] = []
+  JSON.stringify(reply, (key, value: unknown) => {
+    if (key === 'text' && typeof value === 'string') texts.push(value)
+    return value
+  })
+  return texts.join('')
+}
+
 let stop: (() => unknown) | undefined
-afterEach(() => { stop?.() })
+afterEach(() => {
+  stop?.()
+  for (const off of offs.splice(0)) off()
+})
 
 describe('local MCP', () => {
   it('is off until enabled, and hands out no credentials while off', () => {
@@ -90,6 +114,35 @@ describe('local MCP', () => {
     expect(mcp.stop().enabled).toBe(false)
     expect(mcp.credential('token')).toBeUndefined()
     await expect(send(headers, { jsonrpc: '2.0', id: 5, method: 'ping' })).rejects.toThrow()
+  })
+
+  it('check_service lists what the Check panel lists, changes nothing, and names no file paths (AC 82)', async () => {
+    const { show, check, mcp } = setUp()
+    stop = mcp.stop
+    await mcp.enable(true)
+    const headers = { Host: '127.0.0.1:7412', Authorization: `Bearer ${String(mcp.credential('token'))}`, 'Content-Type': 'application/json' }
+    show.act({ type: 'add_song_from_lyrics', title: 'Amazing Grace', lyrics: 'How swet the sound', linesPerSlide: 2 })
+    const before = show.state()
+
+    expect((await send(headers, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).body).toContain('"check_service"')
+    const { body } = await send(headers, call(2, 'check_service'))
+    const reply: unknown = JSON.parse(body)
+    expect(reply).toMatchObject({ result: { content: [{ type: 'text' }] } })
+    const text = resultText(reply)
+    const found: unknown = JSON.parse(text)
+    expect(found).toMatchObject({
+      clear: false,
+      spellingUnavailable: null,
+      findings: [
+        { group: 'fix', kind: 'media_missing' },
+        { group: 'spelling', kind: 'misspelled', word: 'swet', suggestions: ['sweet', 'stet', 'suet', 'swot', 'wet'] },
+        { group: 'look', kind: 'no_screens' },
+      ],
+    })
+    expect(found).toMatchObject({ findings: check.view().findings.map(({ kind, title, location }) => ({ kind, title, location })) })
+    expect(text).not.toContain('/Users/')
+    expect(show.state()).toBe(before)
+    expect((await send(headers, call(3, 'check_service', { fix: true }))).body).toContain('isError')
   })
 
   it('previews scripture without changing the service, adds it, and answers a wrong reference', async () => {

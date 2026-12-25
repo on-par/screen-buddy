@@ -18,3 +18,9 @@ export function findPassage(reference: string): Passage | string {
   }
   return passageOf(bible, reference)
 }
+
+/** Whether `line` is the bundled text of `reference`, or whole words of one line of it (a split slide): right as it stands, however rare its names. */
+export function isBibleText(reference: string, line: string): boolean {
+  const passage = findPassage(reference)
+  return typeof passage !== 'string' && passage.slides.some(({ lines }) => lines.some((text) => ` ${text} `.includes(` ${line} `)))
+}

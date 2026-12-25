@@ -21,6 +21,7 @@
   --color-warn-tint: var(--buddy-check-tint);
   --color-warn-edge: var(--buddy-check-border);
   --color-ok: var(--buddy-good-text);
+  --color-spell: var(--buddy-issue-text);
   --color-accent: var(--buddy-accent);
   --color-accent-hover: var(--buddy-accent-hover);
   --color-accent-text: var(--buddy-accent-text);

@@ -297,6 +297,18 @@ describe('service templates', () => {
     expect([after.live, session.title(), after.canUndo]).toEqual([null, 'Sunday worship', false])
   })
 
+  it('a new service from a template keeps its ignored words and unverified lyrics', () => {
+    const { session, show, ok } = launch(folder())
+    expect(show.act(SONG, 'assistant')).toEqual({ ok: true })
+    ok({ type: 'ignore_word', word: 'Kaytlin' })
+    session.saveTemplate('Youth')
+    session.save(join(folder(), 'This week.screenbuddy'))
+    session.createFromTemplate('Youth')
+    const { ignoredWords, items: [song] } = show.state().service
+    expect(ignoredWords).toEqual(['Kaytlin'])
+    expect(song?.kind === 'song' && song.sections.flatMap((s) => s.slides).every((s) => s.unverified)).toBe(true)
+  })
+
   it('editing and saving the new service never changes the template', () => {
     const data = folder()
     const { session, show, ok, titles } = launch(data)

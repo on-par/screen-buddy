@@ -50,6 +50,7 @@ export const SHORTCUTS = [
       { id: 'create', does: 'New service', keys: ['⌘N'] },
       { id: 'importNotes', does: 'Import notes', keys: ['⇧⌘I'] },
       { id: 'media', does: 'Media bin', keys: ['⇧⌘M'] },
+      { id: 'check', does: 'Check service', keys: ['⇧⌘K'] },
       { id: 'style', does: 'Lyric style', keys: ['T'] },
       { id: 'settings', does: 'Settings', keys: ['⌘,'] },
       { id: 'help', does: 'Keyboard shortcuts', keys: ['?'] },

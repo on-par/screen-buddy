@@ -3,6 +3,7 @@ import type { Action } from '../../shared/model'
 import { overlayText } from '../../shared/overlay'
 import type { ControlView } from '../../shared/view'
 import { act, Popover } from './parts'
+import { SpellInput } from './spelling/SpellField'
 import './timers.css'
 
 /** The operator, preview and both outputs read one countdown on the show's clock. */
@@ -72,7 +73,7 @@ export function Timers({ view }: { view: ControlView }) {
                 : { seconds: Number(fields.get('minutes')) * 60 + Number(fields.get('seconds')) }
               void send({ type: 'add_countdown', title, ...value })
             }}>
-              <label>Name<input name="title" placeholder="Countdown" /></label>
+              <label>Name<SpellInput name="title" placeholder="Countdown" /></label>
               <div className="buttons">
                 <button type="button" className="btn" aria-pressed={!until} onClick={() => setUntil(false)}>Duration</button>
                 <button type="button" className="btn" aria-pressed={until} onClick={() => setUntil(true)}>Until</button>

@@ -3,12 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Action } from '../shared/model'
+import { bundledDictionary } from './dictionaries'
 import { FakeDisplays } from './fake-displays'
 import { runShow } from './outputs'
 import { SAMPLE_NAME, sampleService } from './sample-service'
 import { fileText, parseFile } from './service-file'
 import { readServiceFile, serviceSession } from './service-session'
 import { emptyService } from './songs'
+import { runSpelling } from './spelling'
+import { serviceTexts } from './spelling-texts'
 
 const laptop = { id: '1', label: 'Built-in', bounds: { x: 0, y: 0, width: 1512, height: 982 } }
 const EDIT: Action = { type: 'add_text_item', title: 'Mine', text: 'My own slide' }
@@ -36,6 +39,13 @@ it('the sample is a small Sunday: a countdown, a welcome, a song whose chorus re
   const names = song?.arrangement.map((id) => song.sections.find((s) => s.id === id)?.name)
   expect(names?.filter((name) => name === 'Chorus').length).toBeGreaterThan(1)
   expect(new Set(names?.filter((name) => name?.startsWith('Verse'))).size).toBeGreaterThan(1)
+})
+
+it.each(['en-US', 'en-GB'])('spelling (%s) finds nothing wrong in the sample, so its first Go Live asks no questions', async (locale) => {
+  const settings = { enabled: true, language: null, churchWords: true, words: [] }
+  const spelling = runSpelling(bundledDictionary, { load: () => settings, save: () => undefined }, locale, () => ({ documentId: 1, ignoredWords: [] }))
+  const text = serviceTexts(sampleService()).map((t) => t.text).join('\n')
+  expect((await spelling.misspellings(text)).map((word) => word.text)).toEqual([])
 })
 
 it('the sample saves and opens again as it was', () => {
