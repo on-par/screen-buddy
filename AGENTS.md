@@ -11,6 +11,7 @@ How to work in this repo, for coding agents and people.
 - `examples/`: example `.screenbuddy` files, checked by the `schema` stage.
 - `src/main/media/`: media cues, the default background, the `sb-media` door, the audio window and the sound output port (ADR-005). `src/renderer/audio/` is the hidden audio window; `src/renderer/media-pool.ts` holds each page's muted media elements.
 - Finished PDF decks (issue 15): `src/shared/deck.ts` (page review, limits, messages), `src/renderer/control/deck-pdf.ts` (pdf.js draws pages, loaded only when a deck opens; its fonts, character maps and decoders ship in the build) and `src/main/media/deck-import.ts` (keeps page pictures in the data folder's `deck-pages/`, adds them in one `add_deck`). Notes PDFs are read as text by `src/main/notes-read.ts`.
+- Watching from other devices (ADR-006): `src/main/watch.ts` is the view-only web server (off by default, own port and keys, never the MCP ones), `src/main/watch-pictures.ts` asks the output windows for JPEGs only while someone watches, and `src/renderer/watch/` is the page it serves, bundled into main as text. Stage pictures say they are private, and are withheld unless the operator shares them.
 - `packages/`: shared packages (`@buddy/*`), pure data and functions only. Empty in M0.
 - `docs/adr/`: decisions.
 
