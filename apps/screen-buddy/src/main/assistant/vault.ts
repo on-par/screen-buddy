@@ -1,8 +1,9 @@
 // API keys at rest (spec 11.3): encrypted by the system keychain into secrets.json, or not saved at all.
-import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isProvider, type ProviderId } from '../../shared/assistant'
 import { warn } from '../../shared/warn'
+import { writePrivate } from '../private-file'
 
 /** Electron's safeStorage (async API), as a port. */
 export interface Crypt {
@@ -49,16 +50,7 @@ function load(path: string): Entries {
 }
 
 function store(path: string, keys: Entries): void {
-  const temp = `${path}.tmp`
-  // A temp file left by a crash may have looser permissions, and `mode` only counts for a new file.
-  rmSync(temp, { force: true })
-  try {
-    writeFileSync(temp, JSON.stringify({ version: VERSION, keys }), { mode: 0o600, flag: 'wx' })
-    renameSync(temp, path)
-  } catch (error) {
-    rmSync(temp, { force: true })
-    throw error
-  }
+  writePrivate(path, JSON.stringify({ version: VERSION, keys }))
 }
 
 async function encrypted(crypt: Crypt, key: string): Promise<Entry> {

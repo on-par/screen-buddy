@@ -25,12 +25,17 @@ export function subnetFor(address: string) {
   return (peer: string) => privateV4.check(peer) && subnet.check(peer)
 }
 
+/** A certificate for one session of MCP, with its own key. */
+export const sessionCertificate = (address: string) => certificateFor(address, 7)
+
+/** A self-signed certificate for `address`, from `key` (PEM) or a new one. */
 // macOS ships LibreSSL. Use a private temporary directory and expose only the public certificate.
-export async function sessionCertificate(address: string) {
+export async function certificateFor(address: string, days: number, key?: string) {
   const dir = await mkdtemp(join(tmpdir(), 'screen-buddy-'))
   const keyFile = join(dir, 'key.pem')
   const config = join(dir, 'request.cnf')
   try {
+    if (key !== undefined) await writeFile(keyFile, key, { mode: 0o600 })
     await writeFile(config, `[req]
 prompt = no
 distinguished_name = subject
@@ -44,8 +49,8 @@ keyUsage = critical,digitalSignature,keyEncipherment
 extendedKeyUsage = serverAuth
 `)
     const { stdout: cert } = await promisify(execFile)('/usr/bin/openssl', [
-      'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-sha256', '-days', '7',
-      '-config', config, '-keyout', keyFile,
+      'req', '-x509', '-sha256', '-days', String(days), '-config', config,
+      ...(key === undefined ? ['-newkey', 'rsa:2048', '-nodes', '-keyout', keyFile] : ['-new', '-key', keyFile]),
     ], { timeout: 15000 })
     const fingerprint = new X509Certificate(cert).fingerprint256
     return { cert, key: await readFile(keyFile), fingerprint }

@@ -71,7 +71,12 @@
     "src/main/assistant/vault.ts",
     "src/main/assistant/command.ts",
     "src/shared/song-import.ts",
-    "src/main/song-files.ts"
+    "src/main/song-files.ts",
+    "src/main/control/advertise.ts",
+    "src/main/control/clients.ts",
+    "src/main/control/limits.ts",
+    "src/main/control/pairing.ts",
+    "src/main/private-file.ts"
   ],
   "reporters": [
     "clear-text",
