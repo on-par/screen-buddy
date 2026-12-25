@@ -56,7 +56,8 @@
       "buildResources": "build"
     },
     "files": [
-      "out/**/*"
+      "out/**/*",
+      "resources/**/*"
     ],
     "electronDist": "../../node_modules/electron/dist",
     "npmRebuild": false,

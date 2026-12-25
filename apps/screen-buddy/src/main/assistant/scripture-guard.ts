@@ -1,5 +1,5 @@
 // The assistant never writes Bible text. This is code at the action layer, not a prompt: whatever the model sends, text
-// that looks like scripture is refused before the show sees it. The app bundles no Bible to compare with, so this
+// that looks like scripture is refused before the show sees it. It does not compare with the bundled Bible yet, so this
 // works from signs (a reference beside prose, verse numbers, well-known verses, what the operator just asked for) and
 // refuses when unsure. The operator can always look a passage up or import it.
 import type { Item, Slide } from '../../shared/model'

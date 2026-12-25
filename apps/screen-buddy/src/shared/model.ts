@@ -191,6 +191,8 @@ export type Action =
   | { type: 'import_notes'; name: string; text?: string; format?: 'txt' | 'md' | 'pdf' | 'paste'; paragraphs?: DocxParagraph[]; skipped?: Partial<Skipped> }
   | { type: 'close_notes' }
   | { type: 'add_notes'; items: NotesItemInput[]; after?: string }
+  /** Adds a Bible passage, found and split in main (passage.ts), as a text item. Never changes what is live. */
+  | { type: 'add_scripture'; reference: string; after?: string }
   | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4; unverified?: true }
   /** The operator has read these lyrics: clears `unverified` on the whole song. */
   | { type: 'verify_lyrics'; itemId: string }
