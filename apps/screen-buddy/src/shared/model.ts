@@ -182,7 +182,8 @@ export interface CueRef {
 /** The slides a section should have, in order (`edit_slides`). */
 export interface SectionEdit {
   id: string
-  slides: { id?: string; lines: string[] }[]
+  /** `copyOf`: the slide in this section that a new slide was duplicated or split from. It starts with the same media. */
+  slides: { id?: string; copyOf?: string; lines: string[] }[]
 }
 
 /** One song to import, as reviewed. */
