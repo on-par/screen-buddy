@@ -5,6 +5,7 @@ import { basename } from 'node:path'
 import { portableFilter, presentationFiles } from './file-menu'
 import { findPassage } from './bible'
 import { controlMcp } from './mcp'
+import { startAssistant } from './assistant/assistant-main'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type WebContents } from 'electron'
 import { amazingGraceService } from './amazing-grace.fixture'
 import type { DisplayProvider } from './displays'
@@ -75,7 +76,8 @@ function start(): void {
   const show = runShow(displays, outputs, control, firstRun ? sample : emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile, files.lowerThirds)
   const media = startMedia(control, show)
   const spelling = startSpelling(control, show, media.check)
-  const mcp = controlMcp(show, spelling.check)
+  const assistant = startAssistant(control, show, folder, seam.assistantScript)
+  const mcp = controlMcp(assistant.clientDoor, spelling.check)
   const isControl = (event: Electron.IpcMainInvokeEvent) =>
     event.sender === controlContents && event.senderFrame === event.sender.mainFrame
   ipcMain.handle('mcp:status', event => isControl(event) ? mcp.status() : { enabled: false, addresses: [] })
@@ -108,7 +110,8 @@ function start(): void {
     show.setFile({ file: { ...show.state().file, saved: fileText(show.state().service, null) } })
   }
   const offSave = show.onChange(() => files.save(show.state()))
-  const session = serviceSession(show, folder, files.legacy(), () => app.quit())
+  // The operator's door: quitting while live ends the show, and that belongs in the Activity log.
+  const session = serviceSession(assistant.operatorDoor, folder, files.legacy(), () => app.quit())
   const presentations = presentationFiles(control, show, session)
   const title = () => {
     if (control.isDestroyed()) return
@@ -218,7 +221,7 @@ function start(): void {
   ipcMain.handle('show:act', (_event, action: unknown) => {
     // The page opens files only through the native picker (file:command), never by naming a path.
     if (typeof action === 'object' && action !== null && 'type' in action && action.type === 'open_service') return { ok: false, error: 'Open a service with Open.' }
-    return pageMayAct(action, show.state().service) ? show.act(action) : { ok: false, error: 'Add media with Add media.' }
+    return pageMayAct(action, show.state().service) ? assistant.operatorDoor.act(action) : { ok: false, error: 'Add media with Add media.' }
   })
   // Notes import (spec 9.1): the native picker or a dropped file's bytes; main reads, the page reviews, only Add changes the show.
   let picked: string | null = null
@@ -296,6 +299,7 @@ function start(): void {
     clearTimeout(settle)
     unsubscribe()
     mcp.stop()
+    assistant.stop()
     watch.stop()
     spelling.stop()
     media.stop()

@@ -42,8 +42,8 @@ const isTextSlide = (value: unknown): boolean =>
   isRecord(value) &&
   isText(value['id']) &&
   typeof value['edited'] === 'boolean' &&
-  (value['reference'] === undefined || isText(value['reference'])) &&
   (value['unverified'] === undefined || value['unverified'] === true) &&
+  (value['reference'] === undefined || isText(value['reference'])) &&
   (value['background'] === undefined || isSpec(value['background'])) &&
   isRecord(value['content']) &&
   value['content']['type'] === 'text' &&

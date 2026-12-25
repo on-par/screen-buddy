@@ -4,8 +4,11 @@ import react from '@vitejs/plugin-react'
 import { dictionaryAlias } from './dictionary-alias'
 
 export default defineConfig({
-  // The packaged app ships only out/, so the notes readers (fflate, unpdf) and the spelling engine (nspell) are bundled into main.
-  main: { resolve: { alias: dictionaryAlias }, build: { externalizeDeps: { exclude: ['fflate', 'nspell', 'unpdf'] } } },
+  // The packaged app ships only out/, so the notes readers (fflate, unpdf), the spelling engine (nspell) and the AI SDK are bundled into main.
+  main: {
+    resolve: { alias: dictionaryAlias },
+    build: { externalizeDeps: { exclude: ['fflate', 'nspell', 'unpdf', 'ai', '@ai-sdk/anthropic', '@ai-sdk/openai', '@ai-sdk/xai', 'zod'] } },
+  },
   // Sandboxed preloads must be single CommonJS files.
   preload: {
     build: {

@@ -33,7 +33,7 @@ export interface Slide {
   edited: boolean
   /** A scripture slide's canonical reference, shown as its last line (spec 9.4, 16). */
   reference?: string
-  /** A lyric slide the assistant created or edited, until the operator marks it reviewed. */
+  /** A lyric slide the assistant created or edited, until the operator marks it reviewed or puts their own words there. */
   unverified?: true
   /** Media put on this slide: it plays behind the words here instead of the item's own background. */
   background?: BackgroundSpec
@@ -227,6 +227,8 @@ export type Action =
   | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4 }
   /** Clears the mark on unverified lyrics: these slides, or the whole song. The operator only. */
   | { type: 'mark_lyrics_reviewed'; documentId?: number; itemId: string; slideIds?: string[] }
+  /** Several edits of the service as one step: all of them or none, and one Undo. `from` is the item new ones go after. */
+  | { type: 'apply_edits'; from: string | null; actions: Action[] }
   | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[] }
   | { type: 'delete_slide'; documentId?: number; itemId: string; slideId: string }
   | { type: 'fix_spelling'; documentId?: number; fixes: SpellingFix[] }

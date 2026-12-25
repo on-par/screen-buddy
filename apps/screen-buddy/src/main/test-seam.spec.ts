@@ -6,8 +6,9 @@ const all = {
   SCREEN_BUDDY_FAKE_DISPLAYS: '/tmp/displays.json',
   SCREEN_BUDDY_NOW: '2026-12-13T10:42:00Z',
   SCREEN_BUDDY_HEADLESS: '1',
+  SCREEN_BUDDY_ASSISTANT_SCRIPT: '/tmp/script.json',
 }
-const off = { fakeDisplaysPath: null, outputHook: false, nowStart: null, headless: false }
+const off = { fakeDisplaysPath: null, outputHook: false, nowStart: null, headless: false, assistantScript: null }
 
 describe('test seam (124)', () => {
   it('a packaged build ignores every test variable', () => {
@@ -25,6 +26,7 @@ describe('test seam (124)', () => {
       outputHook: true,
       nowStart: Date.parse('2026-12-13T10:42:00Z'),
       headless: true,
+      assistantScript: '/tmp/script.json',
     })
   })
 
@@ -34,6 +36,7 @@ describe('test seam (124)', () => {
       outputHook: true,
       nowStart: null,
       headless: false,
+      assistantScript: '',
     })
   })
 
