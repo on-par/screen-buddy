@@ -334,6 +334,14 @@ it('saving an unchanged title keeps Redo available', () => {
 const words = (show: ReturnType<typeof setUp>['show']) => show.view().items[0]?.cues.map((c) => c.lines.join('/'))
 const edit = (id: string, slides: { id?: string; lines: string[] }[], scope?: 'library'): Action => ({ type: 'edit_slides', itemId: 'song-1', ...(scope && { scope }), sections: [{ id, slides }] })
 
+/** The library song's cues, seen by adding it to the end of the service. */
+const libraryWords = ({ show, ok }: ReturnType<typeof setUp>) => {
+  ok({ type: 'add_library_song', libraryId: String(show.view().library[0]?.id) })
+  const cues = show.view().items.at(-1)?.cues.map((c) => c.lines.join('/'))
+  ok({ type: 'undo' })
+  return cues
+}
+
 describe('editing slides on the fly', () => {
   const SONG = 'Verse 1\na\n\nChorus\nc\nd\n\nVerse 2\nb\n\nChorus'
   /** Slides a, c, d, b, c, d, live on the second chorus's first slide. */
@@ -422,6 +430,48 @@ describe('editing slides on the fly', () => {
     ok(edit('song-1-s1', [], 'library'))
     ok({ type: 'add_library_song', libraryId: String(show.view().library[0]?.id) })
     expect(show.view().items[2]?.cues.map((c) => c.lines.join('/'))).toEqual(['c', 'shared', 'new', 'b', 'c', 'shared', 'new'])
+  })
+
+  it('after a section goes from the library too, later library edits reach the right section and order', () => {
+    const run = setUp()
+    run.ok(paste(SONG, 'Song', 1), edit('song-1-s1', [], 'library'))
+    run.ok({ type: 'update_slide', scope: 'library', itemId: 'song-1', slideId: 'song-1-s3-1', lines: ['B'] })
+    expect(libraryWords(run)).toEqual(['c', 'd', 'B', 'c', 'd'])
+    run.ok({ type: 'set_arrangement', scope: 'library', itemId: 'song-1', sectionIds: ['song-1-s3', 'song-1-s2'] })
+    expect(libraryWords(run)).toEqual(['B', 'c', 'd'])
+    // Every section the saved order names exists, or the library could not be opened again.
+    const [song] = run.show.state().library
+    expect(song?.arrangement.every((id) => song.sections.some((s) => s.id === id))).toBe(true)
+  })
+
+  it('slides swapped in this service only do not overwrite others in the library', () => {
+    const run = setUp()
+    run.ok(paste(SONG, 'Song', 1), edit('song-1-s2', [chorus.d, { lines: ['e'] }]))
+    const error = 'The library slides are split differently. Choose This service only or add the library version.'
+    expect(run.show.act(edit('song-1-s2', [{ ...chorus.d, lines: ['D!'] }, { id: 'song-1-s2-3', lines: ['e'] }], 'library'))).toEqual({ ok: false, error })
+    expect(run.show.act({ type: 'update_slide', scope: 'library', itemId: 'song-1', slideId: chorus.d.id, lines: ['D!'] })).toEqual({ ok: false, error })
+    expect(libraryWords(run)).toEqual(['a', 'c', 'd', 'b', 'c', 'd'])
+  })
+
+  it('a slide added between others for the library stays matched for the next edit, here and in a copy', () => {
+    const run = setUp()
+    run.ok(paste(SONG, 'Song', 1), edit('song-1-s2', [chorus.c, { lines: ['x'] }, chorus.d], 'library'))
+    run.ok({ type: 'update_slide', itemId: 'song-1', slideId: chorus.c.id, lines: ['local'] })
+    run.ok({ type: 'update_slide', scope: 'library', itemId: 'song-1', slideId: chorus.d.id, lines: ['D'] })
+    expect(libraryWords(run)).toEqual(['a', 'c', 'x', 'D', 'b', 'c', 'x', 'D'])
+    run.ok({ type: 'add_library_song', libraryId: String(run.show.view().library[0]?.id) })
+    const copy = run.show.view().items[1]
+    run.ok({ type: 'update_slide', scope: 'library', itemId: String(copy?.id), slideId: String(copy?.sections[1]?.slides[1]?.id), lines: ['X'] })
+    expect(libraryWords(run)).toEqual(['a', 'c', 'X', 'D', 'b', 'c', 'X', 'D'])
+  })
+
+  it('pasting a library song again links it, even when its slides were numbered another way', () => {
+    const run = setUp()
+    run.ok(paste(SONG, 'Song', 1), edit('song-1-s2', [chorus.c, { lines: ['x'] }, chorus.d], 'library'))
+    run.ok(paste(SONG.replaceAll('c\n', 'c\n\nx\n'), 'Song', 1))
+    expect(run.show.view().library).toHaveLength(1)
+    run.ok({ type: 'update_slide', scope: 'library', itemId: 'song-2', slideId: 'song-2-s2-2', lines: ['X'] })
+    expect(libraryWords(run)).toEqual(['a', 'c', 'X', 'd', 'b', 'c', 'X', 'd'])
   })
 
   it('undoing the slide that was last shown leaves nothing on screen, and the item can still be edited on air', () => {

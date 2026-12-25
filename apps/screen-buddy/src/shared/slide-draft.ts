@@ -24,11 +24,18 @@ interface Source {
 export const draftOf = (sections: Source[]): DraftSection[] =>
   sections.map(({ id, name, slides }) => ({ id, name, slides: slides.map((s) => ({ key: s.id, id: s.id, text: s.lines.join('\n') })) }))
 
-export const linesOf = (text: string): string[] => text.split('\n').map((l) => l.trim()).filter(Boolean)
+/** A slide's lines as they are kept: trimmed, without blank lines. */
+export const slideText = (lines: string[]): string[] => lines.map((l) => l.trim()).filter(Boolean)
+
+export const linesOf = (text: string): string[] => slideText(text.split('\n'))
 
 /** A slide's lines as they are saved: just as they were while nobody typed in it (imported text may be indented), else tidied. */
 export const linesToSave = (text: string, before: string[] | undefined): string[] =>
   before && text === before.join('\n') ? before : linesOf(text)
+
+/** Would saving `text` change the slide that holds `before`? A new slide (no `before`) always counts as changed. */
+export const isChanged = (text: string, before: string[] | undefined): boolean =>
+  before?.join('\n') !== linesToSave(text, before).join('\n')
 
 export const allSlides = (draft: DraftSection[]): DraftSlide[] => draft.flatMap((s) => s.slides)
 
@@ -54,7 +61,7 @@ export function changesIn(sections: Source[], draft: DraftSection[]): SectionEdi
   return draft.flatMap(({ id, slides }) => {
     const before = sections.find((s) => s.id === id)?.slides ?? []
     const same = before.length === slides.length &&
-      slides.every((s, i) => s.id === before[i]?.id && linesToSave(s.text, before[i]?.lines).join('\n') === before[i]?.lines.join('\n'))
+      slides.every((s, i) => s.id === before[i]?.id && !isChanged(s.text, before[i]?.lines))
     return same ? [] : [{ id, slides: slides.map((s) => ({ ...(s.id !== undefined && { id: s.id }), lines: linesToSave(s.text, before.find((b) => b.id === s.id)?.lines) })) }]
   })
 }

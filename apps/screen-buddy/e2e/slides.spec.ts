@@ -87,6 +87,19 @@ test('the slide editor edits several slides as a draft while the service keeps r
   await expect.poll(() => slides(launched)).toEqual({ '2': 'Last line' })
 })
 
+test('Esc closes the slide editor after Next without clearing the screens', async () => {
+  const control = await onAir()
+  await button(control, 'Edit slides').click()
+  await control.getByRole('group', { name: 'On screen' }).getByRole('button', { name: 'Next' }).click()
+  await expect.poll(() => slides(launched)).toEqual({ '2': 'Sing it' })
+  await control.keyboard.press('Escape')
+  await expect(control.getByRole('dialog', { name: 'Edit slides' })).toHaveCount(0)
+  // Next again proves the show took every key before it, and the slide layer is still up.
+  await control.keyboard.press('Space')
+  await expect.poll(() => slides(launched)).toEqual({ '2': 'Last line' })
+  await expect(control.getByRole('button', { name: /^Restore/ })).toHaveCount(0)
+})
+
 test('leaving the slide editor asks before it drops changes, and an empty slide is not saved', async () => {
   const control = await onAir()
   await choose(control, '02', 'New slide after')

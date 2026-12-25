@@ -8,7 +8,8 @@ import { isLowerThird } from './overlays'
 import { isOpacity, screenNameError } from '../shared/model'
 import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, LowerThird, SavedLowerThird, Screen, ScreenStatus, Service } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
-import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, keepsLines, librarySlides, slideText, songFromLyrics, withSlideLines, withSlides } from './songs'
+import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, keepsLines, librarySlides, sameSplit, songFromLyrics, withSlideLines, withSlides } from './songs'
+import { slideText } from '../shared/slide-draft'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
 import { pageName } from '../shared/deck'
@@ -737,7 +738,7 @@ function addNotes(state: ShowState, action: Extract<Action, { type: 'add_notes' 
     const sections = input.sections.flatMap((section, s) => {
       const sectionId = `${id}-s${s + 1}`
       const made = section.slides.flatMap((slide, n) => {
-        const lines = slide.lines.map((l) => l.trim()).filter(Boolean)
+        const lines = slideText(slide.lines)
         if (!lines.length) return []
         return [{ id: `${sectionId}-${n + 1}`, content: { type: 'text' as const, lines }, edited: false, ...(slide.reference ? { reference: slide.reference } : {}) }]
       })
@@ -829,8 +830,8 @@ function updateLibrarySong(song: SongItem, before: SongItem, serviceSong: SongIt
   if (action.type === 'set_arrangement') return { ...song, arrangement: copy.arrangement }
   for (const [i, section] of serviceSong.sections.entries()) {
     const index = section.slides.findIndex(s => s.id === action.slideId)
-    const slide = copy.sections[i]?.slides[index]
-    if (slide) return withSlideLines(song, slide.id, slide.content.lines) ?? song
+    const [own, slide] = [song.sections[i]?.slides[index], section.slides[index]]
+    if (own && slide) return withSlideLines(song, own.id, slide.content.lines) ?? song
   }
   return song
 }
@@ -848,8 +849,7 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
     if (action.type === 'update_slide' || action.type === 'edit_slides' || action.type === 'set_arrangement') {
       const mismatch = source.sections.length !== item.sections.length ||
         source.sections.some((section, i) => section.name !== item.sections[i]?.name)
-      if (mismatch || (action.type !== 'set_arrangement' && (source.linesPerSlide !== item.linesPerSlide ||
-          source.sections.some((section, i) => section.slides.length !== item.sections[i]?.slides.length)))) {
+      if (mismatch || (action.type !== 'set_arrangement' && (source.linesPerSlide !== item.linesPerSlide || !sameSplit(source, item)))) {
         return fail('The library slides are split differently. Choose This service only or add the library version.')
       }
     }

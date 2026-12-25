@@ -1,6 +1,6 @@
 // The right-click menu on a slide, and Edit text: a small editor beside the slide. Both sit in the top layer.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { linesToSave, replaceSlide, draftOf, changesIn } from '../../shared/slide-draft'
+import { isChanged, linesToSave, replaceSlide, draftOf, changesIn } from '../../shared/slide-draft'
 import type { ControlView, ItemView } from '../../shared/view'
 import { act } from './parts'
 import { failure, LibraryChoice, repeats, SlideEditor } from './SlideEditor'
@@ -78,6 +78,7 @@ function QuickEdit({ item, slideId, live, x, y, onClose }: { item: ItemView; sli
   const [library, setLibrary] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const times = repeats(item, section?.id)
+  const updatesScreen = live && isChanged(text, before)
   const save = async () => {
     const result = await act({ type: 'update_slide', scope: library ? 'library' : 'service', itemId: item.id, slideId, lines: linesToSave(text, before) })
     const problem = failure(result)
@@ -96,8 +97,8 @@ function QuickEdit({ item, slideId, live, x, y, onClose }: { item: ItemView; sli
       {error && <span role="alert" className="warn-text">{error}</span>}
       <div className="buttons">
         <button type="button" className="btn" onClick={onClose}>Cancel</button>
-        <button type="button" className={`btn ${live ? 'update-live' : 'primary'}`} title="⌘Enter" onClick={() => void save()}>
-          {live ? 'Update screen' : 'Save'}
+        <button type="button" className={`btn ${updatesScreen ? 'update-live' : 'primary'}`} title="⌘Enter" onClick={() => void save()}>
+          {updatesScreen ? 'Update screen' : 'Save'}
         </button>
       </div>
     </AtPoint>

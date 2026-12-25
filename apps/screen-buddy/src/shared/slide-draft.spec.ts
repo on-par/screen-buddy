@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { allSlides, changesIn, draftOf, neighbour, replaceSlide, splitText } from './slide-draft'
+import { allSlides, changesIn, draftOf, isChanged, neighbour, replaceSlide, splitText } from './slide-draft'
 
 const sections = [
   { id: 'v', name: 'Verse 1', slides: [{ id: 'v-1', lines: ['a', 'b'] }, { id: 'v-2', lines: ['c'] }] },
@@ -43,4 +43,11 @@ it('a slide with indented lines is unchanged until someone types in it', () => {
     { id: 't', slides: [{ id: 't-1', lines: ['One', '  in '] }, { id: 't-2', lines: ['2'] }] },
   ])
   expect(changesIn(text, replaceSlide(draft, 't-1', (s) => [{ ...s, text: 'One\nin' }]))[0]?.slides[0]?.lines).toEqual(['One', 'in'])
+})
+
+it('marks a slide changed when saving it would change its words; a new slide always is', () => {
+  expect(isChanged('One\n  in ', ['One', '  in '])).toBe(false)
+  expect(isChanged(' One \n\n', ['One'])).toBe(false)
+  expect(isChanged('Two', ['One'])).toBe(true)
+  expect(isChanged('Two', undefined)).toBe(true)
 })

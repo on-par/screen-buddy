@@ -2,13 +2,13 @@
 // reaches the audience; Save does. The service can keep running from its Back and Next while it is open.
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { ActionResult, Snapshot } from '../../shared/model'
-import { allSlides, changesIn, draftOf, linesOf, linesToSave, neighbour, replaceSlide, splitText, type DraftSection } from '../../shared/slide-draft'
+import { allSlides, changesIn, draftOf, isChanged, linesOf, neighbour, replaceSlide, splitText, type DraftSection } from '../../shared/slide-draft'
 import type { ControlView, ItemView } from '../../shared/view'
 import { act } from './parts'
 import { Preview } from './Preview'
 
-export const failure = (result: ActionResult | null): string | null =>
-  result?.ok ? null : (result?.error ?? 'Could not save the slide. Try again.')
+export const failure = (result: ActionResult | null, unsent = 'Could not save the slide. Try again.'): string | null =>
+  result?.ok ? null : (result?.error ?? unsent)
 
 /** How many times a section comes up in the order: an edit shows in every one. */
 export const repeats = (item: ItemView, sectionId: string | undefined): number => item.arrangement.filter((id) => id === sectionId).length
@@ -53,7 +53,7 @@ function LiveStrip({ view }: { view: ControlView }) {
   const live = view.live
   const item = view.items.find((i) => i.id === live?.itemId)
   const cue = live ? item?.cues[live.cueIndex] : undefined
-  const step = (type: 'next' | 'prev') => void act({ type }).then((result) => setError(result?.ok ? null : failure(result)))
+  const step = (type: 'next' | 'prev') => void act({ type }).then((result) => setError(failure(result, 'Could not change the slide. Try again.')))
   return (
     <div className="live-strip" role="group" aria-label="On screen">
       <span className="dot" />
@@ -95,13 +95,10 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild }: {
   const before = useMemo(() => new Map(item.sections.flatMap((s) => s.slides.map((one) => [one.id, one]))), [item.sections])
   /** A new slide looks like the first one until it is saved. */
   const lookOf = (one: { id?: string } | undefined) => (before.get(one?.id ?? '') ?? item.sections[0]?.slides[0])?.thumb
-  const isChanged = (one: { id?: string; text: string }) => {
-    const old = one.id === undefined ? undefined : before.get(one.id)?.lines
-    return old?.join('\n') !== linesToSave(one.text, old).join('\n')
-  }
+  const edited = (one: { id?: string; text: string }) => isChanged(one.text, before.get(one.id ?? '')?.lines)
   const onScreen = view.onAir ? view.onScreenSlide : null
   const liveSlide = slides.find((s) => s.id !== undefined && s.id === onScreen)
-  const updatesScreen = liveSlide !== undefined && isChanged(liveSlide)
+  const updatesScreen = liveSlide !== undefined && edited(liveSlide)
   const isLive = slide?.id !== undefined && slide.id === onScreen
   const times = repeats(item, section?.id)
 
@@ -161,6 +158,8 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild }: {
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.preventDefault()
+          // Closing removes the dialog before the window hears the key, and there Esc clears the screens.
+          event.stopPropagation()
           escape()
         }
         if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void save()
@@ -176,7 +175,7 @@ export function SlideEditor({ view, item, start, addAfter, onClose, onBuild }: {
               <h3>{part.name}</h3>
               {part.slides.map((one) => (
                 <Tile key={one.key} slideKey={one.key} look={lookOf(one) ?? look} text={one.text} number={slides.indexOf(one) + 1} selected={one.key === selected}
-                  live={one.id !== undefined && one.id === onScreen} changed={isChanged(one)} onSelect={setSelected} />
+                  live={one.id !== undefined && one.id === onScreen} changed={edited(one)} onSelect={setSelected} />
               ))}
             </section>
           ))}
