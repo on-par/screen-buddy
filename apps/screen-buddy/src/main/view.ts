@@ -1,4 +1,4 @@
-import { clockText } from '../shared/media'
+import { clockText, mediaUrl } from '../shared/media'
 import type { Item, Layer, LayerKind, Snapshot, SnapshotLayer, SongItem, TextItem } from '../shared/model'
 import type { ControlView, ItemView, LayerView, ScreenView } from '../shared/view'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
@@ -10,7 +10,6 @@ import { backgroundText, mediaLayerText, videoView } from './media/media-view'
 import { musicView } from './media/music'
 import { styleOf } from './styling'
 import { withHold } from './hold'
-import { mediaUrl } from '../shared/media'
 import { overlayPuck } from './overlays'
 
 const LAYER_TEXT: Record<LayerKind, { name: string; key: string; hint: string }> = {
