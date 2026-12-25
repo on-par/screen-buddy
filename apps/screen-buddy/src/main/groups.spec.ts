@@ -246,6 +246,15 @@ describe('empty slots', () => {
     expect(show.order()[0]).toBe('Worship: Opening song, a')
   })
 
+  it('a slide from a theme fills one too, and goes into the selected section', () => {
+    const show = planned()
+    const themeId = show.view().themes[0]?.id ?? 'none'
+    show.ok({ type: 'select_item', itemId: show.item('Empty slot') }, { type: 'add_slide_from_theme', themeId, words: 'Hope' },
+      { type: 'select_group', groupId: show.group('Worship') }, { type: 'add_slide_from_theme', themeId, words: 'Sing' })
+    expect(show.order()).toEqual(['Worship: Opening song, Second song, Sing', 'Sermon: Hope'])
+    expect(show.view().selectedItemId).toBe(show.item('Sing'))
+  })
+
   it('stay empty when an item is added at the end of the service instead', () => {
     const section = { name: 'One', slides: [{ lines: ['Point'] }] }
     const show = start()

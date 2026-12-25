@@ -1,4 +1,4 @@
-# ADR-010: Service sections and empty slots
+# ADR-011: Service sections and empty slots
 
 Status: accepted
 

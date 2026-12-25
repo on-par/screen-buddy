@@ -19,7 +19,7 @@ interface Props {
 }
 
 /** A bin file drawn as the cue it would be. */
-const asCue = ({ file, duration }: MediaView): CueView => ({
+export const asCue = ({ file, duration }: MediaView): CueView => ({
   cueIndex: 0, slideId: '', number: '', section: '', lines: [], media: file.kind, ...(duration !== null && { duration }),
   thumb: { layers: [{ kind: 'media', media: file, fit: 'fill', opacity: 1 }], transition: { kind: 'cut' }, at: 0 },
 })

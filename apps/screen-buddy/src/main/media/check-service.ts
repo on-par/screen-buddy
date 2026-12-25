@@ -1,3 +1,4 @@
+import { designFiles } from '../../shared/design'
 import type { MediaCheck } from '../../shared/check-service'
 import type { FileRef } from '../../shared/media'
 import type { Service } from '../../shared/model'
@@ -24,7 +25,10 @@ export function mediaFiles(service: Service) {
     } else if ('sections' in item) {
       if (item.background && 'media' in item.background) background(item.background, item.title, item.id)
       else if (item.background?.type === 'file') add(item.background, item.title, item.id)
-      for (const slide of item.sections.flatMap(section => section.slides)) background(slide.background, item.title, item.id)
+      for (const slide of item.sections.flatMap(section => section.slides)) {
+        background(slide.background, item.title, item.id)
+        for (const file of designFiles(slide.design?.elements)) add(file, item.title, item.id)
+      }
     }
   }
   for (const layer of service.layers) {

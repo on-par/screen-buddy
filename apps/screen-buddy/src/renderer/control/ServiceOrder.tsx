@@ -16,9 +16,10 @@ import { ServiceList } from './ServiceList'
 type Editor = 'library' | 'add' | 'rename' | 'text' | 'countdown' | 'slot' | 'section'
 const EDITOR_NAMES: Partial<Record<Editor, string>> = { library: 'Song library', section: 'Add section', slot: 'Add empty slot' }
 
-export function ServiceOrder({ view, build, onBrowse, ...list }: {
+export function ServiceOrder({ view, build, onThemes, onBrowse, ...list }: {
   view: ControlView
   build: (mode: 'new' | 'item') => void
+  onThemes: () => void
   /** The operator picked something in the list: the slides go back from search results to it. */
   onBrowse: () => void
   collapsed: ReadonlySet<string>
@@ -139,6 +140,10 @@ export function ServiceOrder({ view, build, onBrowse, ...list }: {
           <h3>Add item</h3>
           <button type="button" className="row" onClick={() => build('new')}>Song</button>
           <button type="button" className="row" onClick={() => open('text')}>Text</button>
+          <button type="button" className="row" onClick={() => {
+            open(null)
+            onThemes()
+          }}>Slide from a theme</button>
           <button type="button" className="row" onClick={() => {
             open(null)
             setScripture(true)

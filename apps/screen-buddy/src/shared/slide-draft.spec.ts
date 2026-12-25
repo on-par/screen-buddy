@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { allSlides, changesIn, copyOfSlide, draftOf, isChanged, neighbour, replaceSlide, splitText } from './slide-draft'
+import { allSlides, changesIn, copyOfSlide, draftOf, isChanged, neighbour, newSlide, replaceSlide, splitText } from './slide-draft'
 
 const sections = [
   { id: 'v', name: 'Verse 1', slides: [{ id: 'v-1', lines: ['a', 'b'] }, { id: 'v-2', lines: ['c'] }] },
@@ -29,6 +29,13 @@ it('a copy names the slide it came from, even when made from another unsaved cop
     { id: 'c', slides: [{ id: 'c-1', lines: ['d'] }, { copyOf: 'c-1', lines: ['d'] }, { copyOf: 'c-1', lines: ['e'] }] },
   ])
   expect(copyOfSlide({ key: 'new-0', text: 'x' }, 'new-1')).toEqual({ key: 'new-1', text: 'x' })
+})
+
+it('an empty slide after a designed one, or after its unsaved copy, has the same look; after a plain one it does not', () => {
+  const designed = [{ slides: [{ id: 'a', design: {} }, { id: 'b' }] }]
+  expect(newSlide(designed, { key: 'a', id: 'a', text: 'x' }, 'new-1')).toEqual({ key: 'new-1', text: '', copyOf: 'a' })
+  expect(newSlide(designed, { key: 'new-1', copyOf: 'a', text: 'x' }, 'new-2')).toEqual({ key: 'new-2', text: '', copyOf: 'a' })
+  expect(newSlide(designed, { key: 'b', id: 'b', text: 'x' }, 'new-1')).toEqual({ key: 'new-1', text: '' })
 })
 
 it('splits at the cursor, unless one side would be empty', () => {

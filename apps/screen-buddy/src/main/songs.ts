@@ -56,20 +56,23 @@ export function songFromLyrics(id: string, title: string, lyrics: string, linesP
   }
 }
 
+/** What a slide wears besides its words. */
+const lookOf = (slide: Slide | undefined): Pick<Slide, 'background' | 'design'> =>
+  ({ ...(slide?.background && { background: slide.background }), ...(slide?.design && { design: slide.design }) })
+
 const words = (slide: Section['slides'][number]) => slide.content.lines.join('\n')
 
 /**
- * Slides whose words are unchanged keep the media put on them when the lyrics are split again. Slides with the same
- * words are matched in order, so media on one of them stays on that one.
+ * Slides whose words are unchanged keep their design and the media put on them when the lyrics are split again. Slides
+ * with the same words are matched in order, so media on one of them stays on that one.
  */
-export function keepBackgrounds(before: Section[], after: Section[]): Section[] {
+export function keepLooks(before: Section[], after: Section[]): Section[] {
   const old = before.flatMap((s) => s.slides)
   return after.map((section) => ({
     ...section,
     slides: section.slides.map((slide) => {
       const match = old.findIndex((o) => words(o) === words(slide))
-      const background = match < 0 ? undefined : old.splice(match, 1)[0]?.background
-      return background ? { ...slide, background } : slide
+      return match < 0 ? slide : { ...slide, ...lookOf(old.splice(match, 1)[0]) }
     }),
   }))
 }
@@ -81,7 +84,7 @@ export function insertAfter(items: Item[], item: Item, after: string | null): It
 }
 
 /** The slide without its mark. `apply` puts it back when the new words are the assistant's, or only a waiting line touched up. */
-function verified(slide: Slide): Slide {
+export function verified(slide: Slide): Slide {
   const { unverified: _, ...rest } = slide
   return rest
 }
@@ -157,9 +160,8 @@ export function withSlides<T extends SongItem | TextItem>(item: T, edits: Sectio
       if (old && keepsLines(old.content.lines, slide.lines)) return old
       // Words the operator typed are read. A copy of a slide still to be read is not.
       const unread = !old && section.slides.some((s) => s.unverified && keepsLines(s.content.lines, slide.lines))
-      const background = (old ?? section.slides.find((s) => s.id === slide.copyOf))?.background
       return {
-        ...(old && verified(old)), ...(background && { background }), id: old?.id ?? `${section.id}-${++last}`, content: { type: 'text' as const, lines: slideText(slide.lines) }, edited: true,
+        ...(old && verified(old)), ...lookOf(old ?? section.slides.find((s) => s.id === slide.copyOf)), id: old?.id ?? `${section.id}-${++last}`, content: { type: 'text' as const, lines: slideText(slide.lines) }, edited: true,
         ...(unread && { unverified: true as const }),
       }
     })
@@ -205,7 +207,7 @@ export function copySong(song: SongItem, id: string): SongItem {
     const numbers = slideNumbers(section.slides)
     return {
       id: sectionId, name: section.name,
-      slides: section.slides.map(({ background: _media, ...slide }, i) => ({ ...slide, id: sectionId + '-' + numbers[i] })),
+      slides: section.slides.map(({ background: _media, design: _design, ...slide }, i) => ({ ...slide, id: sectionId + '-' + numbers[i] })),
     }
   })
   const arrangement = song.arrangement.flatMap(key => sectionIds.get(key) ?? [])

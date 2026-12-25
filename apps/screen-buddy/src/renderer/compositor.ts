@@ -1,13 +1,14 @@
 // The compositor: raw WebGL2, at most one quad per layer, bottom to top (spec 1.1, Q-C).
 // Outputs draw with it full size; the control window draws its previews with the same code.
 import type { FrameReport, OverlayPicture, Snapshot, SnapshotLayer } from '../shared/model'
+import { boxIn, designArea, designFiles, drawnText, fitField, placePicture, textOf, tooLong, type Box, type DesignElement } from '../shared/design'
 import { overlayText } from '../shared/overlay'
 import { BUILT_IN_STYLE, cssFont, displayLines, fontLoadKey, outlinePx, placeBlock, shadowOf, type ResolvedStyle } from '../shared/style'
 import { stageRegions, type StagePart } from '../shared/stage'
 import type { Band } from '../shared/stream'
 import { fitText, slideTextBox, type FittedText } from '../shared/text-fit'
-import { backgroundName, fitScale } from '../shared/media'
-import type { MediaFrames } from './media-pool'
+import { backgroundName, fitScale, type FileRef } from '../shared/media'
+import type { MediaFrame, MediaFrames } from './media-pool'
 
 const VERTEX = `#version 300 es
 out vec2 vUv;
@@ -89,22 +90,26 @@ function program(gl: WebGL2RenderingContext, fragment: string): WebGLProgram {
 }
 
 function fitSlide(ctx: CanvasRenderingContext2D, lines: string[], style: ResolvedStyle, box: { width: number; height: number }, width: number, smallest?: number): FittedText {
-  const measure = (text: string, size: number): number => {
-    ctx.font = cssFont(style.font, size)
-    return ctx.measureText(text).width
-  }
-  return fitText(displayLines(lines, style.caps), box, (width * style.size) / 100, measure, style.lineSpacing, smallest)
+  return fitText(displayLines(lines, style.caps), box, (width * style.size) / 100, measureWith(ctx, style.font), style.lineSpacing, smallest)
 }
 
 let ruler: CanvasRenderingContext2D | null = null
+function rulerContext(): CanvasRenderingContext2D | null {
+  ruler ??= document.createElement('canvas').getContext('2d')
+  if (!ruler) console.warn('[screen-buddy] compositor-measure failed code=NO_2D_CONTEXT')
+  return ruler
+}
+
 /** Whether a slide's text is clipped on a Full HD screen even at its smallest size (Check service). Load its font first. */
 export function textTooLong(lines: string[], style: ResolvedStyle): boolean {
-  ruler ??= document.createElement('canvas').getContext('2d')
-  if (!ruler) {
-    console.warn('[screen-buddy] compositor-measure failed code=NO_2D_CONTEXT')
-    return false
-  }
-  return fitSlide(ruler, lines, style, slideTextBox(1920, 1080), 1920).clipped
+  const ctx = rulerContext()
+  return ctx !== null && fitSlide(ctx, lines, style, slideTextBox(1920, 1080), 1920).clipped
+}
+
+/** Whether some text of a designed slide is cut off by its box (Check service). Load its fonts first. */
+export function designTooLong(design: DesignElement[], lines: string[]): boolean {
+  const ctx = rulerContext()
+  return ctx !== null && tooLong(design, lines, (style) => measureWith(ctx, style.font)).length > 0
 }
 
 /** Stage parts share one screen, and a stream's small words one strip, so their words shrink further than the room's (to 40%) before any are cut off. */
@@ -121,7 +126,12 @@ function textCanvas(lines: string[], style: ResolvedStyle, width: number, height
     return canvas
   }
   const box = slideTextBox(width, height, band)
-  const fitted = fitSlide(ctx, lines, style, box, width, smallest)
+  drawFitted(ctx, fitSlide(ctx, lines, style, box, width, smallest), style, box, height, true)
+  return canvas
+}
+
+/** Fitted text in its box, with its outline and shadow. */
+function drawFitted(ctx: CanvasRenderingContext2D, fitted: FittedText, style: ResolvedStyle, box: Box, height: number, clip: boolean): void {
   const step = fitted.size * fitted.lineHeight
   const place = placeBlock(style, box, step * fitted.lines.length, height)
   ctx.font = cssFont(style.font, fitted.size)
@@ -129,9 +139,11 @@ function textCanvas(lines: string[], style: ResolvedStyle, width: number, height
   ctx.textBaseline = 'middle'
   ctx.lineJoin = 'round'
   ctx.save()
-  ctx.beginPath()
-  ctx.rect(box.x, box.y, box.width, box.height)
-  ctx.clip()
+  if (clip) {
+    ctx.beginPath()
+    ctx.rect(box.x, box.y, box.width, box.height)
+    ctx.clip()
+  }
   const shadow = shadowOf(style.shadow, fitted.size)
   const outline = outlinePx(style.outline.width, fitted.size)
   fitted.lines.forEach((line, i) => {
@@ -150,6 +162,37 @@ function textCanvas(lines: string[], style: ResolvedStyle, width: number, height
     ctx.fillText(line, place.x, y)
   })
   ctx.restore()
+}
+
+/** Measures text as the compositor draws it. */
+export const measureWith = (ctx: CanvasRenderingContext2D, font: ResolvedStyle['font']) => (text: string, size: number): number => {
+  ctx.font = cssFont(font, size)
+  return ctx.measureText(text).width
+}
+
+/** A designed slide (issue 18): its shapes, pictures and text, back to front. A picture that can't be drawn leaves its place empty. */
+function designCanvas(elements: DesignElement[], words: string[], width: number, height: number, pictureOf: (file: FileRef) => MediaFrame | null): HTMLCanvasElement {
+  const [canvas, ctx] = drawingSurface(width, height)
+  if (!ctx) return canvas
+  const area = designArea(width, height)
+  for (const element of elements) {
+    const box = boxIn(area, element.box)
+    if (element.kind === 'shape') {
+      ctx.fillStyle = element.color
+      ctx.beginPath()
+      if (element.shape === 'box') ctx.rect(box.x, box.y, box.width, box.height)
+      else ctx.ellipse(box.x + box.width / 2, box.y + box.height / 2, box.width / 2, box.height / 2, 0, 0, Math.PI * 2)
+      ctx.fill()
+    } else if (element.kind === 'picture') {
+      const picture = element.file && pictureOf(element.file)
+      if (!picture) continue
+      const { from, to } = placePicture(picture, box, element.fit)
+      ctx.drawImage(picture.source, from.x, from.y, from.width, from.height, to.x, to.y, to.width, to.height)
+    } else if (textOf(element, words).length) {
+      const fitted = fitField(element, words, box, area.width, measureWith(ctx, element.style.font))
+      drawFitted(ctx, fitted, element.style, box, height, fitted.clipped)
+    }
+  }
   return canvas
 }
 
@@ -260,6 +303,7 @@ export interface Compositor {
 const report = (now: number) => (layer: SnapshotLayer): FrameReport['layers'][number] => {
   switch (layer.kind) {
     case 'slide':
+      if (layer.design) return { kind: 'slide', text: drawnText(layer.design, layer.lines).join('\n'), opacity: layer.opacity }
       return { kind: 'slide', text: displayLines(layer.lines, layer.style.caps).join('\n'), font: layer.style.font.family, color: layer.style.color, opacity: layer.opacity }
     case 'media':
       return { kind: 'media', media: layer.media.name, opacity: layer.opacity }
@@ -503,6 +547,14 @@ export function createCompositor(
           drawTexture(textureFor(JSON.stringify([width, height, 'lowerThird', title, subtitle, banner, keyed]), () => lowerThirdCanvas(title, subtitle, width, height, banner, keyed)), layer.opacity, 0, { x: 1, y: 1 })
         } else if (layer.kind === 'overlay') {
           drawTexture(overlayTexture(layer, width, height, false), layer.opacity, 0, { x: 1, y: 1 })
+        } else if (layer.design) {
+          const { design, lines } = layer
+          // Every font is asked for at once; until all have settled the slide is not drawn, so no text jumps.
+          const fontsReady = design.map((e) => e.kind !== 'text' || fontReady(e.style.font))
+          if (fontsReady.includes(false)) continue
+          const pictureOf = (file: FileRef) => media?.frame(file, 'cue') ?? null
+          const key = JSON.stringify([width, height, design, lines, designFiles(design).map((file) => pictureOf(file) !== null)])
+          drawTexture(textureFor(key, () => designCanvas(design, lines, width, height, pictureOf)), layer.opacity, 0, { x: 1, y: 1 })
         } else {
           if (!fontReady(layer.style.font)) continue
           const key = JSON.stringify([width, height, layer.style, layer.lines, layer.band])

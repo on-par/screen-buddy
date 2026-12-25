@@ -16,6 +16,7 @@ import { loadPage, securePreferences } from '../pages'
 import { audioCue, audioMayUse, runAudio, type AudioOutputPort, type ChoiceStore } from './audio-output'
 import { importOutcome, parseProbe, type ProbeResult } from './media-import'
 import { slideDrop, referencedPaths } from './media-show'
+import { themePaths } from '../designs'
 import { musicCue } from './music'
 import { toneCue, toneResponse, toneUrl } from './tone'
 import { checkMedia, RelinkMedia } from './check-service'
@@ -68,7 +69,7 @@ const readable = async (path: string) => {
 
 export function startMedia(control: BrowserWindow, show: Show): { check: CheckPorts['media']; stop: () => void } {
   const probing = new Set<string>()
-  const allowed = (path: string) => probing.has(path) || path === show.state().logo?.path || referencedPaths(show.state().service).has(path)
+  const allowed = (path: string) => probing.has(path) || path === show.state().logo?.path || referencedPaths(show.state().service).has(path) || themePaths(show.state().themes).has(path)
 
   protocol.handle(MEDIA_SCHEME, async (request) => {
     if (request.url === toneUrl) return toneResponse(request.headers.get('range'))
@@ -100,7 +101,9 @@ export function startMedia(control: BrowserWindow, show: Show): { check: CheckPo
     show: false,
     webPreferences: { ...securePreferences('audio'), backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
   })
-  audioContents = audioWindow.webContents
+  // Kept, because its last messages can arrive after the window is gone, and asking a destroyed window for it throws.
+  const audioPage = audioWindow.webContents
+  audioContents = audioPage
   loadPage(audioWindow, 'audio')
 
   let devices: AudioDevice[] = []
@@ -114,7 +117,7 @@ export function startMedia(control: BrowserWindow, show: Show): { check: CheckPo
   }
   const audio = runAudio(port, choiceStore())
   ipcMain.on('audio:devices', (event, list: unknown) => {
-    if (event.sender !== audioWindow.webContents || !Array.isArray(list)) return
+    if (event.sender !== audioPage || !Array.isArray(list)) return
     devices = list.flatMap((d: unknown) => {
       if (typeof d !== 'object' || d === null || !('deviceId' in d) || !('label' in d)) return []
       const { deviceId, label } = d
@@ -135,7 +138,7 @@ export function startMedia(control: BrowserWindow, show: Show): { check: CheckPo
     if (!control.isDestroyed()) control.webContents.send('audio:view', audioView())
   }
   ipcMain.on('audio:failed', (event, url: unknown) => {
-    if (event.sender !== audioWindow.webContents || typeof url !== 'string') return
+    if (event.sender !== audioPage || typeof url !== 'string') return
     if (tone && url === toneUrl) {
       toneFailed = true
       stopTone()
@@ -185,7 +188,7 @@ export function startMedia(control: BrowserWindow, show: Show): { check: CheckPo
   let probeId = 0
   const waiting = new Map<number, (result: ProbeResult) => void>()
   ipcMain.on('audio:probed', (event, id: unknown, result: unknown) => {
-    if (event.sender !== audioWindow.webContents || typeof id !== 'number') return
+    if (event.sender !== audioPage || typeof id !== 'number') return
     waiting.get(id)?.(parseProbe(result))
     waiting.delete(id)
   })

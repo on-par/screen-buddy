@@ -5,12 +5,14 @@ import { isStreamFields } from '../shared/stream'
 import { RelinkMedia } from './media/check-service'
 import { keepArrangement } from '../shared/lyrics'
 import { graphicFor, isGraphicAction, pauseCountdown, saveLowerThird } from './graphics'
+import { applyDesign, DESIGN_SHAPES } from './designs'
+import { STARTER_THEMES, type Theme } from '../shared/design'
 import { isLowerThird } from './overlays'
 import { isOpacity, screenNameError } from '../shared/model'
 import type { Hold, Logo } from '../shared/hold'
 import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, LowerThird, SavedLowerThird, Screen, ScreenStatus, Service, Slide } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
-import { songIdentity, keepBackgrounds, catalogSong, copySong, countdownTime, insertAfter, keepsLines, librarySlides, sameSplit, songFromLyrics, withoutSlide, withSlideLines, withSlides } from './songs'
+import { songIdentity, keepLooks, catalogSong, copySong, countdownTime, insertAfter, keepsLines, librarySlides, sameSplit, songFromLyrics, withoutSlide, withSlideLines, withSlides } from './songs'
 import { slideText } from '../shared/slide-draft'
 import type { Group } from '../shared/groups'
 import { applyStyle, isStyleAction } from './styling'
@@ -50,6 +52,8 @@ export interface ShowState {
   library: SongItem[]
   /** Lower thirds saved on this Mac, for any service. */
   lowerThirds: SavedLowerThird[]
+  /** The looks saved on this Mac for slides (issue 18). */
+  themes: Theme[]
   screens: Screen[]
   /** When each lost screen lost its display (runtime only, spec 16). */
   outputStatus: Record<string, 'opening' | 'error'>
@@ -111,7 +115,7 @@ export const isDirty = (state: Pick<ShowState, 'service' | 'file'>): boolean =>
 const nextSongNumber = (service: Service): number =>
   1 + Math.max(0, ...[...service.items.map((i) => i.id), ...macroItemIds(service.macros)].map((id) => Number(/^song-(\d+)$/.exec(id)?.[1] ?? 0)))
 
-export function initialState(service: Service, world: World, now: number, appStyle: LyricStyle = {}, screens: Screen[] = [], library: SongItem[] = [], lowerThirds: SavedLowerThird[] = []): ShowState {
+export function initialState(service: Service, world: World, now: number, appStyle: LyricStyle = {}, screens: Screen[] = [], library: SongItem[] = [], lowerThirds: SavedLowerThird[] = [], themes: Theme[] = STARTER_THEMES): ShowState {
   const links = new Map(library.map(song => [song.id, song.id]))
   const items = service.items.map(item => {
     if (item.kind !== 'song') return item
@@ -132,6 +136,7 @@ export function initialState(service: Service, world: World, now: number, appSty
     ask: null,
     library,
     lowerThirds,
+    themes,
     screens,
     undo: [],
     redo: [],
@@ -384,6 +389,7 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
     (a['sample'] === undefined || typeof a['sample'] === 'boolean'),
   open_service: (a) => isText(a['path']) && (a['discard'] === undefined || typeof a['discard'] === 'boolean') &&
     (a['template'] === undefined || typeof a['template'] === 'boolean'),
+  ...DESIGN_SHAPES,
   save_macro: a => (a['macroId'] === undefined || isText(a['macroId'])) && isMacroInput(a['macro']),
   delete_macro: a => isText(a['macroId']),
   run_macro: a => isText(a['macroId']),
@@ -851,6 +857,15 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       if (typeof levels === 'string') return fail(levels)
       return { ok: true, state: { ...state, service: levels.service, appStyle: levels.appStyle, changedAt: now } }
     }
+    case 'set_slide_design':
+    case 'apply_theme':
+    case 'add_slide_from_theme':
+    case 'save_theme':
+    case 'delete_theme':
+      return applyDesign(state, action, now, (item, slide, after) => {
+        const id = nextId(state, 'text')
+        return addItem(state, { ...item, id, sections: [{ id, name: 'Slide', slides: [{ ...slide, id: `${id}-1` }] }], arrangement: [id] }, after)
+      })
     case 'save_macro':
     case 'delete_macro':
     case 'stop_macro':
@@ -898,7 +913,7 @@ function replaceService(state: ShowState, action: Extract<Action, { type: 'creat
       path = null
     }
   }
-  const fresh = initialState(opened.service, state.world, now, state.appStyle, state.screens, state.library, state.lowerThirds)
+  const fresh = initialState(opened.service, state.world, now, state.appStyle, state.screens, state.library, state.lowerThirds, state.themes)
   const first = sample ? stepCue(fresh.service, null, 1) : null
   const base = first ? goToCue(fresh, first, now) : fresh
   return {
@@ -1093,7 +1108,7 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       if (typeof rebuilt === 'string') return fail(rebuilt)
       const arrangement = keepArrangement(item, rebuilt) ? item.arrangement.map(id =>
         rebuilt.sections[item.sections.findIndex(section => section.id === id)]?.id ?? id) : rebuilt.arrangement
-      const next = { ...item, sections: keepBackgrounds(item.sections, rebuilt.sections), arrangement, linesPerSlide: action.linesPerSlide }
+      const next = { ...item, sections: keepLooks(item.sections, rebuilt.sections), arrangement, linesPerSlide: action.linesPerSlide }
       const updated = followBackground(state, withItem(next, liveAfterReorder(state.service.live, item, next)))
       if (showing && updated.service.live.itemId !== item.id) {
         updated.service = setLayer(updated.service, 'slide', layer => ({ ...layer, content: null }))

@@ -434,7 +434,7 @@ export function App() {
       ) : (
         <>
           <div className="service-column">
-            <ServiceOrder view={view} build={openBuild} onBrowse={() => setFind('')}
+            <ServiceOrder view={view} build={openBuild} onThemes={() => setSlideTool({ kind: 'themes', itemId: null, slideIds: [] })} onBrowse={() => setFind('')}
               collapsed={collapsed.documentId === view.documentId ? collapsed.ids : new Set()}
               onCollapse={(groupId) => setCollapsed((now) => {
                 const ids = new Set(now.documentId === view.documentId ? now.ids : [])
@@ -445,7 +445,7 @@ export function App() {
           </div>
           <main className={`show-main${view.banner || audio?.status === 'missing' ? ' with-banner' : ''}${view.banner && audio?.status === 'missing' ? ' two' : ''}`}>
             <SlideGrid view={view} find={find} setFind={setFind} nextShaking={nextShaking} mediaOpen={mediaOpen} onMedia={toggleMedia} putMedia={putMedia}
-              clearMedia={clearMedia} onError={showToast} onEdit={(itemId) => setSlideTool({ kind: 'editor', itemId, slideId: view.onScreen?.itemId === itemId ? view.onScreen.slideId : null })}
+              clearMedia={clearMedia} onError={showToast} onThemes={(itemId) => setSlideTool({ kind: 'themes', itemId, slideIds: [] })} onEdit={(itemId) => setSlideTool({ kind: 'editor', itemId, slideId: view.onScreen?.itemId === itemId ? view.onScreen.slideId : null })}
               onSlideMenu={({ itemId, slideId }, x, y) => setSlideTool({ kind: 'menu', itemId, slideId, x, y })} onPaste={() => openBuild('new')} />
             <NowPlaying view={view} audio={audio} request={request} />
             {mediaOpen && <MediaBin view={view} request={request} onError={showToast} putMedia={putMedia} onClose={toggleMedia} />}
@@ -461,9 +461,20 @@ export function App() {
       {slideTool && (
         <SlideTools tool={slideTool} view={view} setTool={setSlideTool}
           say={(text, undo) => setToast({ id: Date.now(), text, ...(undo && { undo }) })}
+          onAdded={() => {
+            // The new item is selected in main; open its slide to fill in the rest.
+            window.buddy.view().then((next) => {
+              setView(next)
+              const slide = next.items.find((i) => i.id === next.selectedItemId)?.cues[0]
+              if (next.selectedItemId && slide) setSlideTool({ kind: 'design', itemId: next.selectedItemId, slideId: slide.slideId })
+            }, (error: unknown) => {
+              warn('view', error)
+              setSlideTool(null)
+            })
+          }}
           onBuild={() => {
             // Next in the editor may have moved the selection to another item.
-            void act({ type: 'select_item', itemId: slideTool.itemId })
+            if ('itemId' in slideTool && slideTool.itemId) void act({ type: 'select_item', itemId: slideTool.itemId })
             setSlideTool(null)
             openBuild('item')
           }} />

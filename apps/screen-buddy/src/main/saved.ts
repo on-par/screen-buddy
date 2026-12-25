@@ -13,6 +13,8 @@ import { isStageFields } from '../shared/stage'
 import { isStreamFields } from '../shared/stream'
 import { parseStyle, type LyricStyle } from '../shared/style'
 import { isBinMedia, isFile, isSpec } from './media/media-show'
+import { isDesign, isTheme } from './designs'
+import { STARTER_THEMES, type Theme } from '../shared/design'
 import { isLowerThird } from './overlays'
 import type { ShowState } from './show'
 import { countdownTime, emptyService } from './songs'
@@ -49,6 +51,7 @@ const isTextSlide = (value: unknown): boolean =>
   (value['unverified'] === undefined || value['unverified'] === true) &&
   (value['reference'] === undefined || isText(value['reference'])) &&
   (value['background'] === undefined || isSpec(value['background'])) &&
+  (value['design'] === undefined || isDesign(value['design'])) &&
   isRecord(value['content']) &&
   value['content']['type'] === 'text' &&
   isTextList(value['content']['lines'])
@@ -193,9 +196,17 @@ function readLowerThirds(value: unknown): SavedLowerThird[] {
   return []
 }
 
-/** workspace.json: the screens, the all-songs style, the recent service files, the logo and the saved lower thirds. A part that does not check out is dropped. */
-function readWorkspace(path: string): { screens: Screen[]; appStyle: LyricStyle | null; recent: string[]; logo: FileRef | null; lowerThirds: SavedLowerThird[] } {
-  const empty = { screens: [], appStyle: null, recent: [], logo: null, lowerThirds: [] }
+/** Before the first save there is no list yet, and the starter themes stand in. An empty list means all were deleted. */
+function readThemes(value: unknown): Theme[] {
+  if (value === undefined) return STARTER_THEMES
+  if (listOf(value, isTheme) && new Set(value.map(t => t.id)).size === value.length) return value
+  console.warn('[screen-buddy] workspace-read failed code=BAD_THEMES')
+  return STARTER_THEMES
+}
+
+/** workspace.json: the screens, the all-songs style, the recent service files, the logo, the saved lower thirds and the themes. A part that does not check out is dropped. */
+function readWorkspace(path: string): { screens: Screen[]; appStyle: LyricStyle | null; recent: string[]; logo: FileRef | null; lowerThirds: SavedLowerThird[]; themes: Theme[] } {
+  const empty = { screens: [], appStyle: null, recent: [], logo: null, lowerThirds: [], themes: STARTER_THEMES }
   if (!existsSync(path)) return empty
   try {
     const data: unknown = JSON.parse(readFileSync(path, 'utf8'))
@@ -209,6 +220,7 @@ function readWorkspace(path: string): { screens: Screen[]; appStyle: LyricStyle 
       recent: isTextList(recentServices) ? recentServices : [],
       logo: isLogo(logo) ? logo : null,
       lowerThirds: readLowerThirds(data['lowerThirds']),
+      themes: readThemes(data['themes']),
     }
   } catch (error) {
     warn('workspace-read', error)
@@ -251,6 +263,7 @@ export interface Workspace {
   /** The image the Logo hold shows. */
   logo: FileRef | null
   lowerThirds: SavedLowerThird[]
+  themes: Theme[]
   /**
    * The service an older build kept in service.json, read once: the file is then renamed `service.json.old`
    * (or `.bad` if it does not check out), so it is offered as the last session one time only.
@@ -284,13 +297,14 @@ export function workspaceFiles(folder: string): Workspace {
     return legacy
   }
   const appStyle = read.appStyle ?? readLegacy()?.appStyle ?? {}
-  let previous = { screens: read.screens, appStyle, recent: read.recent, logo: read.logo, lowerThirds: read.lowerThirds }
+  let previous = { screens: read.screens, appStyle, recent: read.recent, logo: read.logo, lowerThirds: read.lowerThirds, themes: read.themes }
   return {
     screens: read.screens,
     appStyle,
     recent: read.recent,
     logo: read.logo,
     lowerThirds: read.lowerThirds,
+    themes: read.themes,
     library: library ?? [],
     legacy: () => readLegacy()?.service ?? null,
     save(state) {
@@ -302,10 +316,10 @@ export function workspaceFiles(folder: string): Workspace {
           warn('library-write', error)
         }
       }
-      const next = { screens: state.screens, appStyle: state.appStyle, recent: state.recent, logo: state.logo, lowerThirds: state.lowerThirds }
-      if (next.screens === previous.screens && next.appStyle === previous.appStyle && next.recent === previous.recent && next.logo === previous.logo && next.lowerThirds === previous.lowerThirds) return
+      const next = { screens: state.screens, appStyle: state.appStyle, recent: state.recent, logo: state.logo, lowerThirds: state.lowerThirds, themes: state.themes }
+      if (next.screens === previous.screens && next.appStyle === previous.appStyle && next.recent === previous.recent && next.logo === previous.logo && next.lowerThirds === previous.lowerThirds && next.themes === previous.themes) return
       try {
-        writeAtomic(workspace, JSON.stringify({ screens: next.screens, appStyle: next.appStyle, recentServices: next.recent, lowerThirds: next.lowerThirds, ...(next.logo && { logo: next.logo }) }, null, 2))
+        writeAtomic(workspace, JSON.stringify({ screens: next.screens, appStyle: next.appStyle, recentServices: next.recent, lowerThirds: next.lowerThirds, themes: next.themes, ...(next.logo && { logo: next.logo }) }, null, 2))
         previous = next
       } catch (error) {
         warn('workspace-write', error)

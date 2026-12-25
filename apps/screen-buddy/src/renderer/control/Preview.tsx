@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { drawn, loadedLayers } from '../../shared/hold'
 import { mediaUrl } from '../../shared/media'
 import { transitionFrame } from '../../shared/transition'
+import { designFiles } from '../../shared/design'
 import type { Snapshot } from '../../shared/model'
 import { createCompositor } from '../compositor'
 import { mediaPool } from '../media-pool'
@@ -18,14 +19,15 @@ const animated = new Set<{ canvas: HTMLCanvasElement; snapshot: Snapshot; visibl
 /** Snapshots whose media must stay loaded: mounted previews, plus the live video for the transport. */
 export const mediaUsers = new Set<{ snapshot: Snapshot }>()
 const hasFile = (snapshot: Snapshot): boolean =>
-  loadedLayers(snapshot).some((l) => l.kind === 'media' || (l.kind === 'background' && l.media.type === 'media' && l.media.ref.type === 'file'))
+  loadedLayers(snapshot).some((l) => l.kind === 'media' || (l.kind === 'slide' && designFiles(l.design).length > 0) || (l.kind === 'background' && l.media.type === 'media' && l.media.ref.type === 'file'))
 
 /** Feeds the pool every media layer in use; a timed (live) layer wins over an untimed thumbnail of the same file. */
 function updateMedia(): void {
   const layers = new Map<string, Snapshot['layers'][number]>()
   for (const { snapshot } of mediaUsers) {
     for (const layer of loadedLayers(snapshot)) {
-      const key = layer.kind === 'media' ? `m:${mediaUrl(layer.media.path, layer.media.chosenAt)}` : layer.kind === 'background' ? `b:${JSON.stringify(layer.media)}` : ''
+      const key = layer.kind === 'media' ? `m:${mediaUrl(layer.media.path, layer.media.chosenAt)}` : layer.kind === 'background' ? `b:${JSON.stringify(layer.media)}`
+        : layer.kind === 'slide' ? designFiles(layer.design).map((file) => file.path).join('\n') : ''
       if (!key || (layers.has(key) && !(layer.kind === 'media' && layer.clock))) continue
       layers.set(key, layer)
     }
