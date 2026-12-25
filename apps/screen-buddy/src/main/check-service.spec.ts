@@ -226,6 +226,47 @@ describe('keeping the counts right (AC 79)', () => {
     expect(check.view().findings).toEqual([])
   })
 
+  it('drops old rows immediately when switching services, including a check still in progress', async () => {
+    const { ok, check, player, show } = setUp([song('one', 'First', [slide('a', 'swet')]), clip('/media/a.mp4')])
+    ok(MAIN)
+    await check.run()
+    expect(check.view().findings.map((f) => f.title)).toEqual(['swet'])
+    player.slow = true
+    const full = check.run()
+    const { documentId } = show.state()
+    ok({ type: 'create_service', name: 'New', discard: true })
+    expect(check.view().findings).toEqual([])
+    ok({ type: 'add_song_from_lyrics', title: 'Next', lyrics: 'Welcom', linesPerSlide: 2 })
+    player.slow = false
+    player.done()
+    expect((await full).findings.map((f) => f.title)).toEqual(['Welcom'])
+    expect(check.view().findings.map((f) => f.title)).toEqual(['Welcom'])
+    const fixes = firstFixes(check.view().findings)
+    expect(show.act({ type: 'fix_spelling', fixes, documentId })).toMatchObject({ ok: false })
+    expect(texts(show)[0]).toEqual(['Next', 'Welcom'])
+  })
+
+  it('updates a missing file location after its item is renamed', async () => {
+    const { ok, check, disk, settle } = setUp([clip('/media/a.mp4')])
+    disk.status = 'missing'
+    ok(MAIN)
+    await check.run()
+    ok({ type: 'rename_item', itemId: 'media-1', title: 'Opening' })
+    await settle()
+    expect(check.view().findings).toMatchObject([{ location: 'a.mp4 · Opening' }])
+  })
+
+  it('checks previously untried media when the show ends', async () => {
+    const { ok, check, disk, settle } = setUp([clip('/media/a.mp4')])
+    disk.unplayable = true
+    ok(MAIN, { type: 'go_live' })
+    await check.run()
+    ok({ type: 'end_show' })
+    await settle()
+    await settle()
+    expect(unplayable(check)).toEqual(['a.mp4 · a'])
+  })
+
   it('counts media that cannot be played without being asked, and keeps counting it on air', async () => {
     const { ok, check, settle, disk } = setUp([clip('/media/a.mp4')])
     disk.unplayable = true
@@ -447,6 +488,15 @@ describe('quick fixes (AC 80)', () => {
     { type: 'delete_slide', itemId: 'song-1' },
   ])('refuses a malformed action %#', (action) => {
     expect(setUp(misspelt()).show.act(action)).toEqual({ ok: false, error: 'Unknown action.' })
+  })
+
+  it('the Check panel cannot delete a slide that is no longer empty', () => {
+    const { ok, show } = setUp(misspelt())
+    const target = { itemId: 'song-2', slideId: 'c' }
+    const { documentId } = show.state()
+    ok({ type: 'update_slide', ...target, lines: ['Welcome'] })
+    expect(show.act({ type: 'delete_slide', ...target, documentId })).toMatchObject({ ok: false })
+    expect(texts(show)[1]).toContain('Welcome')
   })
 
   it('Delete slide removes an empty slide, and Undo brings it back', async () => {

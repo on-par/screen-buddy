@@ -320,6 +320,8 @@ export function App() {
         setPanel(null)
         return
       }
+      // Space activates the focused Check control without also advancing the show.
+      if (event.key === ' ' && target instanceof HTMLButtonElement && target.closest('.side-panel, .check-button')) return
       const action = keyAction(event, view.layers, tab === 'show' ? view.video : null)
       if (!action) return
       event.preventDefault()

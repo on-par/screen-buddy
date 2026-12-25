@@ -222,10 +222,10 @@ export type Action =
   | { type: 'add_scripture'; reference: string; after?: string }
   | { type: 'edit_lyrics'; scope: 'service' | 'library'; itemId: string; lyrics: string; linesPerSlide: 1 | 2 | 3 | 4 }
   /** Clears the mark on unverified lyrics: these slides, or the whole song. The operator only. */
-  | { type: 'mark_lyrics_reviewed'; itemId: string; slideIds?: string[] }
+  | { type: 'mark_lyrics_reviewed'; documentId?: number; itemId: string; slideIds?: string[] }
   | { type: 'update_slide'; scope?: 'service' | 'library'; itemId: string; slideId: string; lines: string[] }
-  | { type: 'delete_slide'; itemId: string; slideId: string }
-  | { type: 'fix_spelling'; fixes: SpellingFix[] }
+  | { type: 'delete_slide'; documentId?: number; itemId: string; slideId: string }
+  | { type: 'fix_spelling'; documentId?: number; fixes: SpellingFix[] }
   | { type: 'ignore_word'; word: string }
   /** Replaces the slides of the sections named; other sections stay. A slide without an id is new; a section left empty goes. */
   | { type: 'edit_slides'; scope?: 'service' | 'library'; itemId: string; sections: SectionEdit[] }

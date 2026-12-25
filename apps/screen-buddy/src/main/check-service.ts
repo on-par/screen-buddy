@@ -5,7 +5,7 @@ import type { CheckView, FitQuestion, MediaCheck } from '../shared/check-service
 import { warn } from '../shared/warn'
 import { isBibleText } from './bible'
 import { findingsOf, type Learned, type Misspelling } from './check-rules'
-import { referencedPaths } from './media/media-show'
+import { mediaFiles } from './media/check-service'
 import type { Show } from './outputs'
 import type { ShowState } from './show'
 import type { Spelling } from './spelling'
@@ -48,7 +48,8 @@ export function serviceCheck(show: Show, spelling: Spelling, ports: CheckPorts, 
   let running = 0
   let media: { rows: MediaCheck[]; key: string } | null = null
   let looking: { key: string; decode: boolean; rows: Promise<MediaCheck[]> } | null = null
-  const fits = new Map<string, boolean>()
+  let fits = new Map<string, boolean>()
+  let stopped = false
 
   const publish = (next: Partial<CheckView>) => {
     view = { ...view, ...next }
@@ -58,7 +59,8 @@ export function serviceCheck(show: Show, spelling: Spelling, ports: CheckPorts, 
   /** The files are looked at again on a full pass, or when the service uses other files than last time. */
   const learnMedia = async (full: boolean): Promise<MediaCheck[]> => {
     const { documentId, service, onAir } = show.state()
-    const key = `${documentId}:${[...referencedPaths(service)].toSorted().join('\n')}`
+    // The same file can now belong to another item or have a new page name.
+    const key = JSON.stringify([documentId, mediaFiles(service)])
     if (!full && media?.key === key) return media.rows
     // Decoding is for off air: it must not compete with the show.
     const decode = full && !onAir
@@ -68,6 +70,7 @@ export function serviceCheck(show: Show, spelling: Spelling, ports: CheckPorts, 
     const found = await mine.rows.finally(() => {
       if (looking === mine) looking = null
     })
+    if (stopped || documentId !== show.state().documentId) return []
     const known = new Map(media?.rows.map((r) => [r.file.path, r.status]))
     const rows = found.map((row) => {
       const was = known.get(row.file.path)
@@ -87,11 +90,13 @@ export function serviceCheck(show: Show, spelling: Spelling, ports: CheckPorts, 
 
   const learnSpelling = async (): Promise<Misspelling[]> => {
     const found: Misspelling[] = []
-    for (const where of serviceTexts(show.state().service)) {
+    const { service, documentId } = show.state()
+    for (const where of serviceTexts(service)) {
       const words = await spelling.misspellings(where.text)
       // Scripture stays as it is: a fix must never reword the bundled Bible text.
       if (words.length && where.reference && isBibleText(where.reference, where.text)) continue
       for (const { text: word, start } of words) {
+        if (stopped || show.state().documentId !== documentId) return []
         found.push({ where, word, start, suggestions: await spelling.suggest(word) })
         // A word with no near match takes the dictionary tens of ms: let the show run in between.
         await new Promise((resolve) => { setImmediate(resolve) })
@@ -100,46 +105,71 @@ export function serviceCheck(show: Show, spelling: Spelling, ports: CheckPorts, 
     return found
   }
 
-  const learnFit = async (): Promise<Set<string>> => {
+  const learnFit = async (mine: number): Promise<Set<string>> => {
     const state = show.state()
     const slides = state.service.items.flatMap((item) => {
       if (item.kind !== 'song' && item.kind !== 'text') return []
       const style = styleOf(item, state)
       return item.sections.flatMap((s) => s.slides.map(({ id, content: { lines } }) => ({ id, lines, style, key: JSON.stringify([lines, style]) })))
     })
-    const unknown = [...new Map(slides.filter((s) => !fits.has(s.key)).map((s) => [s.key, s])).values()]
+    // Keep measurements only for slides still in this service.
+    const measured = new Map<string, boolean>()
+    for (const { key } of slides) {
+      const known = fits.get(key)
+      if (known !== undefined) measured.set(key, known)
+    }
+    const unknown = [...new Map(slides.filter((s) => !measured.has(s.key)).map((s) => [s.key, s])).values()]
     if (unknown.length) {
       try {
         const answers = await ports.tooLong(unknown.map(({ lines, style }) => ({ lines, style })))
-        for (const [n, { key }] of unknown.entries()) if (answers[n] !== undefined) fits.set(key, answers[n])
+        for (const [n, { key }] of unknown.entries()) if (answers[n] !== undefined) measured.set(key, answers[n])
       } catch (error) {
         warn('check-fit', error) // unanswered slides are asked about again on the next pass
       }
     }
-    return new Set(slides.filter((s) => fits.get(s.key)).map((s) => s.id))
+    if (mine === pass) fits = measured
+    return new Set(slides.filter((s) => measured.get(s.key)).map((s) => s.id))
   }
 
   const check = async (full: boolean): Promise<CheckView> => {
     clearTimeout(timer)
     timer = undefined
     const mine = ++pass
-    const [rows, misspellings, tooLong] = await Promise.all([learnMedia(full), learnSpelling(), learnFit()])
+    const state = show.state()
+    const [rows, misspellings, tooLong] = await Promise.all([learnMedia(full), learnSpelling(), learnFit(mine)])
+    if (stopped) return view
+    if (state.documentId !== show.state().documentId) return full ? check(true) : view
     const learned: Learned = { media: rows, misspellings, tooLong }
-    const found: CheckView = { checking: running > (full ? 1 : 0), at: now(), findings: findingsOf(show.state(), learned), spellingUnavailable: spelling.view().unavailable }
+    const found: CheckView = { checking: running > (full ? 1 : 0), at: now(), findings: findingsOf(state, learned), spellingUnavailable: spelling.view().unavailable }
     // A newer pass has newer news; this one still answers whoever asked for it.
     if (mine === pass) publish(found)
     else if (full) later() // what it learned about the media is not in the newer pass
-    if (!full && !show.state().onAir && untried(rows)) void tryMedia()
+    if (mine === pass && !full && !show.state().onAir && untried(rows)) void tryMedia()
     return { ...found, checking: false }
   }
 
   const later = () => {
+    if (stopped) return
     timer ??= setTimeout(() => void check(false).catch((error: unknown) => warn('check-service', error)), CHECK_DELAY_MS)
   }
   let last = checked(show.state())
+  let { documentId, onAir } = show.state()
   const offShow = show.onChange(() => {
-    const next = checked(show.state())
-    if (next.some((value, n) => value !== last[n])) later()
+    const state = show.state()
+    const next = checked(state)
+    if (state.documentId !== documentId) {
+      // Item and slide ids can be reused. Old rows must never act on the new service.
+      documentId = state.documentId
+      media = null
+      fits.clear()
+      publish({ findings: [], at: null, checking: true })
+    }
+    if (next.some((value, n) => value !== last[n])) {
+      pass++
+      later()
+    }
+    if (onAir && !state.onAir && media && untried(media.rows)) later()
+    onAir = state.onAir
     last = next
   })
   const offSpelling = spelling.onChange(later)
@@ -162,7 +192,10 @@ export function serviceCheck(show: Show, spelling: Spelling, ports: CheckPorts, 
       return () => listeners.delete(listener)
     },
     stop() {
+      stopped = true
+      pass++
       clearTimeout(timer)
+      listeners.clear()
       offShow()
       offSpelling()
     },

@@ -119,7 +119,8 @@ test('Go Live asks once per show when something needs a look, and never when the
   await expect.poll(() => slides(launched)).toEqual({ '2': 'How swet the sound' })
   // A key pressed in a row's word menu stays in the menu: it never clears a layer or takes a cue.
   const more = panel.getByRole('button', { name: 'More for swet' })
-  await more.click()
+  await more.focus()
+  await control.keyboard.press('Space')
   await expect(control.getByRole('menu')).toBeFocused()
   await control.keyboard.press('F2')
   await expect(control.getByRole('menu')).toHaveCount(0)

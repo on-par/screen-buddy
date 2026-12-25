@@ -124,7 +124,7 @@ function Findings({ check, view, audio, jump, toast }: PanelProps & { check: Che
     {(fixes.length > 0 || (findings.length > 0 && !view.onAir && view.screens.length > 0)) && (
       <footer>
         {fixes.length > 0 && (
-          <button type="button" className="btn primary" onClick={() => send({ type: 'fix_spelling', fixes })}>
+          <button type="button" className="btn primary" onClick={() => send({ type: 'fix_spelling', documentId: view.documentId, fixes })}>
             Fix {fixes.length} spelling {fixes.length === 1 ? 'mistake' : 'mistakes'}
           </button>
         )}
@@ -165,7 +165,7 @@ function Fixes({ finding, view, jump, send, relink }: RowProps) {
     case 'misspelled': {
       if (!spelling) return null
       const { place, start, word, suggestions: [best] } = spelling
-      const fix = (replacement: string) => send({ type: 'fix_spelling', fixes: [{ place, start, word, replacement }] })
+      const fix = (replacement: string) => send({ type: 'fix_spelling', documentId: view.documentId, fixes: [{ place, start, word, replacement }] })
       return <>
         {best && <button type="button" className="btn" title={`Change to ${best}`} aria-label={`Fix ${title}: ${best}`} onClick={() => fix(best)}>{best}</button>}
         <button type="button" className="btn icon" aria-haspopup="menu" aria-label={`More for ${title}`} onClick={(event) => {
@@ -175,9 +175,9 @@ function Fixes({ finding, view, jump, send, relink }: RowProps) {
       </>
     }
     case 'media_missing':
-      return path ? <button type="button" className="btn" onClick={() => relink(path)}>Find file…</button> : null
+      return path ? <button type="button" className="btn" disabled={view.onAir} onClick={() => relink(path)}>Find file…</button> : null
     case 'empty_slide':
-      return itemId && slideId ? <button type="button" className="btn" onClick={() => send({ type: 'delete_slide', itemId, slideId })}>Delete slide</button> : null
+      return itemId && slideId ? <button type="button" className="btn" onClick={() => send({ type: 'delete_slide', documentId: view.documentId, itemId, slideId })}>Delete slide</button> : null
     case 'screen_missing': {
       const screen = view.screens.find((s) => s.id === screenId)
       return <>
@@ -191,7 +191,7 @@ function Fixes({ finding, view, jump, send, relink }: RowProps) {
     case 'countdown_no_time':
       return go('Open')
     case 'unverified_lyrics':
-      return itemId && slideIds ? <button type="button" className="btn" onClick={() => send({ type: 'mark_lyrics_reviewed', itemId, slideIds })}>Mark reviewed</button> : null
+      return itemId && slideIds ? <button type="button" className="btn" onClick={() => send({ type: 'mark_lyrics_reviewed', documentId: view.documentId, itemId, slideIds })}>Mark reviewed</button> : null
     case 'layer_unseen':
     case 'no_screens':
       return go('Open Screens')

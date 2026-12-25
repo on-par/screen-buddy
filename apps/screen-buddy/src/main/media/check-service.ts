@@ -6,7 +6,7 @@ import type { Applied, ShowState } from '../show'
 import { importOutcome, type ProbeResult } from './media-import'
 import { isFile, referencedPaths } from './media-show'
 
-function files(service: Service) {
+export function mediaFiles(service: Service) {
   const entries = new Map<string, MediaCheck>()
   function add(file: FileRef, use: string, itemId?: string) {
     const row = entries.get(file.path) ?? { file, uses: [], status: 'available' as const }
@@ -34,7 +34,7 @@ function files(service: Service) {
 
 /** `probe` tries to play a file, or answers null when it must not now: the file then stays `available`. */
 export async function checkMedia(service: Service, readable: (path: string) => Promise<boolean>, probe: ((path: string) => Promise<ProbeResult | null>) | null, current: () => boolean) {
-  const rows = files(service)
+  const rows = mediaFiles(service)
   for (const row of rows) {
     if (!current()) return []
     const path = row.file.path
@@ -58,7 +58,7 @@ export class RelinkMedia {
 
   apply(state: ShowState, now: number): Applied {
     if (state.onAir) return { ok: false, error: 'End the show before relinking media.' }
-    const original = files(state.service).find(row => row.file.path === this.path)
+    const original = mediaFiles(state.service).find(row => row.file.path === this.path)
     if (!original || !referencedPaths(state.service).has(this.path) || original.file.kind !== this.file.kind) {
       return { ok: false, error: 'Choose a replacement of the same media type.' }
     }

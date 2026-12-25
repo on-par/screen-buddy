@@ -378,6 +378,8 @@ function applyAction(state: ShowState, input: unknown, now: number, open: OpenFi
     return { ok: true, state: showing ? setCleared(state, ['lowerThird'], true, now) : state }
   }
   const action = isAction(input) ? input : null
+  if ((action?.type === 'fix_spelling' || action?.type === 'delete_slide' || action?.type === 'mark_lyrics_reviewed') &&
+      action.documentId !== undefined && action.documentId !== state.documentId) return fail('Those words have changed. Check again.')
   if (action?.type === 'undo' || action?.type === 'redo') return travel(state, action.type, now)
   if (action?.type === 'create_service' || action?.type === 'open_service') return replaceService(state, action, now, open)
   const result = perform(state, action, now)
@@ -958,6 +960,10 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
     }
     case 'delete_slide': {
       if (item.kind !== 'song' && item.kind !== 'text') return fail('Only songs and text have slides to delete.')
+      // The Check panel only offers Delete for an empty slide. It may have been filled in since.
+      if (action.documentId !== undefined && slideIn(item, action.slideId)?.content.lines.some((line) => line.trim())) {
+        return fail('Those words have changed. Check again.')
+      }
       const next = withoutSlide(item, action.slideId)
       if (!next) return fail('No such slide.')
       const showing = state.service.layers.some((l) => l.kind === 'slide' && l.content?.itemId === item.id)
