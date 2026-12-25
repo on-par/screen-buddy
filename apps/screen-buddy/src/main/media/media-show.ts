@@ -1,13 +1,16 @@
 // Media in the show state: media cues, the default background, the live video's clock and the media actions
 // (A2, A3, spec 13.5). Pure; `apply` in show.ts hands media actions here.
-import type { Item, Service, SnapshotLayer } from '../../shared/model'
+import type { Item, Service, Slide, SnapshotLayer } from '../../shared/model'
 import {
+  AUDIO_ON_SLIDE,
   fileRef,
   isVideoEnd,
   positionAt,
   type VideoEnd,
   mediaUrl,
+  slideMedia,
   type BackgroundSpec,
+  type BinMedia,
   type FileRef,
   type MediaAction,
   type MediaItem,
@@ -36,6 +39,9 @@ export const slideLines = (slide: Cue['slide']): string[] => (slide.content.type
 export const mediaSlide = (item: Item | undefined, slideId: string): MediaSlide | undefined =>
   item?.kind === 'media' ? item.slides.find((s) => s.id === slideId) : undefined
 
+const textSlide = (item: Item, slideId: string): Slide | undefined =>
+  item.kind === 'song' || item.kind === 'text' ? item.sections.flatMap((s) => s.slides).find((s) => s.id === slideId) : undefined
+
 /** The Slide layer's drawing when it holds a media slide, or null when it does not. */
 export function mediaLayer(item: Item | undefined, slideId: string, opacity: number): SnapshotLayer | null {
   const slide = mediaSlide(item, slideId)
@@ -46,14 +52,31 @@ export function mediaLayer(item: Item | undefined, slideId: string, opacity: num
 export const THEME_BACKGROUND: BackgroundSpec = { media: { type: 'media', ref: { type: 'builtin', id: 'aurora' } }, dim: 0 }
 
 /**
- * The background a cue of `item` brings (A2 §3): a song's own, else the service default, else the theme's Aurora.
- * Media items bring none (S-3), so the current background keeps playing.
+ * The background a cue of `item` brings (A2 §3): the slide's own, else a song's own, else the service default, else
+ * the theme's Aurora. Media items, and text slides without their own, bring none (S-3): the current background keeps playing.
  */
-export function backgroundFor(service: Service, item: Item | undefined): BackgroundSpec | undefined {
+export function backgroundFor(service: Service, item: Item | undefined, slide?: Slide | MediaSlide): BackgroundSpec | undefined {
+  if (slide && 'background' in slide) return slide.background
   if (item?.kind !== 'song') return undefined
   if (item.background) return 'media' in item.background ? item.background : { media: { type: 'media', ref: item.background }, dim: 0 }
   return service.defaultBackground ?? THEME_BACKGROUND
 }
+
+/** The item on the Slide layer, and its slide when that is one with words. */
+function shown(service: Service): { item?: Item | undefined; slide?: Slide | undefined } {
+  const content = service.layers.find((l) => l.kind === 'slide')?.content
+  const item = service.items.find((i) => i.id === content?.itemId)
+  return item && content ? { item, slide: textSlide(item, content.slideId) } : {}
+}
+
+/** The background the slide now on the Slide layer brings. */
+export function shownBackground(service: Service): BackgroundSpec | undefined {
+  const { item, slide } = shown(service)
+  return backgroundFor(service, item, slide)
+}
+
+export const sameBackground = (a: BackgroundSpec | undefined, b: BackgroundSpec | undefined): boolean =>
+  JSON.stringify(a) === JSON.stringify(b)
 
 /** Off-air audio waits for Go Live. Video previews and live cues share the scheduled clock. */
 export function videoForCue(item: Item | undefined, slideId: string, now: number, onAir = true): VideoPlayback | null {
@@ -86,20 +109,39 @@ export function withMedia(layers: SnapshotLayer[], video: VideoPlayback | null, 
   return media && media.kind !== 'audio' ? { layers: timed, preload: [mediaUrl(media.path)] } : { layers: timed }
 }
 
-/** Every file path the service uses: the only ones the media scheme serves (spec 1.1, Q-G). */
 const fromSpec = (spec: BackgroundSpec | null | undefined): FileRef | undefined =>
   spec?.media.type === 'media' && spec.media.ref.type === 'file' ? spec.media.ref : undefined
 
-export function referencedPaths(service: Service): Set<string> {
-  const refs: (FileRef | undefined)[] = []
-  refs.push(fromSpec(service.defaultBackground))
-  for (const layer of service.layers) if (layer.kind === 'background') refs.push(fromSpec(layer.content))
-  for (const item of service.items) {
-    if (item.kind === 'media') refs.push(...item.slides.map((s) => s.content.media))
-    else if (item.kind !== 'countdown' && item.background) refs.push(fromSpec(backgroundFor(service, item)))
+/** Files the service shows or plays, by path. Only a media cue knows how long its file is. */
+function usedMedia(service: Service): Map<string, BinMedia> {
+  const used = new Map<string, BinMedia>()
+  const add = (file: FileRef | undefined, duration: number | null = null) => {
+    if (file && !used.get(file.path)?.duration) used.set(file.path, { file, duration })
   }
-  return new Set(refs.flatMap((r) => (r ? [r.path] : [])))
+  add(fromSpec(service.defaultBackground))
+  for (const layer of service.layers) if (layer.kind === 'background') add(fromSpec(layer.content))
+  for (const item of service.items) {
+    if (item.kind === 'media') for (const slide of item.slides) add(slide.content.media, slide.duration ?? null)
+    else if (item.kind !== 'countdown') {
+      if (item.background) add(fromSpec(backgroundFor(service, item)))
+      for (const slide of item.sections.flatMap((s) => s.slides)) add(fromSpec(slide.background))
+    }
+  }
+  return used
 }
+
+/** Every media file the service has: its bin, then files used without being in the bin. */
+export function mediaOf(service: Service): (BinMedia & { used: boolean })[] {
+  const used = usedMedia(service)
+  const bin = service.mediaBin ?? []
+  return [
+    ...bin.map((entry) => ({ ...entry, used: used.has(entry.file.path) })),
+    ...[...used.values()].filter((entry) => !bin.some((b) => b.file.path === entry.file.path)).map((entry) => ({ ...entry, used: true })),
+  ]
+}
+
+/** Every file path the service has: the only ones the media scheme serves (spec 1.1, Q-G). */
+export const referencedPaths = (service: Service): Set<string> => new Set(mediaOf(service).map((entry) => entry.file.path))
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const isText = (value: unknown): value is string => typeof value === 'string'
@@ -112,6 +154,12 @@ export const isFile = (value: unknown): value is FileRef =>
   value['path'].startsWith('/') &&
   (value['kind'] === 'image' || value['kind'] === 'video' || value['kind'] === 'audio') &&
   isText(value['name'])
+
+const isDuration = (value: unknown): value is number | null =>
+  value === null || (typeof value === 'number' && Number.isFinite(value) && value >= 0)
+
+export const isBinMedia = (value: unknown): value is BinMedia =>
+  isRecord(value) && isFile(value['file']) && isDuration(value['duration'])
 
 export function isSpec(value: unknown): value is BackgroundSpec {
   if (!isRecord(value) || !isRecord(value['media'])) return false
@@ -129,7 +177,11 @@ const isDeckPage = (value: unknown): boolean =>
 
 /** The fields each media action needs; actions arrive over IPC, so none is trusted before it is checked. */
 export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, unknown>) => boolean> = {
-  add_media: (a) => isFile(a['file']) && (a['duration'] === null || (typeof a['duration'] === 'number' && a['duration'] >= 0)),
+  add_media: isBinMedia,
+  add_to_bin: isBinMedia,
+  remove_from_bin: (a) => isText(a['path']),
+  add_bin_cue: (a) => isText(a['path']) && (a['before'] === undefined || a['before'] === null || isText(a['before'])),
+  set_slide_background: (a) => isText(a['itemId']) && isText(a['slideId']) && (a['spec'] === null || isSpec(a['spec'])),
   add_deck: (a) => isText(a['title']) && (a['after'] === null || isText(a['after'])) && Array.isArray(a['pages']) && a['pages'].every(isDeckPage),
   set_item_background: (a) => isText(a['itemId']) && (a['spec'] === null || isSpec(a['spec'])),
   set_default_background: (a) => a['spec'] === null || isSpec(a['spec']),
@@ -157,8 +209,9 @@ export const MEDIA_SHAPES: Record<MediaAction['type'], (action: Record<string, u
  */
 export function pageMayAct(action: unknown, service: Service): boolean {
   if (!isRecord(action)) return true
-  if (action['type'] === 'add_media' || action['type'] === 'add_deck') return false
-  if ((action['type'] !== 'set_default_background' && action['type'] !== 'set_item_background') || !isSpec(action['spec'])) return true
+  if (action['type'] === 'add_media' || action['type'] === 'add_to_bin' || action['type'] === 'add_deck') return false
+  const setsBackground = ['set_default_background', 'set_item_background', 'set_slide_background'].some((type) => type === action['type'])
+  if (!setsBackground || !isSpec(action['spec'])) return true
   const { media } = action['spec']
   return media.type !== 'media' || media.ref.type !== 'file' || referencedPaths(service).has(media.ref.path)
 }
@@ -189,6 +242,43 @@ function transport(video: VideoPlayback, action: MediaAction, now: number, queue
   }
 }
 
+/** What to go back to when the shown slide's own media leaves: the last background that was not itself put on a slide. */
+export function backgroundUnder(state: ShowState): BackgroundSpec | null {
+  const { service } = state
+  const playing = service.layers.find((l) => l.kind === 'background')?.content ?? undefined
+  const onSlide = playing && service.items.some((item) =>
+    (item.kind === 'song' || item.kind === 'text') && item.sections.some((s) => s.slides.some((slide) => sameBackground(slide.background, playing))))
+  return (onSlide ? state.backgroundUnder : playing) ?? null
+}
+
+/** The song background that returns when a song slide with its own media gives way to a cue that brings none. */
+export function returningBackground(service: Service): BackgroundSpec | undefined {
+  const { item, slide } = shown(service)
+  return item?.kind === 'song' && slide?.background ? backgroundFor(service, item) : undefined
+}
+
+/** Puts the shown slide's background on screen when an edit from `before` to `after` changed it. */
+export function followBackground(before: ShowState, after: ShowState): ShowState {
+  const background = shownBackground(after.service)
+  if (sameBackground(shownBackground(before.service), background)) return after
+  const under = backgroundUnder(before)
+  const layers = after.service.layers.map((l) => (l.kind === 'background' ? { ...l, content: background ?? under } : l))
+  return { ...after, service: { ...after.service, layers }, backgroundUnder: under }
+}
+
+/**
+ * The action that puts a dropped file behind a slide, or why it may not go there. The import takes a moment, so a slide
+ * that went live since the drop is refused unless the operator already said yes to changing it live.
+ */
+export function slideDrop({ onAir, service }: ShowState, file: FileRef, itemId: string, slideId: string, confirmed: boolean): MediaAction | string {
+  if (file.kind === 'audio') return AUDIO_ON_SLIDE
+  const { item, slide } = shown(service)
+  if (onAir && !confirmed && item?.id === itemId && slide?.id === slideId) {
+    return 'That slide went live. Drop the file again to change it.'
+  }
+  return { type: 'set_slide_background', itemId, slideId, spec: slideMedia(file, service.defaultBackground) }
+}
+
 /** Applies a media action (already shape-checked). */
 export function applyMedia(state: ShowState, action: Exclude<MediaAction, { type: 'add_deck' }>, now: number): Applied {
   const { service } = state
@@ -207,24 +297,58 @@ export function applyMedia(state: ShowState, action: Exclude<MediaAction, { type
       const item: MediaItem = { kind: 'media', id, title: action.file.name.replace(/\.[^.]+$/, ''), slides: [slide], loop: false }
       return { ok: true, state: { ...state, service: { ...service, items: [...service.items, item] }, selectedItemId: id } }
     }
+    case 'add_to_bin': {
+      const bin = service.mediaBin ?? []
+      if (bin.some((entry) => entry.file.path === action.file.path)) return { ok: true, state }
+      return { ok: true, state: { ...state, service: { ...service, mediaBin: [...bin, { file: action.file, duration: action.duration }] } } }
+    }
+    case 'remove_from_bin': {
+      const entry = mediaOf(service).find((m) => m.file.path === action.path)
+      if (!entry) return fail('That media is not in the bin.')
+      if (entry.used) return fail('The service uses that media. Take it off its slides and cues first.')
+      const { mediaBin = [], ...rest } = service
+      const left = mediaBin.filter((m) => m.file.path !== action.path)
+      return { ok: true, state: { ...state, service: left.length ? { ...rest, mediaBin: left } : rest } }
+    }
+    case 'add_bin_cue': {
+      const entry = mediaOf(service).find((m) => m.file.path === action.path)
+      if (!entry) return fail('That media is not in the bin.')
+      if (entry.file.kind !== 'image' && !entry.duration) return fail('Add this file again with Add media to use it as a cue.')
+      const added = applyMedia(state, { type: 'add_media', file: entry.file, duration: entry.duration }, now)
+      const at = service.items.findIndex((i) => i.id === action.before)
+      if (!added.ok || at < 0) return added
+      const cue = added.state.service.items.slice(-1)
+      const items = [...service.items.slice(0, at), ...cue, ...service.items.slice(at)]
+      return { ok: true, state: { ...added.state, service: { ...added.state.service, items } } }
+    }
+    case 'set_slide_background': {
+      const item = service.items.find((i) => i.id === action.itemId)
+      if (!item || (item.kind !== 'song' && item.kind !== 'text') || !textSlide(item, action.slideId)) return fail('Choose a slide with words.')
+      const { spec } = action
+      const change = (slide: Slide): Slide => {
+        if (slide.id !== action.slideId) return slide
+        const { background: _old, ...rest } = slide
+        return spec ? { ...rest, background: spec } : rest
+      }
+      const updated = { ...item, sections: item.sections.map((s) => ({ ...s, slides: s.slides.map(change) })) }
+      const next = { ...service, items: service.items.map((i) => (i === item ? updated : i)) }
+      return { ok: true, state: followBackground(state, { ...state, service: next, changedAt: now }) }
+    }
     case 'set_item_background': {
       const song = service.items.find(i => i.id === action.itemId)
       if (song?.kind !== 'song') return fail('Choose a song.')
       const { background: _old, ...rest } = song
       const updated = action.spec ? { ...rest, background: action.spec } : rest
       const items = service.items.map(i => i === song ? updated : i)
-      const layers = service.layers.map(layer =>
-        layer.kind === 'background' && service.live.itemId === song.id
-          ? { ...layer, content: action.spec ?? service.defaultBackground ?? THEME_BACKGROUND }
-          : layer)
-      return { ok: true, state: { ...state, service: { ...service, items, layers }, changedAt: now } }
+      return { ok: true, state: followBackground(state, { ...state, service: { ...service, items }, changedAt: now }) }
     }
     case 'set_default_background': {
       const { defaultBackground: _old, ...rest } = service
       const next: Service = action.spec ? { ...rest, defaultBackground: action.spec } : rest
       // The screens follow when the live song uses the default, or when nothing is live yet (A2 §10.1).
       const live = service.items.find((i) => i.id === service.live.itemId)
-      const follows = !live || (live.kind === 'song' && !live.background)
+      const { slide } = shown(service)
+      const follows = !live || (live.kind === 'song' && !live.background && !slide?.background)
       const layers = follows
         ? next.layers.map((l) => (l.kind === 'background' ? { ...l, content: action.spec ?? (live ? THEME_BACKGROUND : null) } : l))
         : next.layers

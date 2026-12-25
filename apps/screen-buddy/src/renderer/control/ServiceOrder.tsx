@@ -9,6 +9,7 @@ import { useSongImport } from './SongImport'
 import { ScripturePicker } from './ScripturePicker'
 import { act, Popover } from './parts'
 import { warn } from '../../shared/warn'
+import { draggedMedia } from './media-drag'
 
 const reveal = (node: HTMLButtonElement | null) => node?.scrollIntoView({ block: 'nearest' })
 
@@ -72,7 +73,12 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
         setRename(null)
         if (scope) void send({ ...rename, scope })
       }} />}
-      <div className="order-list" role="tablist" aria-label="Service items" aria-orientation="vertical">
+      <div className="order-list" role="tablist" aria-label="Service items" aria-orientation="vertical"
+        onDragOver={event => event.preventDefault()}
+        onDrop={event => {
+          const path = draggedMedia(event.dataTransfer)
+          if (path) void send({ type: 'add_bin_cue', path })
+        }}>
         {view.items.map(i => (
           <button key={i.id} ref={i.id === item?.id ? reveal : null} type="button" role="tab" className="service-tab" draggable
             aria-selected={i.id === item?.id} data-live={view.onAir && view.live?.itemId === i.id}
@@ -81,6 +87,12 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
             onDragOver={event => event.preventDefault()}
             onDrop={event => {
               event.preventDefault()
+              const path = draggedMedia(event.dataTransfer)
+              if (path) {
+                event.stopPropagation()
+                void send({ type: 'add_bin_cue', path, before: i.id })
+                return
+              }
               const id = event.dataTransfer.getData('application/x-screen-buddy-item')
               const from = view.items.findIndex(entry => entry.id === id)
               const to = view.items.indexOf(i)

@@ -9,11 +9,25 @@ export interface FileRef {
   name: string
 }
 
+/** A file in the service's media bin, with its length from the import probe (null for a picture). */
+export interface BinMedia {
+  file: FileRef
+  duration: number | null
+}
+
 /** A background (Q-W): a media file or built-in, or a plain color, darkened by `dim` (0..0.8). */
 export interface BackgroundSpec {
   media: { type: 'media'; ref: { type: 'builtin'; id: 'aurora' } | FileRef } | { type: 'color'; value: string }
   dim: number
 }
+
+export const AUDIO_ON_SLIDE = "Sound can't go on a slide. Drag it into the service order instead."
+
+/** Media as a slide's background, dimmed like the background for all songs so the words stay readable. */
+export const slideMedia = (file: FileRef, standard: BackgroundSpec | undefined): BackgroundSpec => ({
+  media: { type: 'media', ref: file },
+  dim: standard?.dim ?? 0,
+})
 
 export const VIDEO_ENDS = { hold: 'Hold last frame', loop: 'Loop', clear: 'Clear slide', advance: 'Next cue' }
 export type VideoEnd = keyof typeof VIDEO_ENDS
@@ -70,6 +84,11 @@ export type VideoClock = { playing: true; startAt: number; loop?: boolean } | { 
 /** Actions on media (catalog names from A2 §13 and A3 §10). */
 export type MediaAction =
   | { type: 'add_media'; file: FileRef; duration: number | null }
+  | { type: 'add_to_bin'; file: FileRef; duration: number | null }
+  | { type: 'remove_from_bin'; path: string }
+  /** Adds media the service already has as a cue, before the item `before` (null or absent: at the end). */
+  | { type: 'add_bin_cue'; path: string; before?: string | null }
+  | { type: 'set_slide_background'; itemId: string; slideId: string; spec: BackgroundSpec | null }
   /** A finished PDF deck, one picture per page. `after` null: the end of the service. */
   | { type: 'add_deck'; title: string; pages: { page: number; file: FileRef }[]; after: string | null }
   | { type: 'set_default_background'; spec: BackgroundSpec | null }

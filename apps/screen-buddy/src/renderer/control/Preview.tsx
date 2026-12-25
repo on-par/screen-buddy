@@ -12,7 +12,7 @@ const mounted = new Set<() => void>()
 const compositor = createCompositor(document.createElement('canvas'), true, media, () => {
   for (const draw of mounted) draw()
 })
-const animated = new Set<{ canvas: HTMLCanvasElement; snapshot: Snapshot }>()
+const animated = new Set<{ canvas: HTMLCanvasElement; snapshot: Snapshot; visible: boolean }>()
 /** Snapshots whose media must stay loaded: mounted previews, plus the live video for the transport. */
 export const mediaUsers = new Set<{ snapshot: Snapshot }>()
 const hasFile = (snapshot: Snapshot): boolean =>
@@ -45,7 +45,7 @@ function paint(canvas: HTMLCanvasElement, snapshot: Snapshot, seconds: number): 
 setInterval(() => {
   updateMedia()
   const seconds = performance.now() / 1000
-  for (const entry of animated) paint(entry.canvas, entry.snapshot, seconds)
+  for (const entry of animated) if (entry.visible) paint(entry.canvas, entry.snapshot, seconds)
 }, 1000 / 15)
 
 export function Preview({ snapshot, animate = false, label }: { snapshot: Snapshot; animate?: boolean; label: string }) {
@@ -56,12 +56,20 @@ export function Preview({ snapshot, animate = false, label }: { snapshot: Snapsh
     if (!canvas) return undefined
     const entry = {
       canvas,
+      // A long sermon has hundreds of slides: only the ones in sight are drawn.
+      visible: false,
       get snapshot() { return animate ? picture.current(snapshot, Date.now()) : snapshot },
     }
     const ticking = snapshot.layers.some((l) => l.kind === 'overlay' && l.overlay.type !== 'message')
     const moving = (animate && (snapshot.transition.kind === 'fade' || Boolean(snapshot.stage) || snapshot.layers.some((l) => l.kind === 'background'))) || hasFile(snapshot) || ticking
-    const draw = () => paint(canvas, entry.snapshot, moving ? performance.now() / 1000 : STILL_SECONDS)
-    draw()
+    const draw = () => {
+      if (entry.visible) paint(canvas, entry.snapshot, moving ? performance.now() / 1000 : STILL_SECONDS)
+    }
+    const sight = new IntersectionObserver((changes) => {
+      entry.visible = changes.at(-1)?.isIntersecting === true
+      draw()
+    }, { rootMargin: '200px' })
+    sight.observe(canvas)
     mounted.add(draw)
     const resize = new ResizeObserver(draw)
     resize.observe(canvas)
@@ -70,6 +78,7 @@ export function Preview({ snapshot, animate = false, label }: { snapshot: Snapsh
     mediaUsers.add(entry)
     return () => {
       resize.disconnect()
+      sight.disconnect()
       mounted.delete(draw)
       animated.delete(entry)
       mediaUsers.delete(entry)

@@ -358,7 +358,7 @@ describe('editing slides on the fly', () => {
     expect(words(show)).toEqual(['a', 'w', 'x', 'y', 'z', 'c', 'd', 'b', 'w', 'x', 'y', 'z', 'c', 'd'])
     expect(onScreen()?.lines).toEqual(['c'])
     expect(show.view().live).toEqual({ itemId: 'song-1', cueIndex: 12 })
-    expect(show.view().onScreenSlide).toBe('song-1-s2-1')
+    expect(show.view().onScreen?.slideId ?? null).toBe('song-1-s2-1')
     expect(new Set(show.view().items[0]?.sections[1]?.slides.map((s) => s.id)).size).toBe(6)
 
     // An edit elsewhere in the live song can be undone while it is on screen.
@@ -385,7 +385,7 @@ describe('editing slides on the fly', () => {
     ok({ type: 'end_show' }, edit('song-1-s2', []))
     expect(words(show)).toEqual(['b'])
     expect(show.view().live).toBeNull()
-    expect(show.view().onScreenSlide).toBeNull()
+    expect(show.view().onScreen?.slideId ?? null).toBeNull()
     ok({ type: 'go_live' })
     expect(onScreen()).toBeUndefined()
     expect(show.act(edit('song-1-s3', []))).toEqual({ ok: false, error: 'Keep at least one slide.' })
@@ -478,7 +478,7 @@ describe('editing slides on the fly', () => {
     const { show, ok, onScreen } = setUp()
     ok(addScreen, paste('Verse 1\na\n\nVerse 2\nb', 'Song', 1), edit('song-1-s1', [{ id: 'song-1-s1-1', lines: ['a'] }, { lines: ['new'] }]))
     ok({ type: 'go_to_cue', itemId: 'song-1', cueIndex: 1 }, { type: 'undo' })
-    expect(show.view().onScreenSlide).toBeNull()
+    expect(show.view().onScreen?.slideId ?? null).toBeNull()
     ok({ type: 'go_live' }, edit('song-1-s2', [{ id: 'song-1-s2-1', lines: ['B'] }]))
     // A new slide may get the id of the undone one; it does not go on air by itself.
     ok(edit('song-1-s1', [{ id: 'song-1-s1-1', lines: ['a'] }, { lines: ['other'] }]))
