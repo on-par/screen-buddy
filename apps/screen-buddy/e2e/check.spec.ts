@@ -112,6 +112,8 @@ test('Go Live asks once per show when something needs a look, and never when the
   await reminder.getByRole('button', { name: 'Check service' }).click()
   const panel = control.getByRole('complementary', { name: 'Side panel' })
   await expect(panel).toBeVisible()
+  // It never covers Show's slides or their buttons.
+  await control.getByRole('button', { name: 'Media', exact: true }).click({ trial: true })
   await expect(reminder).toHaveCount(0)
   // Asked once: now it goes live.
   await goLive.click()

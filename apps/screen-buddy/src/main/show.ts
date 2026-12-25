@@ -978,7 +978,7 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
       const updated = withItem(next, liveAfterReorder(state.service.live, item, next))
       const service = setLayer(updated.service, 'slide', (l) =>
         l.kind === 'slide' && l.content?.slideId === action.slideId ? { ...l, content: null } : l)
-      return { ok: true, state: { ...updated, service } }
+      return { ok: true, state: followBackground(state, { ...updated, service }) }
     }
     case 'edit_slides': {
       if (item.kind !== 'song' && item.kind !== 'text') return fail('Only songs and text have slides to edit.')

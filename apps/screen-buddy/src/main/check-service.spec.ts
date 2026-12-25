@@ -6,7 +6,7 @@ import { blocking, firstFixes, type Finding, type FitQuestion, type MediaCheck }
 import { fileRef } from '../shared/media'
 import type { Action, DisplayInfo, Item, Service, Slide } from '../shared/model'
 import { CHECK_DELAY_MS, serviceCheck, type CheckPorts } from './check-service'
-import { checkMedia } from './media/check-service'
+import { checkMedia, mediaFiles } from './media/check-service'
 import { findingsOf } from './check-rules'
 import { bundledDictionary } from './dictionaries'
 import { FakeDisplays } from './fake-displays'
@@ -53,7 +53,11 @@ function setUp(items: Item[] = [], more: Partial<Service> = {}, load = bundledDi
   const ports: CheckPorts = {
     media: async (decode) => {
       if (decode && player.slow) await new Promise<void>((resolve) => { player.done = resolve })
-      const files = show.state().service.items.flatMap((i) => (i.kind === 'media' ? i.slides.map((s) => ({ file: s.content.media, uses: [i.title], itemId: i.id })) : []))
+      const { items: inService, mediaBin = [] } = show.state().service
+      const files = [
+        ...inService.flatMap((i) => (i.kind === 'media' ? i.slides.map((s) => ({ file: s.content.media, uses: [i.title], itemId: i.id })) : [])),
+        ...mediaBin.map(({ file }) => ({ file, uses: ['Media bin'] })),
+      ]
       return files.map((f) => ({ ...f, status: disk.status ?? (decode && !show.state().onAir ? (disk.unplayable ? 'unsupported' as const : 'ready' as const) : 'available' as const) }))
     },
     tooLong: (slides) => measure.ask(slides),
@@ -152,6 +156,19 @@ describe('Check service rules (12.5, AC 78)', () => {
       ['countdown_no_time', 'fix', 'Doors', 'countdown-1'],
       ['countdown_no_time', 'fix', 'Start', 'countdown-2'],
     ])
+  })
+
+  it('a slide with no words but its own picture is not empty', async () => {
+    const picture: Slide = { ...slide('a', ''), background: { media: { type: 'media', ref: fileRef('/media/sunrise.png') }, dim: 0 } }
+    const { ok, pass } = setUp([song('song-1', 'Grace', [picture, slide('b', 'Grace')])])
+    ok(MAIN)
+    expect(await pass()).toEqual([])
+  })
+
+  it('missing media on a slide goes to its item', () => {
+    const ref = fileRef('/media/sunrise.png')
+    const service = { ...emptyService(), items: [song('song-1', 'Grace', [{ ...slide('a', 'Grace'), background: { media: { type: 'media', ref }, dim: 0 } }])], mediaBin: [{ file: ref, duration: null }] }
+    expect(mediaFiles(service)).toMatchObject([{ file: ref, uses: ['Grace'], itemId: 'song-1' }])
   })
 
   it('names a screen that lost its display until it is back', async () => {
@@ -254,6 +271,17 @@ describe('keeping the counts right (AC 79)', () => {
     ok({ type: 'rename_item', itemId: 'media-1', title: 'Opening' })
     await settle()
     expect(check.view().findings).toMatchObject([{ location: 'a.mp4 · Opening' }])
+  })
+
+  it('a missing file taken out of the media bin leaves the list by itself', async () => {
+    const { ok, check, disk, settle } = setUp()
+    disk.status = 'missing'
+    ok(MAIN, { type: 'add_to_bin', file: fileRef('/media/a.mp4'), duration: 9 })
+    await settle()
+    expect(check.view().findings).toMatchObject([{ kind: 'media_missing', location: 'a.mp4 · Media bin' }])
+    ok({ type: 'remove_from_bin', path: '/media/a.mp4' })
+    await settle()
+    expect(check.view().findings).toEqual([])
   })
 
   it('checks previously untried media when the show ends', async () => {
@@ -518,6 +546,18 @@ describe('quick fixes (AC 80)', () => {
     ok({ type: 'delete_slide', itemId: 'song-2', slideId: 'c' })
     expect(show.state().service.items[1]).toMatchObject({ sections: [], arrangement: [] })
     expect(show.act({ type: 'delete_slide', itemId: 'song-2', slideId: 'c' })).toMatchObject({ ok: false })
+  })
+
+  it('off air, deleting the showing slide takes its own picture off the Background layer too', () => {
+    const picture = { media: { type: 'media' as const, ref: fileRef('/media/sunrise.png') }, dim: 0 }
+    const { ok, show } = setUp([song('song-1', 'Grace', [slide('a', 'Grace'), slide('b', '')])])
+    const background = () => show.state().service.layers.find((l) => l.kind === 'background')?.content
+    ok(MAIN, { type: 'go_to_cue', itemId: 'song-1', cueIndex: 0 })
+    const before = background()
+    ok({ type: 'set_slide_background', itemId: 'song-1', slideId: 'b', spec: picture }, { type: 'go_to_cue', itemId: 'song-1', cueIndex: 1 })
+    expect(background()).toEqual(picture)
+    ok({ type: 'delete_slide', itemId: 'song-1', slideId: 'b' })
+    expect(background()).toEqual(before)
   })
 
   it('keeps the live cue on its slide, and refuses while that item is on air', () => {
