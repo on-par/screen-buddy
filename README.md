@@ -56,6 +56,23 @@ A macro runs several actions in order with one press, such as fading the music, 
 - **Edit → Recent runs** shows what ran, what was skipped and why.
 - Macros are saved in the service file, so a template brings its macros along. They can't start or end the show.
 
+## Schedule
+
+Set up a Sunday once: announcements at 8:30, a countdown at 8:55, the welcome slide ready at 9:00.
+
+1. In Show, choose **Schedule** at the bottom. Choose what to do (show an item, get an item ready, start a timer or run a macro), a time, and the days it repeats or one date.
+2. Choose **Rehearse** to go through a day now, step by step. It runs on a copy: the live screens never change.
+3. On the day, open the service, press **Go Live** and turn **Auto** on. Auto is off each time a service opens.
+
+- The bottom line shows the next action and how long until it runs. **Skip** leaves it out this one time; the action's page in **Schedule** can put it back. Turning **Auto** off stops everything at once, a waiting macro included.
+- **Get an item ready** selects it without changing the screens. Your next press of Space shows it.
+- The schedule can't start or end the show, and it needs no internet. Screen Buddy has to be open, with the Mac awake. While Auto is on and something is coming up, Screen Buddy keeps the Mac from falling asleep by itself.
+- Something missed, because the Mac slept or the service was closed, is reported and never made up for later. Nothing runs twice, even after a restart or when the clock goes back.
+- Two actions at the same time run in the order listed. While a macro waits, a scheduled action is skipped, and the list warns about it ahead of time.
+- When clocks change: a time that comes twice runs the first time, and a time that is jumped over runs that much later (2:30 becomes 3:30).
+- **More options** has a last day, dates to skip, and a time zone. Without one, times follow the Mac's own clock.
+- **History** shows what ran, what was skipped, missed or failed, and why. It stays on this Mac. The schedule itself is saved in the service, so templates bring it along.
+
 ## Check spelling and the service
 
 - Words on slides, titles, lower thirds, messages and pasted notes are checked as you type. Right-click an underlined word for suggestions, **Ignore**, **Ignore in this service** or **Add to dictionary**. ⌘; goes to the next one. Spelling is checked on this Mac only, and nothing changes by itself.
@@ -166,6 +183,7 @@ The adapter trusts the supplied certificate and forwards commands in order. Turn
 - Use `set_lower_third`, `set_message`, `set_clock` or `start_countdown`. The operator can also choose **Lower third** or **Overlay** in the Layers dock.
 - Use `set_stage_message` with `text` and `seconds` (0 keeps it up) for a private line on Stage screens, and `clear_stage_message` to remove it.
 - Use `list_macros` to see macros, their steps and recent runs, `preview_macro` to try one without changing anything, `run_macro` to run it and `stop_macro` to drop the steps left. Only the operator can turn **Auto** on.
+- Use `list_schedule` to see scheduled actions, `preview_schedule` to rehearse the next day that has any, and `skip_scheduled_action` to leave one date out or put it back.
 - Use `set_stream_running` with a Stream screen's `screenId` from `list_screens` and a boolean `running` to stop or start only the livestream output.
 - Use `clear_layer` and `restore_layer` with a `layer` of `background`, `slide`, `lowerThird` or `overlay`. `clear_all` hides every layer while leaving the show running.
 

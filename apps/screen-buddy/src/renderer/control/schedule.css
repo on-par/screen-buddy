@@ -1,0 +1,27 @@
+/* The schedule: what is coming up, in Show's status line, and its editor. The rest of its look is macros.css. */
+.schedule { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.schedule .btn { flex: none; }
+.schedule [data-on='true'] { color: var(--color-ok); }
+:is(.schedule, .schedule-editor) .what { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
+:is(.schedule, .schedule-editor) .what > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.schedule, .schedule-editor) small { color: var(--color-mute); font: var(--type-small); font-variant-numeric: tabular-nums; }
+.schedule-editor small.warn-text { color: var(--color-warn); white-space: normal; }
+.schedule-editor > header .buttons { display: flex; gap: 8px; }
+.schedule-editor .macro-body { grid-template-columns: 240px minmax(0, 1fr); }
+.schedule-editor .macro-body nav .btn { height: auto; min-height: 36px; padding: 6px 10px; }
+.schedule-editor .macro-form { display: flex; flex-direction: column; gap: 12px; }
+.schedule-editor .macro-top label { flex: 1; min-width: 0; }
+.next-time { display: flex; align-items: center; gap: 12px; }
+.schedule-editor input { color-scheme: dark; }
+.weekdays, .skipped { display: flex; flex-wrap: wrap; gap: 4px; }
+.weekdays .btn { flex: 1; padding: 0; }
+.weekdays [aria-pressed='true'], .rehearsal [aria-pressed='true'] { background: var(--color-selected); color: var(--color-accent-text); }
+.more-options summary { cursor: pointer; }
+.more-options > div { margin-top: 10px; }
+.rehearsal { display: flex; flex-direction: column; gap: 12px; }
+.rehearsal figure { margin: 0; }
+.rehearsal canvas { display: block; width: min(100%, 440px); height: auto; aspect-ratio: 16 / 9; margin: 0 auto; border-radius: var(--radius-preview); }
+.rehearsal figcaption { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 8px; }
+.rehearsal ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.rehearsal li .btn { width: 100%; height: auto; min-height: 34px; padding: 6px 10px; justify-content: flex-start; gap: 12px; }
+.rehearsal .time { flex: none; width: 72px; text-align: left; font-variant-numeric: tabular-nums; }

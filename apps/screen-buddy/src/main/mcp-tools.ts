@@ -102,6 +102,12 @@ export const tools = [
   tool('preview_macro', 'Work out what a macro would do now, step by step, and what Full screens would show at the end. Changes nothing.', true, { macroId }),
   tool('run_macro', 'Run a macro now, including on live outputs. Its steps cannot start or end the show. If it has waits, this returns at the first one: follow it with list_macros.', false, { macroId }),
   tool('stop_macro', 'Cancel the steps a waiting macro has left. Steps that already ran stay.', false),
+  tool('list_schedule', 'List this service’s scheduled actions, soonest first, with their next time, conflicts and problems, whether they may run by themselves (Auto), and how the latest ones went.', true),
+  tool('preview_schedule', 'Run the next scheduled day on a copy of the show by a clock of its own: each action, how it goes, and what Full screens would show. Changes nothing.', true),
+  tool('skip_scheduled_action', 'Leave out one date of a scheduled action, or put it back with skip false. Only the operator can turn Auto on or change the schedule itself.', false, {
+    scheduleId: { type: 'string', minLength: 1, description: 'Schedule ID from list_schedule.' },
+    date: { type: 'string', pattern: '^\\d{4}-\\d\\d-\\d\\d$', description: 'The date from list_schedule, such as 2026-12-27.' }, skip: { type: 'boolean' },
+  }),
   tool('clear_layer', 'Hide one layer immediately, including on live outputs.', false, { layer }),
   tool('restore_layer', 'Show a cleared layer immediately, including on live outputs.', false, { layer }),
   tool('clear_all', 'Hide all layers immediately, including on live outputs. The show stays running.', false),
@@ -231,6 +237,22 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
       const { steps, ok, snapshot } = rehearsal
       return success({ ok, steps, fullScreens: drawn(snapshot).layers.map(withoutPath) })
     }
+    case 'list_schedule': {
+      const { schedule, scheduleLog, macrosArmed } = show.view()
+      return success({
+        automatic: macrosArmed,
+        scheduled: schedule.map(({ id, name, when, next, problem, conflict }) => ({
+          scheduleId: id, name, when, next: next && { date: next.date, at: new Date(next.at).toISOString(), skipped: next.skipped }, ...(problem && { problem }), ...(conflict && { conflict }),
+        })),
+        recent: scheduleLog.map(({ name, at, status, detail }) => ({ name, at: new Date(at).toISOString(), status, ...(detail && { detail }) })),
+      })
+    }
+    case 'preview_schedule': {
+      const { date, steps } = show.rehearseDay(null)
+      return success({ date, steps: steps.map(({ snapshot, at, ...step }) => ({ at: new Date(at).toISOString(), ...step, fullScreens: drawn(snapshot).layers.map(withoutPath) })) })
+    }
+    case 'skip_scheduled_action':
+      return act({ ...args, type: 'skip_scheduled' })
     case 'control_media':
       return act({ type: String(args.command) + '_video' })
     case 'control_music':

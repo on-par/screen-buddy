@@ -21,7 +21,7 @@ export interface Opened {
 
 /** Why a file can't be opened: what the operator reads, and a short code for the warn line. */
 export interface OpenError {
-  code: 'READ_FAILED' | 'BAD_JSON' | 'NEWER_VERSION' | 'BAD_VERSION' | 'BAD_SERVICE' | 'BAD_STYLE' | 'BAD_LAYERS' | 'BAD_MACROS'
+  code: 'READ_FAILED' | 'BAD_JSON' | 'NEWER_VERSION' | 'BAD_VERSION' | 'BAD_SERVICE' | 'BAD_STYLE' | 'BAD_LAYERS' | 'BAD_MACROS' | 'BAD_SCHEDULE'
   error: string
   detail: string
 }
@@ -36,6 +36,7 @@ const DETAIL: Record<OpenError['code'], string> = {
   BAD_STYLE: 'Its lyric style or background is not valid.',
   BAD_LAYERS: 'Its layers or live cue are not valid.',
   BAD_MACROS: 'Its macros are not valid.',
+  BAD_SCHEDULE: 'Its schedule is not valid.',
 }
 
 export function openError(code: OpenError['code']): OpenError {
@@ -124,7 +125,7 @@ export function parseFile(text: string, path: string): Opened | OpenError {
   const read = mapPaths(data, (p) => fromStored(p, folder))
   if (!isRecord(read)) return openError('BAD_SERVICE')
   const saved = savedFrom({ version: 1, service: read })
-  if (typeof saved === 'string') return openError(saved === 'BAD_STYLE' || saved === 'BAD_MACROS' ? saved : 'BAD_SERVICE')
+  if (typeof saved === 'string') return openError(saved === 'BAD_STYLE' || saved === 'BAD_MACROS' || saved === 'BAD_SCHEDULE' ? saved : 'BAD_SERVICE')
   const { items } = saved.service
   const { id, layers, live } = read
   if (typeof id !== 'string') return openError('BAD_SERVICE')

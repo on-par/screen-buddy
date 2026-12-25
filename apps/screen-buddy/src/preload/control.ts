@@ -13,6 +13,7 @@ import type { NotesDoc } from '../shared/notes'
 import type { SongFiles } from '../shared/song-import'
 import type { Passage } from '../shared/passage'
 import type { MacroInput, MacroRehearsal } from '../shared/macro'
+import type { ScheduleRehearsal } from '../shared/schedule'
 
 type NotesRead = { ok: true; doc: NotesDoc } | { ok: false; error: string }
 
@@ -91,6 +92,12 @@ contextBridge.exposeInMainWorld('scripture', {
 contextBridge.exposeInMainWorld('macros', {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   rehearse: (macro: MacroInput): Promise<MacroRehearsal | null> => ipcRenderer.invoke('macros:rehearse', macro) as Promise<MacroRehearsal | null>,
+})
+
+// The schedule: one day of it, run on a copy of the show in main.
+contextBridge.exposeInMainWorld('schedule', {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  rehearse: (date: string | null): Promise<ScheduleRehearsal | null> => ipcRenderer.invoke('schedule:rehearse', date) as Promise<ScheduleRehearsal | null>,
 })
 
 // The service file: the page asks, main shows the native pickers and writes (13.11). Answers to the control window's questions go back by id.

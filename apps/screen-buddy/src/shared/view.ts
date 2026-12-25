@@ -6,6 +6,7 @@ import type { StreamFields } from './stream'
 import type { LyricStyle } from './style'
 import type { NotesDoc } from './notes'
 import type { Macro, MacroRecord } from './macro'
+import type { Occurrence, ScheduledEvent, ScheduleRecord } from './schedule'
 
 // What the main process sends the control window: everything it renders, already worked out.
 
@@ -109,6 +110,22 @@ export interface MacroView extends Macro {
   triggerProblem?: string
 }
 
+/** A scheduled action as the control window lists it. */
+export interface ScheduledView extends ScheduledEvent {
+  /** What it runs, in words. */
+  name: string
+  /** "Sundays at 8:30 AM". */
+  when: string
+  /** The next time it comes up, skipped or not; null when it never will again. */
+  next: (Occurrence & { skipped: boolean }) | null
+  /** When `next` is skipped: the time after it that is not. */
+  following: number | null
+  /** Why it can't run as things are. */
+  problem?: string
+  /** What another scheduled action does to it. */
+  conflict?: string
+}
+
 /** One file in the media bin. `used`: something in the service shows or plays it. */
 export interface MediaView extends BinMedia {
   used: boolean
@@ -118,10 +135,14 @@ export interface ControlView {
   macros: MacroView[]
   /** The macro waiting to go on, and its next step. */
   macroRun: { macroId: string; name: string; resumeAt: number; next: string } | null
-  /** Whether macros may start by themselves. */
+  /** Auto: whether macros and scheduled actions may start by themselves. */
   macrosArmed: boolean
   /** The latest runs, newest first. */
   macroLog: MacroRecord[]
+  /** Scheduled actions, soonest first. */
+  schedule: ScheduledView[]
+  /** How the latest ones went, newest first. */
+  scheduleLog: ScheduleRecord[]
   /** Every media file the service has: its bin, then files used without being in the bin, except PDF deck pages. */
   media: MediaView[]
   ask: AskView | null

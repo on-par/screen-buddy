@@ -2,6 +2,7 @@ import type { LyricStyle, ResolvedStyle } from './style'
 import type { Hold } from './hold'
 import type { StageFields } from './stage'
 import type { Macro, MacroInput } from './macro'
+import type { ScheduledEvent, ScheduleInput } from './schedule'
 import type { Band, StreamFields } from './stream'
 import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
 import type { SpellingFix } from './check-service'
@@ -138,6 +139,8 @@ export interface Service {
   ignoredWords?: string[]
   /** Actions to run together (issue 20). */
   macros?: Macro[]
+  /** Actions that run at a set time (issue 21), only while Auto is on. */
+  schedule?: ScheduledEvent[]
   /** Media kept ready for this service, whether or not anything uses it yet. */
   mediaBin?: BinMedia[]
 }
@@ -272,8 +275,13 @@ export type Action =
   | { type: 'run_macro'; macroId: string }
   /** Drops the steps a waiting macro has left. */
   | { type: 'stop_macro' }
-  /** Lets macros start by themselves, or stops them all. */
+  /** Auto: lets macros and scheduled actions start by themselves, or stops them all. */
   | { type: 'arm_macros'; armed: boolean }
+  /** Adds a scheduled action, or changes the one with `scheduleId`. */
+  | { type: 'save_scheduled'; scheduleId?: string; event: ScheduleInput }
+  | { type: 'delete_scheduled'; scheduleId: string }
+  /** Leaves out one date of a scheduled action, or puts it back. */
+  | { type: 'skip_scheduled'; scheduleId: string; date: string; skip: boolean }
   | MediaAction
 
 /** Where a style edit is written (A1 5, Q-V): a song, the service, or all songs on this Mac. */

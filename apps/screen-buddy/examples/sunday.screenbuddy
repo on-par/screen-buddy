@@ -251,5 +251,51 @@
         }
       ]
     }
+  ],
+  "schedule": [
+    {
+      "id": "event-1798362000000",
+      "run": {
+        "do": "show_item",
+        "itemId": "media-4"
+      },
+      "time": "08:30",
+      "repeat": {
+        "weekdays": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "event-1798362000001",
+      "run": {
+        "do": "start_timer",
+        "itemId": "countdown-1"
+      },
+      "time": "08:55",
+      "repeat": {
+        "weekdays": [
+          0
+        ]
+      },
+      "skip": [
+        "2027-04-04"
+      ]
+    },
+    {
+      "id": "event-1798362000002",
+      "run": {
+        "do": "macro",
+        "macroId": "macro-1"
+      },
+      "time": "09:00",
+      "timeZone": "America/Chicago",
+      "repeat": {
+        "weekdays": [
+          0
+        ],
+        "until": "2027-06-27"
+      }
+    }
   ]
 }
