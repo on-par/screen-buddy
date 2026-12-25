@@ -12,6 +12,7 @@ const projector: DisplayInfo = { id: '2', label: 'Projector', bounds: { x: 1512,
 const LOOP: FileRef = { type: 'file', path: '/media/loop.mp4', kind: 'video', name: 'loop.mp4' }
 const PICTURE: FileRef = { type: 'file', path: '/media/welcome.png', kind: 'image', name: 'welcome.png' }
 const CLIP: FileRef = { type: 'file', path: '/media/announce.mp4', kind: 'video', name: 'announce.mp4' }
+const page = (n: number): FileRef => ({ type: 'file', path: `/deck/${n}.png`, kind: 'image', name: `${n}.png` })
 const loopSpec: BackgroundSpec = { media: { type: 'media', ref: LOOP }, dim: 0.2 }
 
 const slide = (id: string, ...lines: string[]) => ({ id, content: { type: 'text' as const, lines }, edited: false })
@@ -532,6 +533,16 @@ describe('the media bin', () => {
     expect(files(show)).toEqual([['welcome.png', null, true]])
     ok({ type: 'set_slide_background', itemId: 'hymn', slideId: 'hymn-1', spec: null }, { type: 'remove_from_bin', path: PICTURE.path })
     expect(show.state().service).not.toHaveProperty('mediaBin')
+  })
+
+  it('leaves out the pages of a PDF deck, which still play, unless one is used elsewhere too', () => {
+    const { ok, show } = setUp()
+    ok({ type: 'add_to_bin', file: PICTURE, duration: null },
+      { type: 'add_deck', title: 'Grace', after: null, pages: [{ page: 1, file: page(1) }, { page: 2, file: page(2) }] })
+    expect(files(show)).toEqual([['welcome.png', null, false]])
+    expect([...referencedPaths(show.state().service)]).toEqual([PICTURE.path, page(1).path, page(2).path])
+    ok({ type: 'set_slide_background', itemId: 'hymn', slideId: 'hymn-1', spec: { media: { type: 'media', ref: page(2) }, dim: 0 } })
+    expect(show.view().media.map((m) => [m.file.path, m.used])).toEqual([[PICTURE.path, false], [page(2).path, true]])
   })
 
   it('lists a file once when another is relinked to it', () => {
