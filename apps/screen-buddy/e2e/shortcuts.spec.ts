@@ -128,6 +128,23 @@ test('the listed service and panel keys do what the list says', async () => {
   await expect(control.getByRole('tablist', { name: 'Service items' }).getByRole('tab')).toHaveCount(0)
 })
 
+test('F2 pressed the moment the slide is cleared brings it back', async () => {
+  launched = await fresh()
+  const { control } = launched
+  await expect(slideLayer(control)).toHaveAttribute('data-state', 'filled')
+  // Pressed from inside the page, as soon as the layer is drawn cleared: faster than Playwright can.
+  await control.evaluate(`{
+    const layer = document.querySelector('[aria-label="Slide layer"]')
+    window.states = []
+    new MutationObserver(() => {
+      states.push(layer.dataset.state)
+      if (states.length === 1) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', code: 'F2' }))
+    }).observe(layer, { attributes: true, attributeFilter: ['data-state'] })
+  }`)
+  await control.keyboard.press('Escape')
+  await expect.poll(() => control.evaluate<string[]>('states')).toEqual(['cleared', 'filled'])
+})
+
 test('Space and the arrows keep moving slides after the transition is changed, and a closed panel gives focus back', async () => {
   launched = await fresh()
   const { control } = launched

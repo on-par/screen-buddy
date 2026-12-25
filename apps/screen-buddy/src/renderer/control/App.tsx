@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { keyAction } from '../../shared/keys'
 import { hint } from '../../shared/shortcuts'
 import type { LinesPerSlide } from '../../shared/lyrics'
@@ -317,7 +317,8 @@ export function App() {
     return () => window.removeEventListener('keydown', onPanelKey)
   }, [openCheck])
 
-  useEffect(() => {
+  // A layout effect, so a key always acts on the show as drawn: F2 right after a clear must restore, not clear again.
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!view || event.repeat) return
       // ⌘⇧I opens Import notes anywhere (spec 9.1).

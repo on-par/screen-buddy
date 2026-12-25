@@ -106,11 +106,15 @@ test('text too long and a lost display are found with a way to fix them (78)', a
 test('Go Live asks once per show when something needs a look, and never when the service is clear (81)', async () => {
   launched = await launch()
   const { control } = launched
-  await addScreen(control, 'Main', 'Projector')
-  await addSong(control, 'Grace', 'How swet the sound')
-  await expect(control.getByRole('button', { name: /^Check service/ }).getByTestId('check-count')).toHaveText('1')
-  await control.keyboard.press('Space')
   const goLive = control.getByRole('button', { name: 'Go Live', exact: true })
+  const count = control.getByRole('button', { name: /^Check service/ }).getByTestId('check-count')
+  await addScreen(control, 'Main', 'Projector')
+  // "No screens" counts 1 as well: wait until it is gone, so the 1 below is the misspelled word.
+  await expect(goLive).toBeEnabled()
+  await expect(count).toHaveCount(0)
+  await addSong(control, 'Grace', 'How swet the sound')
+  await expect(count).toHaveText('1')
+  await control.keyboard.press('Space')
   const live = control.getByRole('button', { name: 'LIVE', exact: true })
   const reminder = control.getByRole('dialog', { name: 'Before you go live' })
   const endShow = async () => {
