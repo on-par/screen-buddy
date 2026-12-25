@@ -101,7 +101,9 @@ export function startMedia(control: BrowserWindow, show: Show): { check: CheckPo
     show: false,
     webPreferences: { ...securePreferences('audio'), backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
   })
-  audioContents = audioWindow.webContents
+  // Kept, because its last messages can arrive after the window is gone, and asking a destroyed window for it throws.
+  const audioPage = audioWindow.webContents
+  audioContents = audioPage
   loadPage(audioWindow, 'audio')
 
   let devices: AudioDevice[] = []
@@ -115,7 +117,7 @@ export function startMedia(control: BrowserWindow, show: Show): { check: CheckPo
   }
   const audio = runAudio(port, choiceStore())
   ipcMain.on('audio:devices', (event, list: unknown) => {
-    if (event.sender !== audioWindow.webContents || !Array.isArray(list)) return
+    if (event.sender !== audioPage || !Array.isArray(list)) return
     devices = list.flatMap((d: unknown) => {
       if (typeof d !== 'object' || d === null || !('deviceId' in d) || !('label' in d)) return []
       const { deviceId, label } = d
@@ -136,7 +138,7 @@ export function startMedia(control: BrowserWindow, show: Show): { check: CheckPo
     if (!control.isDestroyed()) control.webContents.send('audio:view', audioView())
   }
   ipcMain.on('audio:failed', (event, url: unknown) => {
-    if (event.sender !== audioWindow.webContents || typeof url !== 'string') return
+    if (event.sender !== audioPage || typeof url !== 'string') return
     if (tone && url === toneUrl) {
       toneFailed = true
       stopTone()
@@ -186,7 +188,7 @@ export function startMedia(control: BrowserWindow, show: Show): { check: CheckPo
   let probeId = 0
   const waiting = new Map<number, (result: ProbeResult) => void>()
   ipcMain.on('audio:probed', (event, id: unknown, result: unknown) => {
-    if (event.sender !== audioWindow.webContents || typeof id !== 'number') return
+    if (event.sender !== audioPage || typeof id !== 'number') return
     waiting.get(id)?.(parseProbe(result))
     waiting.delete(id)
   })
