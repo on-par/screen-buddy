@@ -9,6 +9,8 @@
     "src/main/show.ts",
     "src/main/snapshot.ts",
     "src/main/stage.ts",
+    "src/main/macros.ts",
+    "src/shared/macro.ts",
     "src/shared/stage.ts",
     "src/main/watch.ts",
     "src/main/watch-pictures.ts",

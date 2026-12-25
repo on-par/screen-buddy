@@ -220,5 +220,33 @@
       }
     },
     "dim": 0.3
-  }
+  },
+  "macros": [
+    {
+      "id": "macro-1",
+      "name": "Start worship",
+      "key": "1",
+      "trigger": {
+        "on": "timer_finished",
+        "itemId": "countdown-1"
+      },
+      "steps": [
+        {
+          "do": "fade_music"
+        },
+        {
+          "do": "clear",
+          "layer": "overlay"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "show_item",
+          "itemId": "song-1"
+        }
+      ]
+    }
+  ]
 }

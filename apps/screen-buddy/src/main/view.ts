@@ -8,6 +8,7 @@ import { fieldsOf, screenSnapshot } from './stage'
 import { backgroundFor, mediaLayer, slideLines, THEME_BACKGROUND } from './media/media-show'
 import { backgroundText, mediaLayerText, videoView } from './media/media-view'
 import { musicView } from './media/music'
+import { macroViews } from './macros'
 import { styleOf } from './styling'
 import { overlayPuck } from './overlays'
 
@@ -138,6 +139,7 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const media = liveItem?.kind === 'media' && cueIndex !== null ? liveItem.slides[cueIndex] : null
   const nextItem = service.items.find((i) => i.id === next?.itemId)
   return {
+    ...macroViews(state),
     ask: state.ask,
     onScreenItem: service.layers.find(l => l.kind === 'slide')?.content?.itemId ?? null,
     songBackground: own ? { spec: own, name: backgroundText(own, false).name } : null,

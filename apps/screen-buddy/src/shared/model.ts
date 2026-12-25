@@ -1,5 +1,6 @@
 import type { LyricStyle, ResolvedStyle } from './style'
 import type { StageFields } from './stage'
+import type { Macro, MacroInput } from './macro'
 import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
 
 // Show data shared by the main process, the control window and the outputs (spec 16, the parts that exist so far).
@@ -126,6 +127,8 @@ export interface Service {
   style?: LyricStyle
   /** Plays behind every song without its own background (A2). */
   defaultBackground?: BackgroundSpec
+  /** Actions to run together (issue 20). */
+  macros?: Macro[]
 }
 
 export interface DisplayKey {
@@ -224,6 +227,14 @@ export type Action =
   | { type: 'create_service'; name: string; discard?: boolean }
   /** `template` starts a new, unsaved service from the file and leaves the file alone. */
   | { type: 'open_service'; path: string; discard?: boolean; template?: boolean }
+  /** Adds a macro, or changes the one with `macroId`. Saving never runs it. */
+  | { type: 'save_macro'; macroId?: string; macro: MacroInput }
+  | { type: 'delete_macro'; macroId: string }
+  | { type: 'run_macro'; macroId: string }
+  /** Drops the steps a waiting macro has left. */
+  | { type: 'stop_macro' }
+  /** Lets macros start by themselves, or stops them all. */
+  | { type: 'arm_macros'; armed: boolean }
   | MediaAction
 
 /** Where a style edit is written (A1 5, Q-V): a song, the service, or all songs on this Mac. */

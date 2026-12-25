@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { keyAction } from '../../shared/keys'
+import { macroKey } from '../../shared/macro'
 import type { LinesPerSlide } from '../../shared/lyrics'
 import { resolveStyle } from '../../shared/style'
 import { Build, Lines, type Draft } from './Build'
@@ -13,6 +14,7 @@ import { CheckService } from './CheckService'
 import { Timers } from './Timers'
 import { MusicBar } from './MusicBar'
 import { StageMessage } from './StageMessage'
+import { MacroStatus } from './Macros'
 import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
 import { MediaDrop } from './MediaDrop'
@@ -279,7 +281,7 @@ export function App() {
         setStyling(false)
         return
       }
-      const action = keyAction(event, view.layers, tab === 'show' ? view.video : null)
+      const action = keyAction(event, view.layers, tab === 'show' ? view.video : null) ?? macroKey(event, view.macros)
       if (!action) return
       event.preventDefault()
       void act(action).then((result) => {
@@ -355,6 +357,7 @@ export function App() {
         />
       )}
       {deck && <DeckSheet view={view} name={deck.name} bytes={deck.bytes} onClose={closeDeck} />}
+      {view.macroRun && tab !== 'show' && <MacroStatus run={view.macroRun} floating />}
       {toast && <Toast key={toast.id} text={toast.text} undo={toast.undo === true} />}
       {view.ask && <Ask key={view.ask.id} ask={view.ask} />}
     </>

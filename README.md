@@ -37,6 +37,21 @@ In Show, choose **Templates** in the Service panel. Name the current service, su
 
 The new service is a separate copy. **Save** asks where to put it, and editing it never changes the template. To update a template, save a service under the template's name and confirm **Replace**. Templates stay on this Mac and refer to media where it is now, so keep those files in place.
 
+## Macros
+
+A macro runs several actions in order with one press, such as fading the music, clearing the countdown and showing the first song.
+
+1. In Show, choose **Macros** in the Service panel. Name the macro and add steps: show an item, go to the next slide, start a timer, fade or stop the music, change the Stage view, show a lower third, clear or bring back a layer, or wait.
+2. Choose **Preview** to see what each step would do now and how the screens would look at the end. Nothing changes for real.
+3. Choose **Save macro**, then press its button under the service order, or its number key (1 to 9).
+
+- A macro checks every step first. If an item or Stage screen it needs is gone, nothing runs and it says which step to fix. Its button shows **!** ahead of time.
+- While a macro waits, **Stop macro** drops the steps that are left. So does taking another slide, clearing the screens or ending the show: your own choice always wins.
+- A macro can also start when an item is shown, when a video or audio cue ends, or when a countdown reaches zero. That happens only while **Auto** is on. Auto is off each time a service opens, and turning it off stops everything.
+- At the end of a video, a macro takes the place of the video's **At end** setting, so the show moves only once.
+- **Edit → Recent runs** shows what ran, what was skipped and why.
+- Macros are saved in the service file, so a template brings its macros along. They can't start or end the show.
+
 ## Run media and timers
 
 - In Show, search the **Media** dock by title, filename or type. Choose a tile to take that cue. The dock asks before taking it live.
@@ -107,6 +122,7 @@ The adapter trusts the supplied certificate and forwards commands in order. Turn
 - Use `list_lower_thirds` and pass a `lowerThirdId` to `show_saved_lower_third` to show a name saved in the Layers dock.
 - Use `set_lower_third`, `set_message`, `set_clock` or `start_countdown`. The operator can also choose **Lower third** or **Overlay** in the Layers dock.
 - Use `set_stage_message` with `text` and `seconds` (0 keeps it up) for a private line on Stage screens, and `clear_stage_message` to remove it.
+- Use `list_macros` to see macros, their steps and recent runs, `preview_macro` to try one without changing anything, `run_macro` to run it and `stop_macro` to drop the steps left. Only the operator can turn **Auto** on.
 - Use `clear_layer` and `restore_layer` with a `layer` of `background`, `slide`, `lowerThird` or `overlay`. `clear_all` hides every layer while leaving the show running.
 
 **Cue and graphic commands affect live screens immediately.** Rehearse with a window first. Only the operator can start and end the show.
