@@ -4,9 +4,10 @@ import { isStageFields } from '../shared/stage'
 import { isStreamFields } from '../shared/stream'
 import { RelinkMedia } from './media/check-service'
 import { keepArrangement } from '../shared/lyrics'
-import { graphicFor, isGraphicAction, pauseCountdown } from './graphics'
+import { graphicFor, isGraphicAction, pauseCountdown, saveLowerThird } from './graphics'
+import { isLowerThird } from './overlays'
 import { isOpacity, screenNameError } from '../shared/model'
-import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, Screen, ScreenStatus, Service } from '../shared/model'
+import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, LowerThird, SavedLowerThird, Screen, ScreenStatus, Service } from '../shared/model'
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { songIdentity, catalogSong, copySong, countdownTime, insertAfter, songFromLyrics, withSlideLines } from './songs'
 import { applyStyle, isStyleAction } from './styling'
@@ -31,6 +32,8 @@ export interface ShowState {
   redo: Edit[]
   service: Service
   library: SongItem[]
+  /** Lower thirds saved on this Mac, for any service. */
+  lowerThirds: SavedLowerThird[]
   screens: Screen[]
   /** When each lost screen lost its display (runtime only, spec 16). */
   outputStatus: Record<string, 'opening' | 'error'>
@@ -79,7 +82,7 @@ export const isDirty = (state: Pick<ShowState, 'service' | 'file'>): boolean =>
 const nextSongNumber = (service: Service): number =>
   1 + Math.max(0, ...service.items.map((i) => Number(/^song-(\d+)$/.exec(i.id)?.[1] ?? 0)))
 
-export function initialState(service: Service, world: World, now: number, appStyle: LyricStyle = {}, screens: Screen[] = [], library: SongItem[] = []): ShowState {
+export function initialState(service: Service, world: World, now: number, appStyle: LyricStyle = {}, screens: Screen[] = [], library: SongItem[] = [], lowerThirds: SavedLowerThird[] = []): ShowState {
   const links = new Map(library.map(song => [song.id, song.id]))
   const items = service.items.map(item => {
     if (item.kind !== 'song') return item
@@ -99,6 +102,7 @@ export function initialState(service: Service, world: World, now: number, appSty
     templates: [],
     ask: null,
     library,
+    lowerThirds,
     screens,
     undo: [],
     redo: [],
@@ -277,6 +281,8 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   next: () => true,
   prev: () => true,
   set_layer_content: isGraphicAction,
+  save_lower_third: a => (a['id'] === undefined || isText(a['id'])) && isLowerThird(a['content']),
+  delete_lower_third: a => isText(a['id']),
   set_countdown_paused: a => typeof a['paused'] === 'boolean',
   clear_layer: (a) => LAYER_KINDS.includes(a['layer']),
   set_layer_opacity: a => LAYER_KINDS.includes(a.layer) && isOpacity(a.opacity),
@@ -321,12 +327,22 @@ export class ImportPresentation {
   constructor(readonly service: Service, readonly discard = false) {}
 }
 
+/** A timed lower third's time is up. Only the show makes one, and it hides only the content it was timed for. */
+export class HideLowerThird {
+  constructor(readonly content: LowerThird) {}
+}
+
 const cannotRead: OpenFile = () => openError('READ_FAILED')
 
 /** The one action layer: every change to the show goes through here, whichever door it came in by. */
 export function apply(state: ShowState, input: unknown, now: number, open: OpenFile = cannotRead): Applied {
   if (input instanceof ImportPresentation) return replaceService(state, input, now, open)
   if (input instanceof RelinkMedia) return input.apply(state, now)
+  if (input instanceof HideLowerThird) {
+    // Not an operator edit, so Undo never brings back a name that timed out.
+    const showing = state.service.layers.some(l => l.kind === 'lowerThird' && l.content === input.content)
+    return { ok: true, state: showing ? setCleared(state, ['lowerThird'], true, now) : state }
+  }
   const action = isAction(input) ? input : null
   if (action?.type === 'undo' || action?.type === 'redo') return travel(state, action.type, now)
   if (action?.type === 'create_service' || action?.type === 'open_service') return replaceService(state, action, now, open)
@@ -533,6 +549,13 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
       if (!cue) return fail(action.type === 'next' ? 'End of service' : 'Start of service')
       return { ok: true, state: goToCue(state, cue, now) }
     }
+    case 'save_lower_third': {
+      const lowerThirds = saveLowerThird(state.lowerThirds, action.content, action.id)
+      return typeof lowerThirds === 'string' ? fail(lowerThirds) : { ok: true, state: { ...state, lowerThirds } }
+    }
+    case 'delete_lower_third':
+      if (!state.lowerThirds.some(s => s.id === action.id)) return fail('No such lower third.')
+      return { ok: true, state: { ...state, lowerThirds: state.lowerThirds.filter(s => s.id !== action.id) } }
     case 'set_countdown_paused':
     case 'set_layer_content': {
       const graphic = action.type === 'set_countdown_paused'
@@ -633,7 +656,7 @@ function replaceService(state: ShowState, action: Extract<Action, { type: 'creat
       path = null
     }
   }
-  const base = initialState(opened.service, state.world, now, state.appStyle, state.screens, state.library)
+  const base = initialState(opened.service, state.world, now, state.appStyle, state.screens, state.library, state.lowerThirds)
   return {
     ok: true,
     state: {

@@ -99,6 +99,14 @@ canvas[role='img'] { display: block; width: 100%; height: 100%; }
 .service-column .layer-toggle .word { display: none; }
 .service-column > .layer-editor { left: calc(100% + 12px); top: 0; width: 300px; }
 .layer-editor form { display: flex; flex-direction: column; gap: 10px; }
+.layer-editor .buttons .btn { flex: 1; }
+.saved-lower-thirds { list-style: none; margin: 0; padding: 0; max-height: 30vh; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.saved-lower-thirds li { display: flex; gap: 4px; }
+.saved-lower-thirds .row { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.saved-lower-thirds .row span small { display: block; }
+.saved-lower-thirds .row > small { flex: none; }
+.saved-lower-thirds .row[data-showing='true'] { box-shadow: inset 3px 0 var(--color-live); }
+.saved-lower-thirds .btn { flex: none; width: 32px; padding: 0; }
 .layer-editor select {
   height: 34px; background: var(--color-inset); color: var(--color-text); border-radius: var(--radius-input); border: 1px solid var(--color-edge); padding: 0 8px;
 }
