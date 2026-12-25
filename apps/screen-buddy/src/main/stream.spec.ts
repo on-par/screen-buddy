@@ -111,6 +111,12 @@ describe('the livestream picture (issue 25)', () => {
     expect(bottom()).toBeCloseTo(0.87)
     ok({ type: 'set_layer_content', layer: 'overlay', content: { type: 'message', text: 'Welcome', placement: 'chip' } })
     expect(bottom()).toBeCloseTo(0.95)
+    set({ background: 'room' })
+    expect(bottom()).toBeCloseTo(0.73)
+    ok({ type: 'set_layer_opacity', layer: 'lowerThird', opacity: 0 })
+    expect(bottom()).toBeCloseTo(0.95)
+    set({})
+    expect(bottom()).toBeCloseTo(0.95)
   })
 
   it('sends pictures unless they are turned off, and words only when they are on', () => {
@@ -216,6 +222,27 @@ describe('stopping and losing the stream (issue 25)', () => {
     expect(status()).toEqual(['live', 'live', 'live'])
     expect(on('Online')?.key).toBe('#00FF00')
     expect(words('Online')).toMatchObject({ lines: ['Sing again'] })
+  })
+
+  it('a stopped stream stays stopped when the switcher is unplugged, without raising an alarm', () => {
+    const { ok, displays, on, status, show } = running
+    ok(stream(false))
+    displays.unplug('4')
+    expect(status()).toEqual(['live', 'live', 'stopped'])
+    expect(show.view().banner).toBeNull()
+    ok(stream(true))
+    expect(status()).toEqual(['live', 'live', 'lost'])
+    displays.plug(switcher)
+    expect(status()).toEqual(['live', 'live', 'live'])
+    expect(on('Online')?.key).toBe('#00FF00')
+  })
+
+  it('stopping a lost stream does not say it is back', () => {
+    const { ok, displays, status, show } = running
+    displays.unplug('4')
+    ok(stream(false), { type: 'next' })
+    expect(status()).toEqual(['live', 'live', 'stopped'])
+    expect(show.view().notice?.text).not.toContain('is back')
   })
 
   it('a crashed stream window leaves the others live, and stop then start opens it again', () => {

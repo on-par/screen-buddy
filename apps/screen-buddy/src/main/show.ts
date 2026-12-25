@@ -136,15 +136,15 @@ export function initialState(service: Service, world: World, now: number, appSty
 
 /**
  * Spec 14.1/14.2: a display screen whose display is gone, or has become the operator's display, is lost.
- * Window screens are never lost.
+ * Window screens are never lost, and nor is a stream the operator stopped.
  */
 export function statusOf(screen: Screen, state: Pick<ShowState, 'world' | 'onAir' | 'missing' | 'outputStatus' | 'stoppedStreams'>): ScreenStatus {
+  if (screen.layout === 'stream' && state.stoppedStreams.includes(screen.id)) return 'stopped'
   if (screen.target.type === 'display') {
     const { id } = screen.target.displayKey
     const present = state.world.displays.some((d) => d.id === id)
     if (!present || id === state.world.operatorId) return state.missing.includes(screen.id) ? 'missing' : 'lost'
   }
-  if (screen.layout === 'stream' && state.stoppedStreams.includes(screen.id)) return 'stopped'
   return state.onAir ? state.outputStatus[screen.id] ?? 'live' : 'ready'
 }
 
@@ -196,7 +196,7 @@ export function syncWorld(state: ShowState, world: World, now: number): ShowStat
     const status = statusOf(screen, next)
     if (status === 'missing') missing.push(screen.id)
     else if (status === 'lost') lostSince[screen.id] = since ?? now
-    else if (since !== undefined) back.push(screen.name)
+    else if (since !== undefined && status !== 'stopped') back.push(screen.name)
   }
   const outputStatus = { ...state.outputStatus }
   for (const id of [...missing, ...Object.keys(lostSince)]) delete outputStatus[id]

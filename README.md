@@ -53,7 +53,7 @@ The new service is a separate copy. **Save** asks where to put it, and editing i
 - For background music, take or select an audio cue and turn on **Keep playing across slides**. The track repeats while you change slides, clear layers or switch views. Use **Fade out** (five seconds) or **Stop** (immediate) in the toolbar. **Keep playing** cancels a fade. Music goes quiet under a video or audio cue with its own sound, even while that cue is paused, and returns when it ends or you take another cue. End show stops the music. To turn the setting off while the music plays under another slide, stop the music first.
 - Drag the video or audio timeline to preview the destination time. Release to seek or press Escape to cancel. With the timeline focused, use the left and right arrows for one second or hold Shift for five seconds. K toggles playback or queuing, R restarts and M toggles sound.
 - Select a video and set **At end** to **Hold last frame** (the default), **Loop**, **Clear slide** or **Next cue**. The setting applies in rehearsal and live. **Next cue** holds the last frame if the video ends the service.
-- Open **Timers** to start a preset or save a duration or local deadline in the service. One timer at a time occupies the overlay on Full and Stage screens. **Hide** keeps it counting. Duration timers can pause and resume. A deadline counts down to the next occurrence of the chosen local time.
+- Open **Timers** to start a preset or save a duration or local deadline in the service. One timer at a time occupies the overlay on Full and Stage screens, and on Stream screens set to show it. **Hide** keeps it counting. Duration timers can pause and resume. A deadline counts down to the next occurrence of the chosen local time.
 
 ## Stage screens
 
@@ -63,7 +63,7 @@ A Stage screen shows the current words large, plus the parts you choose. Open th
 - **Sermon** shows the next slide, the item's speaker notes, the clock and a running countdown.
 - Turn single parts on or off below the two views. Each Stage screen keeps its own choice on this Mac.
 
-Speaker notes come from **Import sermon** in Build. While there is a Stage screen, **Stage message** on the toolbar sends a private line to one or all of them, until you dismiss it or for a set time. Notes and stage messages never appear on Full screens.
+Speaker notes come from **Import sermon** in Build. While there is a Stage screen, **Stage message** on the toolbar sends a private line to one or all of them, until you dismiss it or for a set time. Notes and stage messages never appear on Full or Stream screens.
 
 ## Livestream output
 
@@ -77,7 +77,7 @@ In the screen's settings, choose how large the words are, and whether the stream
 
 - **Stop** on the Stream screen's card, in **Screens**, closes only that output. The room and Stage screens carry on, and **Start** returns on the current slide. Stopping it, or ending the show, uncovers the Mac's desktop on that display, so turn off the key on the switcher first.
 - If the switcher is unplugged, the other screens keep going, and the stream returns by itself on the current slide.
-- Over green or black, changes always cut, layer opacity is ignored and words are white with a black edge, so the key color never shows through.
+- Over green or black, changes always cut, layer opacity is ignored and words are white with a black edge, so the key color never shows through. Media placed behind a slide's words is a background, so the stream gets it only with **Background** set to **Room**.
 - Speaker notes and stage messages never reach a Stream screen, and it has no sound. Send sound to the stream from your sound desk.
 
 ## Watch from a phone or laptop

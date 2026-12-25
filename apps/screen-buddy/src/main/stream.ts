@@ -20,7 +20,8 @@ const keyedStyle = (style: SlideLayer['style']): SlideLayer['style'] =>
   ({ ...style, color: '#FFFFFF', shadow: 'off', outline: { width: 'medium', color: '#000000' } })
 
 export function streamSnapshot(full: Snapshot, fields: StreamFields): Snapshot {
-  const layers = full.layers.filter((layer) => carried(layer, fields))
+  // A layer turned down to nothing is not there: the words make no room for it.
+  const layers = full.layers.filter((layer) => layer.opacity > 0 && carried(layer, fields))
   const name = layers.some((l) => l.kind === 'lowerThird')
   const banner = layers.some((l) => l.kind === 'overlay' && l.overlay.type === 'message' && l.overlay.placement === 'banner')
   const placed = layers.map((layer): SnapshotLayer => layer.kind === 'slide' && fields.words === 'lowerThird'
@@ -32,6 +33,6 @@ export function streamSnapshot(full: Snapshot, fields: StreamFields): Snapshot {
     key: KEY_COLORS[fields.background],
     // Half-faded graphics would be tinted by the key color, so on a key everything is fully on or gone.
     transition: { kind: 'cut' },
-    layers: placed.filter((l) => l.opacity > 0).map((l) => (l.kind === 'slide' ? { ...l, opacity: 1, style: keyedStyle(l.style) } : { ...l, opacity: 1 })),
+    layers: placed.map((l) => (l.kind === 'slide' ? { ...l, opacity: 1, style: keyedStyle(l.style) } : { ...l, opacity: 1 })),
   }
 }

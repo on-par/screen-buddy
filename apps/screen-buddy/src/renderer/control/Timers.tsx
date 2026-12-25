@@ -111,7 +111,7 @@ export function Timers({ view }: { view: ControlView }) {
           )}
           {error && <span className="error" role="alert">{error}</span>}
           <span className={view.onAir ? 'error' : 'mute'}>
-            Starting a timer replaces the overlay on Full and Stage screens{view.onAir ? ' immediately.' : ' when live.'}
+            Starting a timer replaces the overlay on Full and Stage screens, and Stream screens set to show it{view.onAir ? ' immediately.' : ' when live.'}
           </span>
           <div className="buttons">
             {[1, 3, 5, 10].map(minutes => <button key={minutes} type="button" className="btn"
