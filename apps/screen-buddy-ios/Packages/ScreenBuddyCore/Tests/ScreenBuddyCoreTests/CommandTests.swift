@@ -215,6 +215,23 @@ struct StaleGuardTests {
         #expect(store.seenRevision == Rev.revision + 3, "now it is on screen")
     }
 
+    @Test("Nor does the reply to one the Mac checked against the service only")
+    func serviceGuardedReply() throws {
+        var store = try connectedStore()
+        let title = try factory.command(.showLowerThird(LowerThird(title: "Sam", subtitle: "")), from: store)
+        // A video moved on at +1, and its state frame is still on the way.
+        store.apply(try reply(revision: Rev.revision + 2, live: Rev.revision + 1), to: title)
+        #expect(try factory.command(.next, from: store).request.baseRevision == Rev.revision, "the Mac refuses this Next")
+    }
+
+    @Test("Going to a cue chooses what is live, so Next can follow at once")
+    func goToCueReply() throws {
+        var store = try connectedStore()
+        let go = try factory.command(cue, from: store)
+        store.apply(try reply(revision: Rev.revision + 1, live: Rev.revision + 1), to: go)
+        #expect(try factory.command(.next, from: store).request.baseRevision == Rev.revision + 1)
+    }
+
     @Test func staleCommandWaitsForThePerson() throws {
         let next = try factory.command(.next, from: connectedStore())
         let error: ErrorResponse = try Fixture.decode("error-stale-slide") {

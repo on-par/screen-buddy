@@ -9,8 +9,11 @@ public enum CoreLog {
 
     /// A state frame can arrive 20 times a second, so a value this version does not know is logged only the first time.
     static func unknownValue(_ value: String, of type: String) {
-        guard seen.insert("\(type).\(value)") else { return }
-        debug("unknown value kept", id: type, code: value)
+        switch seen.insert("\(type).\(value)") {
+        case .new: debug("unknown value", id: "\(type).\(value)", code: "unknown_value")
+        case .full: warn("too many unknown values, logging no more", id: type, code: "unknown_value_limit")
+        case .old: break
+        }
     }
 
     private static func write(_ level: Level, _ event: String, id: String, code: String) {
@@ -33,12 +36,21 @@ public enum CoreLog {
 private final class SeenValues: @unchecked Sendable {
     private let lock = NSLock()
     private var values: Set<String> = []
+    private var isFull = false
 
-    /// True the first time. Stops adding at a limit, so a peer can't grow it without end.
-    func insert(_ value: String) -> Bool {
+    /// `full` is said once.
+    enum Outcome { case new, old, full }
+
+    /// Stops adding at a limit, so a peer can't grow it without end.
+    func insert(_ value: String) -> Outcome {
         lock.lock()
         defer { lock.unlock() }
-        guard values.count < 256 else { return false }
-        return values.insert(value).inserted
+        if isFull || values.contains(value) { return .old }
+        guard values.count < 256 else {
+            isFull = true
+            return .full
+        }
+        values.insert(value)
+        return .new
     }
 }

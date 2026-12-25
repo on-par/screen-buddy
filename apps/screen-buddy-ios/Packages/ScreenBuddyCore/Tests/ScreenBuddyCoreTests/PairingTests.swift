@@ -24,7 +24,7 @@ struct PairingTests {
         #expect(parsed.code.value == "048213")
     }
 
-    @Test(arguments: ["https://pair", "screenbuddy://open", "screenbuddy://pair/more"])
+    @Test(arguments: ["https://pair", "screenbuddy://open", "screenbuddy://pair/more", "screenbuddy://me:pw@pair", "screenbuddy://pair:99"])
     func otherLinks(start: String) throws {
         let url = try link(start: start)
         #expect(throws: PairingLink.ParseError.notAPairingLink) { try PairingLink(url) }
@@ -38,7 +38,8 @@ struct PairingTests {
     @Test(arguments: [
         ("v", nil), ("host", nil), ("host", ""), ("host", "8.8.8.8"), ("host", "evil.example"), ("host", "172.32.0.1"),
         ("host", "192.168.1"), ("host", "192.168.001.2"), ("host", "127.0.0.1"), ("port", "0"), ("port", "65536"),
-        ("port", "http"), ("id", nil), ("spki", "abc"), ("spki", String(repeating: "g", count: 64)), ("code", "12345"),
+        ("port", "http"), ("port", "%2B7412"), ("port", "07412"), ("id", nil), ("id", "a%0Ab"), ("id", "b%E2%80%AE"),
+        ("id", String(repeating: "a", count: 101)), ("spki", "abc"), ("spki", String(repeating: "g", count: 64)), ("code", "12345"),
         ("code", "12345a"), ("code", "%D9%A1%D9%A2%D9%A3%D9%A4%D9%A5%D9%A6"),
     ] as [(String, String?)])
     func wrongFields(field: String, value: String?) throws {
@@ -72,6 +73,27 @@ struct PairingTests {
         #expect(!"\(try PairingLink(link()))".contains("048213"))
     }
 
+    @Test("A refusal prints its code, not the slide's words or the sentence")
+    func refusalsAreRedacted() throws {
+        let error: ErrorResponse = try Fixture.decode("error-stale-slide")
+        let words = try #require(error.current?.lines.first)
+        let wrapped = ClientError.refused(error, httpStatus: 409, retryAfter: nil)
+        var dumped = ""
+        dump(wrapped, to: &dumped)
+        for text in ["\(error)", "\(wrapped)", String(reflecting: wrapped), dumped] {
+            #expect(text.contains("stale_slide"))
+            #expect(!text.contains(words) && !text.contains(error.error))
+        }
+    }
+
+    @Test func aPairRequestTheMacWouldRefuseIsNotMade() {
+        let code = SecretText("048213")
+        #expect(PairRequest(code: code, deviceName: " Booth iPad\n")?.deviceName == "Booth iPad")
+        #expect(PairRequest(code: SecretText("48213"), deviceName: "Booth iPad") == nil)
+        #expect(PairRequest(code: code, deviceName: "  ") == nil)
+        #expect(PairRequest(code: code, deviceName: String(repeating: "a", count: 101)) == nil)
+    }
+
     @Test func logLinesHoldOnlyIdentifiers() {
         #expect(CoreLog.identifier("next_1") == "next_1")
         #expect(CoreLog.identifier("a\nwarn: b \u{202E}") == "a?warn:?b??")
@@ -84,6 +106,7 @@ struct PairingTests {
         #expect(host?.id == "b7c1")
         #expect(host?.endpoint.port == 7412)
         #expect(DiscoveredHost(name: "New", endpoint: endpoint, txt: ["v": "2", "id": "b7c1", "path": "/api/v2"]) == nil)
+        #expect(DiscoveredHost(name: "Odd id", endpoint: endpoint, txt: ["v": "1", "id": "b7\nc1", "path": "/api/v1"]) == nil)
         #expect(DiscoveredHost(name: "No id", endpoint: endpoint, txt: ["v": "1", "path": "/api/v1"]) == nil)
     }
 

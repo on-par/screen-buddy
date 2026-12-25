@@ -87,7 +87,8 @@ public struct PairingLink: Hashable, Sendable {
     private init(parsing url: URL) throws(ParseError) {
         guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
             parts.scheme?.lowercased() == Self.scheme, parts.host?.lowercased() == "pair",
-            parts.path.isEmpty || parts.path == "/"
+            parts.path.isEmpty || parts.path == "/",
+            parts.user == nil, parts.password == nil, parts.port == nil, parts.fragment == nil
         else { throw .notAPairingLink }
 
         let items = parts.queryItems ?? []
@@ -100,9 +101,12 @@ public struct PairingLink: Hashable, Sendable {
         guard try value("v") == String(ControlAPI.major) else { throw .unsupportedVersion }
         let host = try value("host")
         guard Self.isPrivateAddress(host) else { throw .invalid(field: "host") }
-        guard let port = Int(try value("port")), (1...65_535).contains(port) else { throw .invalid(field: "port") }
+        let portText = try value("port")
+        guard let port = Int(portText), String(port) == portText, (1...65_535).contains(port) else {
+            throw .invalid(field: "port")
+        }
         let id = try value("id")
-        guard id.count <= 100 else { throw .invalid(field: "id") }
+        guard Self.isHostId(id) else { throw .invalid(field: "id") }
         guard let pin = KeyPin(hex: try value("spki")) else { throw .invalid(field: "spki") }
         let code = try value("code")
         guard Self.isPairingCode(code) else { throw .invalid(field: "code") }
@@ -111,6 +115,11 @@ public struct PairingLink: Hashable, Sendable {
         hostId = id
         self.pin = pin
         self.code = SecretText(code)
+    }
+
+    /// Printable ASCII without spaces, so an id from the network can't hide or reorder text where it is shown or kept.
+    static func isHostId(_ text: String) -> Bool {
+        (1...100).contains(text.utf8.count) && text.utf8.allSatisfy { (0x21...0x7E).contains($0) }
     }
 
     /// Six digits, as the Mac shows them.

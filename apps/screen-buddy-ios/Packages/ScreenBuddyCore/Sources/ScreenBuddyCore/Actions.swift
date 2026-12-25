@@ -41,6 +41,9 @@ public enum ActionType: String, CaseIterable, Sendable {
     case stopMacro = "stop_macro"
     case updateSlideText = "update_slide_text"
 
+    /// Whether the Mac's yes leaves no doubt about what is live: it checked that first, or the action itself chose it.
+    var settlesLive: Bool { self.guard == .live || self == .goToCue }
+
     public var scope: TokenScope { self == .updateSlideText ? .edit : .live }
 
     public var capability: Capability {

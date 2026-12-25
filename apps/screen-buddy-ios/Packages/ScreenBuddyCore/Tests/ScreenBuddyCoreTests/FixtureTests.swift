@@ -28,7 +28,7 @@ struct FixtureTests {
         #expect(request.code.value == "048213")
         #expect(request.deviceName == "Booth iPad")
         #expect(request.scopes == [.read, .live, .edit])
-        let made = PairRequest(code: SecretText("048213"), deviceName: "Booth iPad", scopes: [.read, .live, .edit])
+        let made = try #require(PairRequest(code: SecretText("048213"), deviceName: "Booth iPad", scopes: [.read, .live, .edit]))
         #expect(try JSONValue(encoding: made) == Fixture.json("pair-request"))
     }
 

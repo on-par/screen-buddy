@@ -1,3 +1,5 @@
+import Foundation
+
 public struct HostInfo: Codable, Hashable, Sendable, Identifiable {
     public var id: String
     public var name: String
@@ -26,9 +28,19 @@ public struct PairRequest: Codable, Hashable, Sendable {
     /// What the device would like. Nil: all the operator allows.
     public var scopes: [TokenScope]?
 
-    public init(code: SecretText, deviceName: String, scopes: [TokenScope]? = nil) {
+    /// Nil when the Mac would refuse it anyway: a code that is not six digits, or a name that is blank or over 100 long.
+    public init?(code: SecretText, deviceName: String, scopes: [TokenScope]? = nil) {
+        let name = deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard PairingLink.isPairingCode(code.value) else {
+            CoreLog.debug("pair request not made", id: "pair", code: "invalid_code")
+            return nil
+        }
+        guard !name.isEmpty, name.utf16.count <= 100 else {
+            CoreLog.debug("pair request not made", id: "pair", code: "invalid_deviceName")
+            return nil
+        }
         self.code = code
-        self.deviceName = deviceName
+        self.deviceName = name
         self.scopes = scopes
     }
 }
@@ -137,6 +149,13 @@ public struct ErrorResponse: Error, Codable, Hashable, Sendable {
         try container.encodeIfPresent(revision, forKey: .revision)
         try container.encodeIfPresent(current, forKey: .current)
     }
+}
+
+/// Prints its code only: the rest is a sentence for the person and a slide's words, which don't belong in a log.
+extension ErrorResponse: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String { "ErrorResponse(\(CoreLog.identifier(code.rawValue)))" }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { Mirror(self, children: ["code": CoreLog.identifier(code.rawValue)]) }
 }
 
 extension KeyedDecodingContainer {

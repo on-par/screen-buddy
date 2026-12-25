@@ -38,6 +38,8 @@ public protocol ShowClient: Sendable {
 
 public enum ConnectionEvent: Hashable, Sendable {
     case frame(WSFrame)
+    /// The last one: the Mac said no over HTTP, before the socket opened. For `ShowStore.apply`.
+    case refused(ErrorResponse)
     /// The last one.
     case closed(WSCloseCode)
 }
@@ -50,7 +52,9 @@ public struct DiscoveredHost: Hashable, Sendable, Identifiable {
 
     /// Nil when its TXT record is not of this API version. Advertising proves nothing: the key is checked on connecting.
     public init?(name: String, endpoint: HostEndpoint, txt: [String: String]) {
-        guard txt["v"] == String(ControlAPI.major), txt["path"] == ControlAPI.basePath, let id = txt["id"], !id.isEmpty else {
+        guard txt["v"] == String(ControlAPI.major), txt["path"] == ControlAPI.basePath, let id = txt["id"],
+            PairingLink.isHostId(id)
+        else {
             CoreLog.debug("host ignored", id: txt["id"] ?? "none", code: "txt_record")
             return nil
         }

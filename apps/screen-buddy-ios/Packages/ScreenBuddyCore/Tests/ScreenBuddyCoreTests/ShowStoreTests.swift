@@ -104,6 +104,29 @@ struct ShowStoreTests {
         #expect((store.state == nil) == expected.mustForgetToken, "the last state stays unless the pairing ended")
     }
 
+    @Test("A failure that trying again would not fix outlasts the socket's close")
+    func failureOutlastsTheClose() throws {
+        var store = ShowStore()
+        store.apply(try Fixture.frame("ws-hello") { $0["data"]["api"] = "2.0" })
+        store.closed(WSCloseCode(rawValue: 1006))
+        #expect(store.connection == .failed(.unsupportedVersion))
+        store.closed(.unauthorized)
+        #expect(store.connection == .unpaired(nil), "the token goes all the same")
+    }
+
+    @Test("Refused before the socket opened", arguments: [
+        ("unauthorized", ConnectionState.unpaired(nil)), ("unsupported_version", .failed(.unsupportedVersion)),
+        ("rate_limited", .connecting),
+    ])
+    func refusedOverHTTP(code: String, expected: ConnectionState) throws {
+        var store = try connectedStore()
+        store.closed(.timeout)
+        store.startConnecting()
+        store.apply(try JSONValue.object(["ok": false, "code": .string(code), "error": "No."]).decoded(as: ErrorResponse.self))
+        #expect(store.connection == expected)
+        #expect((store.state == nil) == expected.mustForgetToken)
+    }
+
     @Test func reconnectingStartsFromTheNewHello() throws {
         var store = try connectedStore()
         store.closed(.timeout)

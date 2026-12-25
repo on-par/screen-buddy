@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The checks for the iPad and iPhone app (apps/screen-buddy-ios). `scripts/verify` is the gate for everything else.
-# Stops at the first failing stage and names it. No arguments runs `core build`. Name stages to run only those:
+# Stops at the first failing stage and names it. No arguments runs `core project build`. Name stages to run only those:
 #   core      swift test on ScreenBuddyCore (no simulator; the only stage that also runs on Linux)
+#   project   checks that ScreenBuddy.xcodeproj matches project.yml (skipped with a warning without xcodegen)
 #   generate  rewrites ScreenBuddy.xcodeproj from project.yml (needs xcodegen)
 #   build     builds the app for a simulator, unsigned
 #   test      runs the scheme's tests on a simulator
@@ -9,16 +10,21 @@
 set -uo pipefail
 cd "$(dirname "$0")/../apps/screen-buddy-ios" || exit 1
 
-# An available iPad, or else any available iOS simulator. Prints nothing when there is none. It goes by device type,
+# An available iPad, or else any available iOS simulator, on iOS 17 or later (the app's deployment target). Prints nothing when there is none. It goes by device type,
 # because a simulator can have any name.
 simulator() {
-  local devices
-  if ! devices=$(xcrun simctl list devices available --json); then
-    echo "verify-ios: warn: simctl could not list simulators" >&2
+  local devices code
+  devices=$(xcrun simctl list devices available --json)
+  code=$?
+  if [ $code -ne 0 ]; then
+    echo "verify-ios: warn: simctl could not list simulators, code=$code" >&2
     return 0
   fi
   awk -F'"' '
-    $2 ~ /SimRuntime/ { ios = $2 ~ /SimRuntime\.iOS-/ }
+    $2 ~ /SimRuntime/ {
+      ios = 0
+      if ($2 ~ /SimRuntime\.iOS-/) { version = $2; sub(/.*SimRuntime\.iOS-/, "", version); ios = (version + 0 >= 17) }
+    }
     $2 == "udid" { id = $4 }
     $2 == "deviceTypeIdentifier" { ipad = $4 ~ /\.iPad/ }
     /^ *}/ {
@@ -51,6 +57,28 @@ xcode() {
     -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO
 }
 
+# Generates the project from a copy, so a forgotten `generate` can't pass and the check changes nothing here.
+project() {
+  local copy code
+  if ! command -v xcodegen >/dev/null; then
+    echo "verify-ios: warn: xcodegen is not installed, ScreenBuddy.xcodeproj was not checked against project.yml" >&2
+    return 0
+  fi
+  copy=$(mktemp -d) || return 1
+  mkdir -p "$copy"/Packages/{ScreenBuddyCore,ScreenBuddyKit} &&
+    cp -R App project.yml "$copy/" &&
+    xcodegen generate --quiet --spec "$copy/project.yml" &&
+    diff -r -x xcuserdata -x xcshareddata -x project.xcworkspace ScreenBuddy.xcodeproj "$copy/ScreenBuddy.xcodeproj" &&
+    diff -r ScreenBuddy.xcodeproj/xcshareddata "$copy/ScreenBuddy.xcodeproj/xcshareddata" &&
+    diff App/Info.plist "$copy/App/Info.plist"
+  code=$?
+  rm -rf "$copy"
+  if [ $code -ne 0 ]; then
+    echo "verify-ios: the project does not match project.yml: run 'scripts/verify-ios generate' and commit it, code=$code" >&2
+  fi
+  return $code
+}
+
 run() {
   local stage=$1
   shift
@@ -63,16 +91,17 @@ run() {
 
 stages=("$@")
 if [ ${#stages[@]} -eq 0 ]; then
-  stages=(core build)
+  stages=(core project build)
 fi
 
 for stage in "${stages[@]}"; do
   case $stage in
     core) run core swift test --package-path Packages/ScreenBuddyCore ;;
+    project) run project project ;;
     generate) run generate xcodegen generate ;;
     build | test) run "$stage" xcode "$stage" ;;
     *)
-      echo "verify-ios: unknown stage '$stage' (core, generate, build, test)" >&2
+      echo "verify-ios: unknown stage '$stage' (core, project, generate, build, test)" >&2
       exit 2
       ;;
   esac

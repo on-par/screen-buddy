@@ -45,17 +45,19 @@ public enum StaleGuard {
     }
 
     private static func resolve(_ error: ErrorResponse, commandId: String, mine: [String]?) -> StaleResolution {
-        CoreLog.debug("command refused", id: commandId, code: error.code.rawValue)
         switch error.code {
         case .staleCommand:
+            CoreLog.debug("command refused", id: commandId, code: error.code.rawValue)
             return .showNewState(revision: error.revision)
         case .staleSlide:
             guard let mine, let current = error.current else {
                 CoreLog.warn("stale slide without its words", id: commandId, code: error.code.rawValue)
                 return .showNewState(revision: error.revision)
             }
+            CoreLog.debug("command refused", id: commandId, code: error.code.rawValue)
             return .chooseWords(SlideConflict(mine: mine, current: current))
         default:
+            CoreLog.debug("command refused", id: commandId, code: error.code.rawValue)
             return .notStale
         }
     }

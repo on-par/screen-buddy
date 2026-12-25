@@ -39,11 +39,10 @@ public struct ShowStore: Hashable, Sendable {
         CoreLog.debug("events closed", id: clientId ?? "unpaired", code: "\(code.rawValue)")
         // `revoked` comes just before 4401 and says more.
         if connection.mustForgetToken { return }
-        if case .unpaired(let reason) = code.nextState {
-            unpair(reason)
-        } else {
-            connection = code.nextState
-        }
+        if case .unpaired(let reason) = code.nextState { return unpair(reason) }
+        // A failure closes the socket too. Trying again would not help, so it must not look like a lost connection.
+        if case .failed = connection { return }
+        connection = code.nextState
     }
 
     // MARK: Frames
@@ -107,27 +106,42 @@ public struct ShowStore: Hashable, Sendable {
         hear(serviceRevision: new.serviceRevision, documentId: new.documentId)
     }
 
-    /// The Mac took a command. A guarded one was checked against what the person saw, so its revision is the base of the
-    /// next. An unguarded one was not: its reply may cover a live change this screen does not show yet.
+    /// The Mac took a command. If nobody else can have changed what is live, its revision is the base of the next. Any
+    /// other reply may cover a live change this screen does not show yet, such as a video that moved on by itself.
     public mutating func apply(_ reply: ActionResponse, to command: ControlCommand) {
-        adopt(reply, checked: command.type.guard != .none)
+        adopt(reply, settlesLive: command.type.settlesLive)
     }
 
     /// The Mac kept new words for a slide.
     public mutating func apply(_ reply: SlideTextActionResponse) {
         replace(reply.slide, ifOutlineIsBefore: reply.action.serviceRevision)
-        adopt(reply.action, checked: false)
+        adopt(reply.action, settlesLive: false)
     }
 
-    /// The Mac refused a command as stale. Shows a slide's words as they are now, without waiting for the outline.
+    /// The Mac refused a request that carried this device's token, or the events socket before it opened.
+    /// Not for `pair`, which has no token.
     public mutating func apply(_ error: ErrorResponse) {
-        guard error.code == .staleSlide, let current = error.current, let revision = error.revision else { return }
-        replace(current, ifOutlineIsBefore: revision)
+        switch error.code {
+        case .unauthorized:
+            CoreLog.warn("pairing ended", id: clientId ?? "unpaired", code: error.code.rawValue)
+            // `revoked` may have come first, and says more.
+            if !connection.mustForgetToken { unpair(nil) }
+        case .unsupportedVersion:
+            fail(.unsupportedVersion)
+        case .staleSlide:
+            // Shows the slide's words as they are now, without waiting for the outline.
+            guard let current = error.current, let revision = error.revision else {
+                return ignored("slide", code: "stale_slide_without_words")
+            }
+            replace(current, ifOutlineIsBefore: revision)
+        default:
+            ignored("refusal", code: error.code.rawValue)
+        }
     }
 
-    private mutating func adopt(_ reply: ActionResponse, checked: Bool) {
+    private mutating func adopt(_ reply: ActionResponse, settlesLive: Bool) {
         guard connection == .connected, let state else { return ignored("reply", code: "not_connected") }
-        if checked || reply.liveRevision <= state.liveRevision {
+        if settlesLive || reply.liveRevision <= state.liveRevision {
             seenRevision = max(seenRevision ?? 0, reply.revision)
         }
         serviceRevision = max(serviceRevision ?? 0, reply.serviceRevision)
