@@ -495,6 +495,15 @@ describe('when things go wrong', () => {
     u.session.stop()
   })
 
+  it('a chosen provider whose key file is gone is let go with one warning', async () => {
+    await t.connect()
+    rmSync(join(t.folder, 'secrets.json'))
+    const u = setUp(t.folder)
+    expect(u.view().active).toBeNull()
+    expect(warned).toEqual(['[screen-buddy] assistant-key-missing claude failed code=NO_KEY'])
+    u.session.stop()
+  })
+
   it('a key that can\'t be removed from this Mac says so', async () => {
     await t.connect()
     const path = join(t.folder, 'secrets.json')
@@ -504,6 +513,10 @@ describe('when things go wrong', () => {
     expect((await t.session.command({ type: 'disconnect', provider: 'claude' })).ok).toBe(false)
     expect(warned.join()).toContain('assistant-forget claude')
     expect(t.view().active).toBeNull()
+    // Try again works once the file can be written.
+    rmSync(path, { recursive: true })
+    expect(await t.session.command({ type: 'disconnect', provider: 'claude' })).toEqual({ ok: true })
+    expect(readFileSync(path, 'utf8')).toBe('{"version":1,"keys":{}}')
   })
 
   it('a key that could not be removed is gone after the next launch', async () => {
@@ -635,6 +648,25 @@ describe('when things go wrong', () => {
     await t.say('go on')
     const told = t.asked.at(-1)?.messages.findLast((m) => m.role === 'assistant')
     expect(told?.role === 'assistant' && told.text).toMatch(/next.*add_text_item.*go_live/)
+  })
+
+  it('Stop counts a proposal by what the operator did with it meanwhile', async () => {
+    await t.connect()
+    t.ok({ type: 'add_screen', name: 'Main', target: { type: 'display', displayId: '2' } })
+    const proposeAndWait = async (title: string) => {
+      t.script.push({ calls: [call('add_text_item', { title, text: 'a' }), call('go_live')] })
+      await t.say(`add ${title} and go live`)
+      return t.view().proposal?.id ?? ''
+    }
+    expect(await t.session.command({ type: 'apply', proposalId: await proposeAndWait('Used') })).toEqual({ ok: true })
+    await t.session.command({ type: 'stop' })
+    await t.idle()
+    expect(t.texts().at(-1)).toMatch(/Done: .*Used.*Not done: Go live/)
+    expect(t.texts().at(-1)).not.toContain('Proposed:')
+    await t.session.command({ type: 'discard', proposalId: await proposeAndWait('Dropped') })
+    await t.session.command({ type: 'stop' })
+    await t.idle()
+    expect(t.texts().at(-1)).toMatch(/Nothing was changed\. Not done: .*Dropped/)
   })
 
   it('remembers what was asked for a few messages, not for ever', async () => {

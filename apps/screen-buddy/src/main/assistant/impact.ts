@@ -2,7 +2,7 @@
 // to catch an edit that would reach a live screen.
 import type { Item } from '../../shared/model'
 import { stepCue } from '../cues'
-import { endOfCue } from '../media/media-show'
+import { backgroundFor, endOfCue } from '../media/media-show'
 import { joinNames, statusOf, type ShowState } from '../show'
 import { snapshotOf } from '../snapshot'
 import { screenSnapshot } from '../stage'
@@ -29,10 +29,13 @@ function screensChanged(before: ShowState, after: ShowState): string[] {
   return [...new Set([...before.screens, ...after.screens].filter((s) => was.get(s.id) !== is.get(s.id)).map((s) => s.name))]
 }
 
-/** The cue that goes on screen by itself when the playing video ends, as far as the room can tell. */
+/** The cue that goes on screen by itself when the playing video ends, with the background it brings. */
 function upNext(state: ShowState): string | null {
   if (!state.onAir || !state.video || endOfCue(state.service, state.video) !== 'advance') return null
-  return JSON.stringify(stepCue(state.service, state.selectedItemId, 1)?.slide ?? null)
+  const cue = stepCue(state.service, state.selectedItemId, 1)
+  if (!cue) return null
+  const item = state.service.items.find((i) => i.id === cue.itemId)
+  return JSON.stringify([cue.slide, backgroundFor(state.service, item, cue.slide)])
 }
 
 /** What the room would see or hear differently, as plain sentences. Empty when nothing changes. */

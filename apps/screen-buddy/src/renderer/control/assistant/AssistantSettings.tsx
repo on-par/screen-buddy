@@ -61,13 +61,18 @@ function ProviderRow({ provider, active }: { provider: ProviderView; active: Pro
   // The question comes before the key field, so no key waits in the page for an answer.
   const [step, setStep] = useState<'closed' | 'switch' | 'key'>('closed')
   const [failed, setFailed] = useState<string | null>(null)
+  // The key may still be on this Mac, so Disconnect stays to try again.
+  const [stuck, setStuck] = useState(false)
   const { id, state, models, model } = provider
   const { name } = PROVIDERS[id]
   const other = active !== null && active !== id ? PROVIDERS[active].name : null
   const error = provider.error ?? failed
   const ask = (request: Parameters<typeof command>[0]) => {
     setFailed(null)
-    void command(request).then(result => { if (!result.ok) setFailed(result.error) })
+    void command(request).then(result => {
+      if (!result.ok) setFailed(result.error)
+      if (request.type === 'disconnect') setStuck(!result.ok)
+    })
   }
   return (
     <li className="as-provider-row" aria-label={name}>
@@ -80,7 +85,7 @@ function ProviderRow({ provider, active }: { provider: ProviderView; active: Pro
         {(state === 'off' || state === 'error') && step === 'closed' && (
           <button type="button" className="btn" onClick={() => setStep(other ? 'switch' : 'key')}>Add API key</button>
         )}
-        {(state === 'connected' || provider.ending !== null) && <button type="button" className="btn" onClick={() => ask({ type: 'disconnect', provider: id })}>Disconnect</button>}
+        {(state === 'connected' || provider.ending !== null || stuck) && <button type="button" className="btn" onClick={() => ask({ type: 'disconnect', provider: id })}>Disconnect</button>}
       </div>
       {step === 'closed' && error && <p role="alert" className="as-error">{error}</p>}
       {step === 'switch' && (

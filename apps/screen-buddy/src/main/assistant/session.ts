@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
 import {
   isProvider, PROVIDER_IDS, PROVIDERS,
-  type AssistantCommand, type AssistantView, type ChatEntry, type CommandResult, type ProblemKind, type ProviderId, type ProviderView,
+  type AssistantCommand, type AssistantView, type ChatEntry, type CommandResult, type ProblemKind, type ProviderId, type ProviderView, type ToolStatus,
 } from '../../shared/assistant'
 import { warn } from '../../shared/warn'
 import type { Show } from '../outputs'
@@ -140,7 +140,10 @@ export function assistantSession(options: {
   let settings = chosen ?? NO_SETTINGS
   // A key that could not be removed, or was left by a crash while switching: Settings can't show it, so it must not stay.
   if (chosen) for (const provider of PROVIDER_IDS) if (provider !== chosen.provider && vault.has(provider)) forget(provider)
-  if (settings.provider && !vault.has(settings.provider)) settings = { ...settings, provider: null, model: null }
+  if (settings.provider && !vault.has(settings.provider)) {
+    warn(`assistant-key-missing ${settings.provider}`, new BrainError('auth', 'NO_KEY'))
+    settings = { ...settings, provider: null, model: null }
+  }
 
   let connecting: { provider: ProviderId; abort: AbortController } | null = null
   /** Why a provider is not working, as a sentence. */
@@ -228,9 +231,15 @@ export function assistantSession(options: {
     }
   }
 
+  /** A tool row's status now. A proposed edit is settled later, by Apply or Discard, and any edit may be undone. */
+  function statusNow({ undoId, status }: Extract<ChatEntry, { kind: 'tool' }>): ToolStatus {
+    const result = log.entries().find((entry) => entry.id === undoId)?.result
+    return result && (status === 'proposed' || result === 'undone') ? result : status
+  }
+
   /** What was and was not done, from this turn's tool rows (AC 121). */
   function report(running: Running, opening: string): void {
-    const rows = chat.flatMap((e) => (e.kind === 'tool' && running.rows.has(e.id) && e.risk !== 'read' ? [e] : []))
+    const rows = chat.flatMap((e) => (e.kind === 'tool' && running.rows.has(e.id) && e.risk !== 'read' ? [{ ...e, status: statusNow(e) }] : []))
     const list = (some: typeof rows) => some.map((r) => r.summary.replace(/\.$/, '')).join(', ')
     const done = rows.filter((r) => r.status === 'done')
     const proposed = rows.filter((r) => r.status === 'proposed')
@@ -306,6 +315,7 @@ export function assistantSession(options: {
       }
     } catch (error) {
       if (signal.aborted) {
+        console.debug('[screen-buddy] assistant-turn ended code=ABORTED')
         // Only Stop reports here. A new chat or a new provider has already moved on.
         if (abort === own) report(running, 'Stopped.')
       } else if (error instanceof BrainError) failed(running, error, provider)
@@ -395,7 +405,10 @@ export function assistantSession(options: {
       onChange()
       return { ok: true }
     } catch (error) {
-      if (attempt.abort.signal.aborted) return { ok: false, error: `${name} isn't connected.` }
+      if (attempt.abort.signal.aborted) {
+        console.debug(`[screen-buddy] assistant-connect ${provider} ended code=ABORTED`)
+        return { ok: false, error: `${name} isn't connected.` }
+      }
       if (error instanceof BrainError) return refuse(PROBLEMS[error.kind === 'unreachable' && !online() ? 'offline' : error.kind](name))
       warn(`assistant-connect ${provider}`, error)
       return refuse(PROBLEMS[error instanceof DOMException && error.name === 'TimeoutError' ? 'unreachable' : 'provider'](name))
@@ -452,10 +465,7 @@ export function assistantSession(options: {
         letStep: settings.letStep,
         chat: chat.map((e) => {
           if (e.kind !== 'tool' || e.undoId === null) return e
-          const logId = e.undoId
-          const result = log.entries().find((entry) => entry.id === logId)?.result
-          // A proposed edit is settled later, by Apply or Discard. Any edit may be undone.
-          return { ...e, status: result && (e.status === 'proposed' || result === 'undone') ? result : e.status, undoId: recorder.canUndo(logId) ? logId : null }
+          return { ...e, status: statusNow(e), undoId: recorder.canUndo(e.undoId) ? e.undoId : null }
         }),
         status: cards.length ? 'waiting' : abort ? 'working' : 'idle',
         problem, unsent, cards, proposal: gate.proposal(),

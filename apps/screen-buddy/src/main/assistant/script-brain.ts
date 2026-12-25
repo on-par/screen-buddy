@@ -3,6 +3,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { ProblemKind } from '../../shared/assistant'
+import { warn } from '../../shared/warn'
 import { BrainError, type Brain, type Message, type ToolCall } from './brain'
 import type { Crypt } from './vault'
 
@@ -27,7 +28,8 @@ function lastResult(messages: Message[]): unknown {
   const text = messages.findLast(message => message.role === 'tool')?.results.at(-1)?.text ?? ''
   try {
     return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
-  } catch {
+  } catch (error) {
+    warn('assistant-script-result', error)
     throw new BrainError('provider', 'SCRIPT_NO_RESULT')
   }
 }

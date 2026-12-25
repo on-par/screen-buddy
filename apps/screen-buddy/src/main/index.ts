@@ -107,7 +107,8 @@ function start(): void {
     show.setFile({ file: { ...show.state().file, saved: fileText(show.state().service, null) } })
   }
   const offSave = show.onChange(() => files.save(show.state()))
-  const session = serviceSession(show, folder, files.legacy(), () => app.quit())
+  // The operator's door: quitting while live ends the show, and that belongs in the Activity log.
+  const session = serviceSession(assistant.operatorDoor, folder, files.legacy(), () => app.quit())
   const presentations = presentationFiles(control, show, session)
   const title = () => {
     if (control.isDestroyed()) return

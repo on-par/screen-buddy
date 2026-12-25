@@ -607,6 +607,16 @@ describe('on air', () => {
     expect(t.items()).not.toContain('After')
   })
 
+  it('a new background for the song that follows a video by itself says so', async () => {
+    t.ok({ type: 'add_media', file: { type: 'file', path: '/tmp/clip.mp4', kind: 'video', name: 'clip.mp4' }, duration: 5 })
+    const clip = t.state().service.items.at(-1)?.id
+    const song = t.songId()
+    t.ok({ type: 'move_item', itemId: clip, before: song })
+    t.ok({ type: 'set_cue_video', itemId: clip, slideId: t.state().service.items.filter((i) => i.id === clip).flatMap(cuesOf)[0]?.slide.id, end: 'advance' }, { type: 'go_to_cue', itemId: clip, cueIndex: 0 })
+    await t.run(['set_item_background', { itemId: song, background: '#ff0000' }])
+    expect(t.proposal()?.effects.join()).toContain('follows this video')
+  })
+
   it('an undo that would stop the sound asks', async () => {
     t.ok({ type: 'add_media', file: { type: 'file', path: '/tmp/song.mp3', kind: 'audio', name: 'song.mp3' }, duration: 60 })
     const song = t.state().service.items.at(-1)?.id

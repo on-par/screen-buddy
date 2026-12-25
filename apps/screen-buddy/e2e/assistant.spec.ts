@@ -1,5 +1,5 @@
 // The in-app assistant with a scripted provider (spec 11). No key, no network and no keychain is ever real here.
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -308,4 +308,31 @@ test('Stop ends a slow request, and the key is in no file the app wrote', async 
   await expect(composer(run.control)).toBeEnabled()
   await run.control.getByRole('tab', { name: 'Activity' }).click()
   await expect(run.control.getByRole('list', { name: 'Activity' })).toContainText('Note')
+})
+
+test('a key that could not be removed can be tried again', async () => {
+  const { control, userData } = run
+  await connect(control)
+  await panel(control).getByRole('button', { name: 'Settings' }).click()
+  const claude = provider(control, 'Claude')
+  // A folder in its place: the file can't be written.
+  const secrets = join(userData, 'secrets.json')
+  rmSync(secrets)
+  mkdirSync(join(secrets, 'x'), { recursive: true })
+  await claude.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(claude.getByRole('alert')).toBeVisible()
+  rmSync(secrets, { recursive: true })
+  await claude.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(claude.getByRole('alert')).toHaveCount(0)
+  await expect(claude.getByRole('button', { name: 'Disconnect' })).toHaveCount(0)
+  expect(JSON.parse(readFileSync(secrets, 'utf8'))).toEqual({ version: 1, keys: {} })
+})
+
+test('quitting while live is in the Activity log as the end of the show', async () => {
+  const { app, control, userData } = run
+  await prepare(control, true)
+  await run.quit()
+  await Promise.all([app.waitForEvent('close'), control.getByRole('dialog', { name: "You're live. Quit and black out every screen?" }).getByRole('button', { name: 'Quit' }).click()])
+  const log: unknown = JSON.parse(readFileSync(join(userData, 'activity.json'), 'utf8'))
+  expect(log).toMatchObject([{ action: 'go_live' }, { action: 'end_show', actor: { kind: 'operator' }, result: 'done' }])
 })
