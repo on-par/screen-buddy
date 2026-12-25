@@ -242,7 +242,8 @@ export type Action =
   | { type: 'delete_group'; groupId: string }
   /** An empty slot. The next item added while it is selected takes its place. */
   | { type: 'add_slot'; title: string; after?: string }
-  | { type: 'go_to_cue'; itemId: string; cueIndex: number }
+  /** With `slideId`, refused when another slide is at that place by now. */
+  | { type: 'go_to_cue'; itemId: string; cueIndex: number; slideId?: string }
   | { type: 'next' }
   | { type: 'prev' }
   | { type: 'clear_layer'; layer: LayerKind }

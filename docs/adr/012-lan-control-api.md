@@ -1,6 +1,6 @@
 # ADR-012: One LAN control server for MCP and the iPad and iPhone app
 
-- **Status:** Accepted as the frozen contract, API 1.1, Dec 25 2026 (Lane 5, Wave 0). Nothing here listens yet. Wave 0 adds the shapes, golden files, action catalog and `dispatch`. Wave 1 builds the server.
+- **Status:** Accepted as the frozen contract, API 1.1, Dec 25 2026 (Lane 5, Wave 0). Nothing here listens yet. Wave 0 adds the shapes, golden files, action catalog and `dispatch`. Wave 1 adds pairing, the Mac's identity and Bonjour as modules (`src/main/control/`), and sends the control window and MCP through `dispatch`. Wave 2 builds the server. Changed in Wave 1: starting and stopping the livestream is not for devices, `go_to_cue` takes a `slideId`, and the pairing codes and QR code.
 
 ## Context
 
@@ -8,12 +8,12 @@ A volunteer wants to run the show from an iPad: take cues, clear layers, hold on
 
 ## Decision
 
-1. **One control server on port 7412** (`control-server.ts`, Wave 1): one listener, one TLS certificate, one Bonjour advertisement, one firewall port. The path decides who answers.
+1. **One control server on port 7412** (`control-server.ts`, Wave 2): one listener, one TLS certificate, one Bonjour advertisement, one firewall port. The path decides who answers.
    - `POST /mcp` goes to `mcp.ts` with its own Bearer token and the replies it gives today. On this Mac only, its address is still `MCP_URL`.
    - `/api/v1/*` is for paired devices.
 2. **Port 7413 stays Watch's alone** (ADR-006). It is view-only and has its own keys. No control path is ever served there, and no Watch path here.
-3. **One catalog, one seam.** `dispatch` (`src/main/dispatch.ts`) checks the door and scope in `src/shared/catalog.ts` and then calls the show's own `act`. From Wave 1 the LAN, MCP and the control window go through it; today they call `act` themselves. The in-app assistant is not a door: it keeps its own catalog and gate (ADR-007).
-4. **A paired device runs the show; it does not start or end it, and it does not edit the service.** `go_live` and `end_show` stay at the Mac, so nobody can take the screens off air from an iPad. The one exception to editing, `update_slide_text`, is reserved below and off until the operator allows it for that device.
+3. **One catalog, one seam.** `dispatch` (`src/main/dispatch.ts`) checks the door and scope in `src/shared/catalog.ts` and then calls the show's own `act`. The control window and MCP go through it, and the LAN will from Wave 2. The in-app assistant is not a door: it keeps its own catalog and gate (ADR-007).
+4. **A paired device runs the show; it does not start or end it, and it does not edit the service.** `go_live` and `end_show` stay at the Mac, so nobody can take the screens off air from an iPad. `set_stream_running` is not for devices either: only the Mac, or an MCP client, starts and stops the livestream. The one exception to editing, `update_slide_text`, is reserved below and off until the operator allows it for that device.
 
 The wire shapes are `src/shared/control-api.ts`. The golden files in `src/shared/control-fixtures/` are the same contract for Swift, copied byte for byte to `apps/screen-buddy-ios/Packages/ScreenBuddyCore/Tests/ScreenBuddyCoreTests/Fixtures/`.
 
@@ -27,7 +27,7 @@ The wire shapes are `src/shared/control-api.ts`. The golden files in `src/shared
 
 ### TLS and pinning
 
-The Mac keeps one private key, encrypted with `safeStorage`, and makes a certificate from it for the address in use. A device pins the SHA-256 of the public key (SPKI), written as 64 hex digits, not the certificate, so a new address or an expired certificate does not break its pairing. It accepts that key only and never falls back to the system's trust. MCP clients get the certificate and its fingerprint as today.
+The Mac keeps one private key, encrypted with `safeStorage` in a file only its user can read, and makes a certificate from it for the address in use. If the key can't be read, remote control says so and does not make another by itself. "Reset identity" does: it makes a new host id, key and certificate, and unpairs every device just before they replace the old ones. A device pins the SHA-256 of the public key (SPKI, DER), written as 64 hex digits, not the certificate, so a new address or an expired certificate does not break its pairing. It accepts that key only and never falls back to the system's trust. MCP clients get the certificate and its fingerprint as today.
 
 - **By QR code,** the pin comes from the Mac's screen, so the first connection is already checked.
 - **By typing the six digits,** the device trusts the key it first sees. It shows the first 24 digits of the pin in groups of four, the Mac shows the same, and the person compares them before the code is sent. Fewer would not do: the key never changes, so someone on the network could take weeks to make another key that starts the same way.
@@ -39,7 +39,7 @@ The Mac keeps one private key, encrypted with `safeStorage`, and makes a certifi
 
 ## Pairing and access
 
-- **The operator opens pairing** at the Mac and chooses what the new device may do. The Mac shows six digits and a QR code: `screenbuddy://pair?v=1&host=<address>&port=7412&id=<host id>&spki=<pin>&code=<six digits>`. The code lasts five minutes and pairs one device.
+- **The operator opens pairing** at the Mac and chooses what the new device may do. The Mac shows six digits and a QR code: `screenbuddy://pair?v=1&host=<address>&port=7412&id=<host id>&name=<Mac's name>&fp=<pin>&key=<key>`. `fp` is the SPKI pin above. Values are percent-encoded; a space is `%20`, never `+`. `key` is 32 random bytes in base64url, so the QR code never shows the digits. Digits and key last two minutes, and using either replaces both, so each pairs one device. New ones show until the operator closes pairing. **Open for Wave 2:** `PairRequest` has only `code`, six digits, and needs an added way to send `key`.
 - **Scopes:** `read` (state, service, pictures, events), `live` (run the show) and `edit` (change a slide's words). Every paired device has `read`. `live` starts on. **`edit` starts off, and only the operator can turn it on, at the Mac.**
 - `POST /api/v1/pair` may name `scopes`. The device gets those the operator also allowed, never more. Without `scopes` it gets all the operator allowed. A scope this Mac does not know is ignored, so a newer app can still pair.
 - **The token** is 32 random bytes, sent once. The Mac keeps its SHA-256 hash with the device's name, scopes and dates, and compares in constant time. The device keeps it in the Keychain. It goes in `Authorization: Bearer`, never in a URL.
@@ -141,7 +141,7 @@ A capability is true once the show has every action it needs (`computeCapabiliti
 | Capability | Actions | Guard | State it shows |
 |---|---|---|---|
 | `cues` | `next`, `prev` | live | `live`, `onScreen`, `next` |
-| | `go_to_cue` `{ itemId, cueIndex }` | service | |
+| | `go_to_cue` `{ itemId, cueIndex, slideId? }` | service | |
 | `layers` | `clear_layer`, `restore_layer` `{ layer }`, `clear_all` | none | `layers[]`: `background`, `slide`, `lowerThird`, `overlay` |
 | `hold` | `set_hold` `{ hold: 'black' \| 'logo' \| null }` | none | `hold`, `hasLogo` |
 | `graphics` | `set_layer_content` `{ layer: 'lowerThird' \| 'overlay', content }` | service | `layers[].content`, `lowerThirds` in the outline |
@@ -149,12 +149,14 @@ A capability is true once the show has every action it needs (`computeCapabiliti
 | `video` | `play_video`, `pause_video`, `restart_video`, `seek_video` `{ seconds, itemId, slideId }` | live | `video` |
 | `music` | `fade_out_music`, `keep_music`, `stop_music` | none | `music`, `fadeAt` |
 | `stageMessage` | `set_stage_message` `{ text, screenId, seconds? }`, `clear_stage_message` | none | `stageMessage` |
-| `stream` | `set_stream_running` `{ screenId, running }` | none | `screens[]` with layout `stream` |
+| `stream` | none: always false | | `screens[]` with layout `stream`: a device still shows the livestream's status |
 | `macros` | `run_macro` `{ macroId }` | service | `macros` in the outline |
 | | `stop_macro` | none | `macroRun` |
 | `slideText` | `update_slide_text`, scope `edit`, **reserved** | none | `cues[].edit` in the outline |
 
 - **`go_live` and `end_show`** are in the catalog for the control window only. A device gets 403 `action_not_allowed`, whatever its scopes. It still sees `onAir` and `screens[].status`.
+- **`set_stream_running`** is for the control window and MCP. A device gets the same 403.
+- **`go_to_cue`** with a `slideId` is `refused` when that place has another slide by now. A device should send it.
 - **An action not in the catalog** is an edit for the control window and MCP, never the LAN. A new show action is therefore out of a device's reach until someone lists it.
 - `undo` is not for devices: it would take back whatever the operator did last.
 - `dispatch` only refuses. The control window's own rule about file paths (`pageMayAct`) and the MCP tool list stay in front of it.
@@ -174,7 +176,7 @@ The shapes, scope and rules are frozen now so the iPad app can be built against 
 
 ## Consequences
 
-- Wave 1 needs a WebSocket server and Bonjour. Neither is a dependency today, and adding one is that wave's decision.
+- Wave 2 needs a WebSocket server, which is not a dependency today. Bonjour is the system's own `dns-sd`, run as a child process.
 - `mcp.ts` gives up its listener and certificate to `control-server.ts`. Its 16-connection limit has to grow for sockets.
 - An unsigned build may ask for the Keychain again, and losing the key unpairs every device.
 - Two people can now run one show. The stale checks stop accidents between them, not disagreements.

@@ -26,9 +26,11 @@ const ALL = ['ipc', 'mcp', 'lan'] as const
 const NOT_MCP = ['ipc', 'lan'] as const
 /** Starting and ending the show stays at the Mac. */
 const MAC_ONLY: ActionSpec = { scope: 'live', doors: ['ipc'], capability: null, guard: 'none' }
+/** Starting and stopping the livestream is not for devices either. An MCP client still can. */
+const NOT_LAN: ActionSpec = { scope: 'live', doors: ['ipc', 'mcp'], capability: null, guard: 'none' }
 const live = (capability: Capability, guard: ActionSpec['guard'], doors: readonly Door[] = ALL): ActionSpec => ({ scope: 'live', doors, capability, guard })
 
-/** The actions a paired device can use, and the two that run the show but never come from one. The rest: `specOf`. */
+/** The actions a paired device can use, and the three that run the show but never come from one. The rest: `specOf`. */
 export const CATALOG = {
   go_live: MAC_ONLY,
   end_show: MAC_ONLY,
@@ -51,7 +53,7 @@ export const CATALOG = {
   stop_music: live('music', 'none'),
   set_stage_message: live('stageMessage', 'none'),
   clear_stage_message: live('stageMessage', 'none'),
-  set_stream_running: live('stream', 'none'),
+  set_stream_running: NOT_LAN,
   run_macro: live('macros', 'service'),
   stop_macro: live('macros', 'none'),
   // Reserved: `show.ts` does not know it yet. Its own `stateRevision` guards it, so an edit elsewhere never blocks it.
@@ -67,9 +69,12 @@ export const specOf = (type: string): ActionSpec => SPECS.get(type) ?? UNLISTED
 export const lanActionsWithScope = (scope: Scope): string[] =>
   [...SPECS].flatMap(([type, spec]) => (spec.scope === scope && spec.doors.includes('lan') ? [type] : []))
 
-/** What this version can do: a capability is on once the show knows every action it needs. */
+/** What this version can do: a capability is on once devices have actions for it and the show knows them all. */
 export function computeCapabilities(knowsAction: (type: string) => boolean): Capabilities {
-  const has = (capability: Capability) => [...SPECS].every(([type, spec]) => spec.capability !== capability || knowsAction(type))
+  const has = (capability: Capability) => {
+    const needed = [...SPECS].filter(([, spec]) => spec.capability === capability)
+    return needed.length > 0 && needed.every(([type]) => knowsAction(type))
+  }
   return {
     cues: has('cues'),
     layers: has('layers'),

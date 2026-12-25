@@ -77,10 +77,10 @@ describe('the frozen constants', () => {
     expect([CONTROL_API_MAJOR, CONTROL_API_VERSION]).toEqual([1, '1.1'])
   })
 
-  it('have three scopes, and capabilities that all belong to an action', () => {
+  it('have three scopes, and capabilities that all belong to an action but `stream`, which the Mac keeps', () => {
     expect(TOKEN_SCOPES).toEqual(['read', 'live', 'edit'])
     expect(['live', 'admin', 3, null].map(isTokenScope)).toEqual([true, false, false, false])
-    expect(new Set(Object.values(CATALOG).flatMap((spec) => spec.capability ?? []))).toEqual(new Set(CAPABILITIES))
+    expect(new Set(Object.values(CATALOG).flatMap((spec) => spec.capability ?? []))).toEqual(new Set(CAPABILITIES.filter((capability) => capability !== 'stream')))
     expect(Object.keys(computeCapabilities(() => true))).toEqual([...CAPABILITIES])
   })
 

@@ -32,6 +32,60 @@ describe('dispatch', () => {
     expect(show.view().live).toEqual({ itemId: 'amazing-grace', cueIndex: 2 })
   })
 
+  it('does the same for every door, down to the words of a refusal', () => {
+    const actions = [
+      { type: 'next' }, { type: 'next' }, { type: 'prev' }, { type: 'go_to_cue', itemId: 'amazing-grace', cueIndex: 3 },
+      { type: 'go_to_cue', itemId: 'gone', cueIndex: 0 }, { type: 'clear_layer', layer: 'slide' }, { type: 'restore_layer', layer: 'slide' },
+      { type: 'set_layer_content', layer: 'lowerThird', content: { title: 'Sam', subtitle: '' } },
+      { type: 'set_stage_message', text: 'Hi', screenId: null }, { type: 'set_countdown_paused', paused: true }, { type: 'clear_all' }, { type: 'stop_macro' },
+    ]
+    const run = (caller: Caller) => {
+      const show = setUp()
+      return { results: actions.map((action) => dispatch(show, caller, action)), state: show.state() }
+    }
+    const expected = run(operator)
+    expect(expected.results.map((result) => result.ok)).toContain(false)
+    expect(expected.state.service.live).toEqual({ itemId: 'amazing-grace', cueIndex: 3 })
+    for (const caller of [mcp, ipad]) expect(run(caller), caller.door).toEqual(expected)
+  })
+
+  it('stops the livestream for the operator and an MCP client, never for a device', () => {
+    const show = setUp()
+    show.act({ type: 'add_screen', name: 'Stream', layout: 'stream', target: { type: 'window' } })
+    const [screen] = show.view().screens
+    const stop = { type: 'set_stream_running', screenId: screen?.id, running: false }
+    expect(dispatch(show, editor, stop)).toMatchObject({ code: 'action_not_allowed' })
+    expect(show.view().screens[0]?.status).toBe('ready')
+    for (const caller of [operator, mcp]) {
+      expect(dispatch(show, caller, stop)).toEqual({ ok: true })
+      expect(show.view().screens[0]?.status).toBe('stopped')
+      expect(dispatch(show, caller, { ...stop, running: true })).toEqual({ ok: true })
+    }
+  })
+
+  it.each([operator, mcp, ipad])('takes a cue at the $door door only while the slide it names is still there', (caller) => {
+    const show = setUp()
+    const cue = show.view().items.find((item) => item.id === 'amazing-grace')?.cues[2]
+    const go = { type: 'go_to_cue', itemId: 'amazing-grace', cueIndex: 2 }
+    expect(dispatch(show, caller, { ...go, slideId: 'amazing-grace-s1-1' })).toEqual({ ok: false, code: 'refused', error: 'That slide has moved. Choose it again.' })
+    expect(dispatch(show, caller, { ...go, slideId: 7 })).toMatchObject({ code: 'refused' })
+    expect(show.view().live).toBeNull()
+    expect(dispatch(show, caller, { ...go, slideId: cue?.slideId })).toEqual({ ok: true })
+    expect(show.view().live).toEqual({ itemId: 'amazing-grace', cueIndex: 2 })
+  })
+
+  it('covers the audience screens with Black for the operator and a device alike, and lets go', () => {
+    for (const caller of [operator, ipad]) {
+      const show = setUp()
+      show.act({ type: 'add_screen', name: 'Main', target: { type: 'window' } })
+      expect(dispatch(show, caller, { type: 'set_hold', hold: 'black' })).toEqual({ ok: true })
+      expect(show.view().screens[0]?.label).toBe('Black')
+      expect(dispatch(show, caller, { type: 'set_hold', hold: 'logo' })).toEqual({ ok: false, code: 'refused', error: 'Choose a logo in Settings first.' })
+      expect(dispatch(show, caller, { type: 'set_hold', hold: null })).toEqual({ ok: true })
+      expect(show.view().hold).toBeNull()
+    }
+  })
+
   it('refuses a paired device everything that is not for devices, whatever its scopes', () => {
     const show = setUp()
     const before = show.state().service
