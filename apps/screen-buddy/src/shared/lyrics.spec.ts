@@ -140,6 +140,10 @@ describe('Lyric paste: labelled songs', () => {
     ['Interlude', 'Interlude'],
     ['Refrain', 'Refrain'],
     ['[Ending]', 'Ending'],
+    ['Vamp', 'Vamp'],
+    ['Turnaround', 'Turnaround'],
+    ['Instrumental', 'Instrumental'],
+    ['Misc 1', 'Misc 1'],
   ])('full word %s is a label named %s', (label, name) => {
     expect(split(`${label}\nWe sing`).sections).toEqual([{ name, slides: [['We sing']] }])
   })

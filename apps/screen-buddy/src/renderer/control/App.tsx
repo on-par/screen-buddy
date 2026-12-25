@@ -14,6 +14,7 @@ import { runCheck } from './check'
 import { Settings } from './Settings'
 import { SpellMenu } from './spelling/SpellMenu'
 import { Timers } from './Timers'
+import { MusicBar } from './MusicBar'
 import { StageMessage } from './StageMessage'
 import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
@@ -24,6 +25,7 @@ import { warn } from '../../shared/warn'
 import { Canvas, ScreenMenu } from './Screens'
 import { ImportBox, ReviewSheet, useNotesReader } from './NotesSheet'
 import { Ask } from './Ask'
+import { DeckSheet } from './DeckSheet'
 
 type Tab = 'build' | 'show' | 'screens'
 function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle, checking, setChecking, onSettings }: { checking: boolean; setChecking: (open: boolean) => void; onSettings: () => void; audio: ReturnType<typeof useAudioView>; view: ControlView; tab: Tab; setTab: (tab: Tab) => void; lines: LinesPerSlide | null; setLines: (n: LinesPerSlide) => void; onStyle: () => void }) {
@@ -56,6 +58,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle, checking,
       </select>}
       <CheckButton open={checking} onClick={() => setChecking(!checking)} />
       <Timers view={view} />
+      <MusicBar music={view.music} audio={audio} />
       <StageMessage view={view} />
       <WatchSettings />
       <McpSettings />
@@ -201,11 +204,15 @@ export function App() {
   // Notes import (spec 9.1): the Import notes box, then the review sheet once main has the notes.
   const [importing, setImporting] = useState(false)
   const showToast = useCallback((text: string) => setToast({ id: Date.now(), text }), [])
-  const reader = useNotesReader(showToast)
+  // A finished PDF deck under review (issue 15).
+  const [deck, setDeck] = useState<{ name: string; bytes: Uint8Array } | null>(null)
+  const openDeck = useCallback((name: string, bytes: Uint8Array) => setDeck({ name, bytes }), [])
+  const closeDeck = useCallback(() => setDeck(null), [])
+  const reader = useNotesReader(showToast, openDeck)
   const reviewing = useRef(false)
   useEffect(() => {
-    reviewing.current = Boolean(view?.review)
-  }, [view?.review])
+    reviewing.current = Boolean(view?.review ?? deck)
+  }, [view?.review, deck])
   // Drop a notes file anywhere on the window (spec 9.1). Outside a review, it opens the review sheet.
   useEffect(() => {
     const over = (event: DragEvent) => event.preventDefault()
@@ -283,7 +290,7 @@ export function App() {
       // ⌘⇧I opens Import notes anywhere (spec 9.1).
       if (event.metaKey && event.shiftKey && event.key.toLowerCase() === 'i') {
         event.preventDefault()
-        if (!view.review) setImporting(true)
+        if (!view.review && !deck) setImporting(true)
         return
       }
       if (document.querySelector('[role="dialog"], dialog[open]')) return
@@ -319,7 +326,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, shakeNext, panel, tab, toggleStyle])
+  }, [view, deck, shakeNext, panel, tab, toggleStyle])
 
   if (!view) return null
   /** Goes to what a Check service row is about (spec 12.5). */
@@ -395,6 +402,7 @@ export function App() {
           }}
         />
       )}
+      {deck && <DeckSheet view={view} name={deck.name} bytes={deck.bytes} onClose={closeDeck} />}
       {toast && <Toast key={toast.id} text={toast.text} undo={toast.undo === true} />}
       {view.ask && <Ask key={view.ask.id} ask={view.ask} />}
     </>

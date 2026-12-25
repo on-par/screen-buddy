@@ -328,6 +328,28 @@ describe('quick fixes (AC 80)', () => {
     expect(texts(show)[0]?.[0]).toBe('Amazing Grace')
   })
 
+  it('leaves Bible text word for word, names and all, and still checks a verse someone has edited', async () => {
+    const { ok, show, check } = setUp([])
+    ok({ type: 'add_scripture', reference: 'Numbers 21:25-26' })
+    const misspelled = async () => (await check.run()).findings.flatMap((f) => (f.kind === 'misspelled' ? [f.title] : []))
+    const item = show.state().service.items[0]
+    const verse = item?.kind === 'text' ? item.sections[0]?.slides[0] : undefined
+    if (!item || !verse) throw new Error('No scripture slide')
+    expect(verse.content.lines.join(' ')).toContain('Heshbon')
+    expect(await misspelled()).toEqual([])
+    ok({ type: 'update_slide', itemId: item.id, slideId: verse.id, lines: ['Heshbon was the citty', ...verse.content.lines.slice(1)] })
+    expect(await misspelled()).toEqual(['Heshbon', 'citty'])
+    const lines = verse.content.lines.slice(0, -1)
+    ok({ type: 'update_slide', itemId: item.id, slideId: verse.id, lines })
+    expect(await misspelled()).toEqual([])
+    const line = lines.findIndex((text) => text.includes('Heshbon'))
+    const place = { at: 'slide' as const, itemId: item.id, slideId: verse.id, line }
+    const stale = { place, start: lines[line]?.indexOf('Heshbon') ?? 0, word: 'Heshbon', replacement: 'Hebron' }
+    expect(show.act({ type: 'fix_spelling', fixes: [stale] }).ok).toBe(false)
+    const after = show.state().service.items[0]
+    expect(after?.kind === 'text' && after.sections[0]?.slides[0]?.content.lines).toEqual(lines)
+  })
+
   it('Undo of a fix puts back only words: a later opacity change stays, and other layers are left alone', async () => {
     const { ok, show, check } = setUp(misspelt())
     ok(MAIN,

@@ -2,6 +2,8 @@
 // and the overlay message. Speaker notes and media file names are left out:
 // the audience never sees them (a Stage screen can show the notes).
 import type { SpellingFix, SpellingPlace } from '../shared/check-service'
+import { retitled } from '../shared/deck'
+import { isBibleText } from './bible'
 import type { Item, Service } from '../shared/model'
 
 export interface ServiceText {
@@ -9,6 +11,8 @@ export interface ServiceText {
   text: string
   /** "Amazing Grace · Verse 1 · slide 1" */
   location: string
+  /** The canonical reference stays with the slide even when the operator edits the last line. */
+  reference?: string
 }
 
 /** A media item keeps its file's name as its title until someone renames it. */
@@ -22,8 +26,9 @@ export function serviceTexts(service: Service): ServiceText[] {
     if (item.kind !== 'song' && item.kind !== 'text') continue
     for (const section of item.sections) {
       for (const [n, slide] of section.slides.entries()) {
+        const reference = item.kind === 'text' && slide.reference ? { reference: slide.reference } : {}
         for (const [line, text] of slide.content.lines.entries()) {
-          texts.push({ place: { at: 'slide', itemId: item.id, slideId: slide.id, line }, text, location: `${item.title} · ${section.name} · slide ${n + 1}` })
+          texts.push({ place: { at: 'slide', itemId: item.id, slideId: slide.id, line }, text, location: `${item.title} · ${section.name} · slide ${n + 1}`, ...reference })
         }
       }
     }
@@ -61,7 +66,10 @@ function fixOne(service: Service, fix: SpellingFix): Service | null {
         ...service,
         items: service.items.map((item): Item => {
           if (item.id !== place.itemId) return item
-          if (place.at === 'title') return { ...item, title: change(item.title) }
+          if (place.at === 'title') {
+            const title = change(item.title)
+            return item.kind === 'media' ? retitled(item, title) : { ...item, title }
+          }
           if (item.kind !== 'song' && item.kind !== 'text') return item
           return {
             ...item,
@@ -69,7 +77,12 @@ function fixOne(service: Service, fix: SpellingFix): Service | null {
               ...section,
               slides: section.slides.map((slide) => slide.id !== place.slideId ? slide : {
                 ...slide, edited: true,
-                content: { type: 'text' as const, lines: slide.content.lines.map((line, n) => (n === place.line ? change(line) : line)) },
+                content: { type: 'text' as const, lines: slide.content.lines.map((line, n) => {
+                  if (n !== place.line) return line
+                  // An old suggestion can outlive the edit it was for.
+                  if (item.kind === 'text' && slide.reference && isBibleText(slide.reference, line)) return line
+                  return change(line)
+                }) },
               }),
             })),
           }

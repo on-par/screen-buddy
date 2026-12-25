@@ -3,6 +3,7 @@
 // looks at every media file again.
 import type { CheckView, FitQuestion, MediaCheck } from '../shared/check-service'
 import { warn } from '../shared/warn'
+import { isBibleText } from './bible'
 import { findingsOf, type Learned, type Misspelling } from './check-rules'
 import { referencedPaths } from './media/media-show'
 import type { Show } from './outputs'
@@ -87,7 +88,10 @@ export function serviceCheck(show: Show, spelling: Spelling, ports: CheckPorts, 
   const learnSpelling = async (): Promise<Misspelling[]> => {
     const found: Misspelling[] = []
     for (const where of serviceTexts(show.state().service)) {
-      for (const { text: word, start } of await spelling.misspellings(where.text)) {
+      const words = await spelling.misspellings(where.text)
+      // Scripture stays as it is: a fix must never reword the bundled Bible text.
+      if (words.length && where.reference && isBibleText(where.reference, where.text)) continue
+      for (const { text: word, start } of words) {
         found.push({ where, word, start, suggestions: await spelling.suggest(word) })
         // A word with no near match takes the dictionary tens of ms: let the show run in between.
         await new Promise((resolve) => { setImmediate(resolve) })

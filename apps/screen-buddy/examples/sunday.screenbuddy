@@ -127,6 +127,42 @@
         }
       ],
       "loop": false
+    },
+    {
+      "kind": "media",
+      "id": "media-5",
+      "title": "Grace",
+      "slides": [
+        {
+          "id": "media-5-1",
+          "content": {
+            "type": "media",
+            "media": {
+              "type": "file",
+              "path": "media/grace-1.png",
+              "kind": "image",
+              "name": "Grace · page 1"
+            }
+          },
+          "edited": false,
+          "page": 1
+        },
+        {
+          "id": "media-5-2",
+          "content": {
+            "type": "media",
+            "media": {
+              "type": "file",
+              "path": "media/grace-3.png",
+              "kind": "image",
+              "name": "Grace · page 3"
+            }
+          },
+          "edited": false,
+          "page": 3
+        }
+      ],
+      "loop": false
     }
   ],
   "transition": {

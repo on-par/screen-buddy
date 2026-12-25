@@ -15,6 +15,8 @@ export interface CueView {
   /** Set on a media cue. */
   media?: 'image' | 'video' | 'audio'
   video?: { slideId: string; end: VideoEnd }
+  /** Set on an audio cue: whether it keeps playing as a music bed. */
+  music?: { slideId: string; on: boolean }
   duration?: number
 }
 
@@ -89,12 +91,12 @@ export interface AskView {
 }
 
 export interface ControlView {
-  /** Another number means another service is open. */
-  documentId: number
   ask: AskView | null
   songBackground: { name: string; spec: BackgroundSpec } | null
   defaultBackground: { name: string; spec: BackgroundSpec }
   onScreenItem: string | null
+  /** Changes when another service opens. */
+  documentId: number
   canUndo: boolean
   canRedo: boolean
   library: { id: string; title: string; firstLine: string }[]
@@ -128,11 +130,27 @@ export interface ControlView {
   /** The live video cue's transport (A3). */
   mediaCue: { itemId: string; slideId: string; fit: 'fit' | 'fill' } | null
   video: VideoView | null
+  music: MusicView | null
+}
+
+/** The music bed, playing or waiting for Go Live. */
+export interface MusicView {
+  itemId: string
+  slideId: string
+  title: string
+  duration: number
+  clock: VideoClock
+  queued: boolean
+  sound: boolean
+  volume: number
+  fadeAt?: number
 }
 
 export interface VideoView {
   end?: VideoEnd
   audioOnly?: boolean
+  /** Marked as a music bed, but paused: it becomes the bed when it plays. */
+  music?: boolean
   queued?: boolean
   itemId: string
   slideId: string

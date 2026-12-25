@@ -7,7 +7,10 @@ import type { WatchStatus } from '../shared/watch'
 import type { Action, ActionResult } from '../shared/model'
 import type { AudioView } from '../shared/audio'
 import type { ControlView } from '../shared/view'
+import type { DeckRead } from '../shared/deck'
 import type { NotesDoc } from '../shared/notes'
+import type { SongFiles } from '../shared/song-import'
+import type { Passage } from '../shared/passage'
 
 type NotesRead = { ok: true; doc: NotesDoc } | { ok: false; error: string }
 
@@ -53,6 +56,29 @@ contextBridge.exposeInMainWorld('notes', {
   readPicked: (): Promise<NotesRead> => ipcRenderer.invoke('notes:read-picked') as Promise<NotesRead>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   read: (name: string, bytes: Uint8Array): Promise<NotesRead> => ipcRenderer.invoke('notes:read', name, bytes) as Promise<NotesRead>,
+})
+
+// A finished PDF deck: the page draws it, main keeps the pictures and adds them to the service in one step.
+contextBridge.exposeInMainWorld('deck', {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  readPicked: (): Promise<DeckRead> => ipcRenderer.invoke('deck:read-picked') as Promise<DeckRead>,
+  start: (): Promise<void> => ipcRenderer.invoke('deck:start').then(() => undefined),
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  page: (number: number, picture: Uint8Array): Promise<ActionResult> => ipcRenderer.invoke('deck:page', number, picture) as Promise<ActionResult>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  add: (title: string, after: string | null): Promise<ActionResult> => ipcRenderer.invoke('deck:add', title, after) as Promise<ActionResult>,
+})
+
+// Song import: main shows the picker and reads the files; the page gets the songs back for review.
+contextBridge.exposeInMainWorld('songs', {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  pick: (): Promise<SongFiles | null> => ipcRenderer.invoke('songs:pick') as Promise<SongFiles | null>,
+})
+
+// Scripture: main looks the passage up in the bundled Bible. The answer is the passage, or why there is none.
+contextBridge.exposeInMainWorld('scripture', {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  find: (reference: string): Promise<Passage | string> => ipcRenderer.invoke('scripture:find', reference) as Promise<Passage | string>,
 })
 
 // The service file: the page asks, main shows the native pickers and writes (13.11). Answers to the control window's questions go back by id.

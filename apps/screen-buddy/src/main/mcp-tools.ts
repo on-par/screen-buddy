@@ -1,10 +1,12 @@
 import type { CheckView } from '../shared/check-service'
+import { findPassage } from './bible'
 import type { LayerKind } from '../shared/model'
 import { MAX_LYRICS } from '../shared/lyrics'
 import { positionAt } from '../shared/media'
 import { overlayText } from '../shared/overlay'
 import { videoView } from './media/media-view'
 import { cuesOf, stepCue } from './cues'
+import { musicStatus } from './media/music'
 import { slideLines } from './media/media-show'
 import type { Show } from './outputs'
 
@@ -17,6 +19,7 @@ const itemIdSchema: Field = { type: 'string', minLength: 1, description: 'Item I
 const layer: Field = { type: 'string', enum: ['background', 'slide', 'lowerThird', 'overlay'] satisfies LayerKind[] }
 const line: Field = { type: 'string', pattern: '^[^\\r\\n]*$' }
 const requiredLine: Field = { ...line, minLength: 1 }
+const reference: Field = { ...requiredLine, description: 'A chapter, verse or verse range, such as John 3:16-18.' }
 
 function valid(field: Field, value: unknown): boolean {
   switch (field.type) {
@@ -52,6 +55,8 @@ export const tools = [
   tool('add_song_from_lyrics', 'Save a song in the library and insert it after the selection without taking it live. Use blank lines or section labels to split lyrics.', false, {
     title: requiredLine, lyrics: { type: 'string', minLength: 1, maxLength: MAX_LYRICS }, linesPerSlide: { type: 'integer', minimum: 1, maximum: 4 },
   }),
+  tool('preview_scripture', 'Read a Bible passage from the bundled Berean Standard Bible, split into slides. Changes nothing.', true, { reference }),
+  tool('add_scripture', 'Insert a Bible passage as slides after the selection and select it without taking it live.', false, { reference }),
   tool('set_lower_third', 'Show a lower third immediately on live full screens. Use an empty subtitle for title only.', false, {
     title: requiredLine, subtitle: line,
   }),
@@ -79,6 +84,9 @@ export const tools = [
   }),
   tool('seek_media', 'Move the active audio or video cue to a position in whole seconds.', false, {
     itemId: itemIdSchema, seconds: { type: 'integer', minimum: 0 },
+  }),
+  tool('control_music', 'Control the music bed that plays across slides. fade_out takes 5 seconds, keep cancels a fade, stop is immediate silence and also cancels music waiting for Go Live.', false, {
+    command: { type: 'string', enum: ['fade_out', 'keep', 'stop'] },
   }),
   tool('go_to_cue', 'Take a cue immediately. Changes live outputs when on air and may start media.', false, {
     itemId: itemIdSchema, cueIndex: { type: 'integer', minimum: 0 },
@@ -133,6 +141,7 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
           end: media.end,
           playing: media.clock.playing && (!!media.clock.loop || now < media.clock.startAt + media.duration * 1000),
         },
+        music: musicStatus(show.state(), now),
         timer: overlay?.type === 'countdown'
           ? { remaining: overlayText(overlay, now), paused: overlay.pausedAt !== undefined, until: overlay.until } : null,
         next: next && { itemId: next.itemId, cueIndex: next.cueIndex },
@@ -169,6 +178,11 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
         .filter(song => [song.title, song.firstLine].some(value => value.toLowerCase().includes(query)))
         .map(({ id, title, firstLine }) => ({ libraryId: id, title, firstLine })))
     }
+    case 'preview_scripture': {
+      const passage = findPassage(String(args.reference))
+      return typeof passage === 'string' ? failure(passage) : success(passage)
+    }
+    case 'add_scripture':
     case 'add_library_song':
     case 'add_song_from_lyrics': {
       const result = show.act({ ...args, type: toolName }, 'assistant')
@@ -186,6 +200,8 @@ export function callTool(show: Show, check: RunCheck, toolName: string, args: Re
       return act({ type: 'set_layer_content', layer: 'overlay', content: { type: 'countdown', itemId, nextDay: true } })
     case 'control_media':
       return act({ type: String(args.command) + '_video' })
+    case 'control_music':
+      return act({ type: String(args.command) + '_music' })
     case 'seek_media': {
       const video = show.state().video
       if (!video || video.itemId !== itemId) return failure('That media cue is not active.')

@@ -7,6 +7,7 @@ import { layersFor, snapshotOf, visibleLayers } from './snapshot'
 import { fieldsOf, screenSnapshot } from './stage'
 import { backgroundFor, mediaLayer, slideLines, THEME_BACKGROUND } from './media/media-show'
 import { backgroundText, mediaLayerText, videoView } from './media/media-view'
+import { musicView } from './media/music'
 import { styleOf } from './styling'
 import { overlayPuck } from './overlays'
 
@@ -138,11 +139,11 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
   const media = liveItem?.kind === 'media' && cueIndex !== null ? liveItem.slides[cueIndex] : null
   const nextItem = service.items.find((i) => i.id === next?.itemId)
   return {
-    documentId: state.documentId,
     ask: state.ask,
     onScreenItem: service.layers.find(l => l.kind === 'slide')?.content?.itemId ?? null,
     songBackground: own ? { spec: own, name: backgroundText(own, false).name } : null,
     defaultBackground: { spec: standard, name: backgroundText(standard, true).name },
+    documentId: state.documentId,
     canUndo: state.undo.length > 0,
     canRedo: state.redo.length > 0,
     library: state.library.map(song => ({
@@ -164,6 +165,8 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
         ...(cue.slide.content.type === 'media' && { media: cue.slide.content.media.kind }),
         ...('video' in cue.slide && cue.slide.content.media.kind === 'video' &&
           { video: { slideId: cue.slide.id, end: cue.slide.video.end ?? 'hold' } }),
+        ...('video' in cue.slide && cue.slide.content.media.kind === 'audio' &&
+          { music: { slideId: cue.slide.id, on: cue.slide.video.music === true } }),
         ...('duration' in cue.slide && { duration: cue.slide.duration }),
       })),
       ...(item.kind === 'song' || item.kind === 'text' ? songParts(state, item) : { linesPerSlide: 1, sections: [], arrangement: [], style: null, notes: [] }),
@@ -208,5 +211,6 @@ export function buildView(state: ShowState, clockOffset = 0): ControlView {
     appStyle: state.appStyle,
     mediaCue: media && itemId ? { itemId, slideId: media.id, fit: media.fit ?? 'fit' } : null,
     video: videoView(state),
+    music: musicView(state),
   }
 }
