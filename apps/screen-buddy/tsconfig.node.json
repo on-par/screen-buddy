@@ -5,6 +5,9 @@
     "moduleResolution": "bundler",
     "lib": ["ES2024"],
     "types": ["node"],
+    "allowJs": true,
+    "checkJs": true,
+    "allowImportingTsExtensions": true,
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
@@ -12,5 +15,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/main", "src/shared", "src/preload", "e2e", "dictionary-alias.ts", "electron.vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
+  "include": ["src/main", "src/shared", "src/preload", "src/release", "e2e", "build/*.cjs", "dictionary-alias.ts", "electron.vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
 }

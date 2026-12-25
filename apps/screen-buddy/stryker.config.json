@@ -71,7 +71,12 @@
     "src/main/assistant/vault.ts",
     "src/main/assistant/command.ts",
     "src/shared/song-import.ts",
-    "src/main/song-files.ts"
+    "src/main/song-files.ts",
+    "src/main/auto-updater.ts",
+    "src/shared/update.ts",
+    "src/release/dmg-notarization.ts",
+    "src/release/update-feed.ts",
+    "src/release/signing.ts"
   ],
   "reporters": [
     "clear-text",

@@ -55,8 +55,8 @@ export interface Session {
   createFromTemplate(name: string): void
   /** The operator's answer to the open question. */
   answer(askId: number, answer: string): void
-  /** True when the app may quit now; otherwise it asks (live, or unsaved work) and quits on Quit. */
-  mayQuit(): boolean
+  /** True when the app may quit now; otherwise it asks (live, or unsaved work) and quits on Quit, or does `leave` (an update's restart). */
+  mayQuit(leave?: () => void): boolean
   /** A clean quit: the recovery file goes. */
   ended(): void
   /** The service's name: its file's name once saved. */
@@ -68,7 +68,7 @@ export interface Session {
   stop(): void
 }
 
-type Pending = { kind: 'restore'; belongsTo: string | null; extra: Opened['extra'] } | { kind: 'quit' } | { kind: 'discard'; action: Action | ImportPresentation } | { kind: 'replace-template'; name: string } | { kind: 'info' }
+type Pending = { kind: 'restore'; belongsTo: string | null; extra: Opened['extra'] } | { kind: 'quit'; leave: () => void } | { kind: 'discard'; action: Action | ImportPresentation } | { kind: 'replace-template'; name: string } | { kind: 'info' }
 
 /**
  * `folder` is the app's data folder: the recovery file is `recovery/session.json` there (Q-G). `legacy` is a service an
@@ -277,19 +277,19 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
         quitting = true
         // 13.4: every screen goes black before the app quits.
         if (show.state().onAir) show.act({ type: 'end_show' })
-        quit()
+        asked.leave()
       } else if (asked.kind === 'discard' && answer === 'discard') run(asked.action)
       else if (asked.kind === 'replace-template' && answer === 'replace') {
         const result = writeTemplate(asked.name)
         if (!result.ok) notice(result.error)
       }
     },
-    mayQuit() {
+    mayQuit(leave = quit) {
       if (quitting) return true
       const state = show.state()
       const answers: AskView['answers'] = [{ id: 'stay', label: 'Stay', tone: 'plain' }, { id: 'quit', label: 'Quit', tone: 'destructive' }]
-      if (state.onAir) ask({ kind: 'quit' }, { title: "You're live. Quit and black out every screen?", detail: '', answers })
-      else if (isDirty(state)) ask({ kind: 'quit' }, { title: 'Quit without saving?', detail: `Changes to ${name()} are not saved.`, answers })
+      if (state.onAir) ask({ kind: 'quit', leave }, { title: "You're live. Quit and black out every screen?", detail: '', answers })
+      else if (isDirty(state)) ask({ kind: 'quit', leave }, { title: 'Quit without saving?', detail: `Changes to ${name()} are not saved.`, answers })
       else return true
       return false
     },

@@ -194,6 +194,10 @@ The adapter trusts the supplied certificate and forwards commands in order. Turn
 
 **Cue and graphic commands affect live screens immediately.** Rehearse with a window first. Only the operator can start and end the show.
 
+## Updates
+
+The installed app looks for a new version when it opens. Choose **Screen Buddy → Check for Updates…** to look again. Choose **Download** on the update card and keep working, then **Install & Restart**. If you choose **Later** after the download, the update installs when you quit. Screen Buddy asks before it restarts during a live show or with unsaved work.
+
 ## Verify
 
 ```sh

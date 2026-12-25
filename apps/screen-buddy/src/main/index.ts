@@ -6,7 +6,9 @@ import { portableFilter, presentationFiles } from './file-menu'
 import { findPassage } from './bible'
 import { controlMcp } from './mcp'
 import { startAssistant } from './assistant/assistant-main'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type WebContents } from 'electron'
+import { app, autoUpdater as squirrel, BrowserWindow, clipboard, dialog, ipcMain, Menu, type WebContents } from 'electron'
+import electronUpdater from 'electron-updater'
+import { autoUpdates, mayUpdate } from './auto-updater'
 import type { DisplayProvider } from './displays'
 import { electronDisplays } from './electron-displays'
 import { fileDisplays } from './file-displays'
@@ -139,12 +141,35 @@ function start(): void {
   const openInPage = (what: 'media' | 'settings') => () => {
     if (!control.isDestroyed()) control.webContents.send('menu:open', what)
   }
+  // Updates (ADR-012). Reading `electronUpdater.autoUpdater` builds the real updater, so only the packaged app does.
+  const updates = mayUpdate(process.env, app.isPackaged) ? autoUpdates({
+    updater: electronUpdater.autoUpdater,
+    squirrel,
+    currentVersion: app.getVersion(),
+    send: (event) => {
+      if (!control.isDestroyed()) control.webContents.send('update:event', event)
+    },
+    installFailed: () => {
+      if (control.isDestroyed()) app.quit()
+    },
+  }) : null
+  const quitUnlessInstalling = () => {
+    // Quitting before Squirrel does would install the update but not reopen the app.
+    if (!updates?.installing()) app.quit()
+  }
+  app.on('window-all-closed', quitUnlessInstalling)
+  ipcMain.handle('update:check', (event) => isControl(event) ? updates?.checkForUpdates(false) : undefined)
+  ipcMain.handle('update:download', (event) => isControl(event) ? updates?.downloadUpdate() : undefined)
+  ipcMain.handle('update:install', (event) => {
+    if (isControl(event) && updates?.ready() && session.mayQuit(updates.installUpdate)) updates.installUpdate()
+  })
   // The shortcuts are the page's (App.tsx), so they work the same in tests; the menu only shows them.
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {
       label: app.name,
       submenu: [
         { role: 'about' },
+        { label: 'Check for Updates…', enabled: updates !== null, click: run(() => updates?.checkForUpdates(false)) },
         { type: 'separator' },
         { label: 'Settings…', accelerator: 'CmdOrCtrl+,', registerAccelerator: false, click: openInPage('settings') },
         { type: 'separator' },
@@ -294,6 +319,7 @@ function start(): void {
     session.start()
   presentations.listen()
     title()
+    void updates?.checkForUpdates(true)
   })
 
   control.on('closed', () => {
@@ -311,7 +337,7 @@ function start(): void {
     session.stop()
     app.off('before-quit', beforeQuit)
     show.stop()
-    app.quit()
+    quitUnlessInstalling()
   })
 }
 

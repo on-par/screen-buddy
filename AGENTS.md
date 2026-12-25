@@ -24,6 +24,7 @@ How to work in this repo, for coding agents and people.
 - Show's main area is `SlideGrid.tsx` (one `SlideTile` per cue), with `MediaBin.tsx` under it; pictures of the screens are on the Screens tab only. A slide's own `background` wins over its song's; `service.mediaBin` keeps files nothing uses yet.
 - Finished PDF decks (issue 15): `src/shared/deck.ts` (page review, limits, messages), `src/renderer/control/deck-pdf.ts` (pdf.js draws pages, loaded only when a deck opens; its fonts, character maps and decoders ship in the build) and `src/main/media/deck-import.ts` (keeps page pictures in the data folder's `deck-pages/`, adds them in one `add_deck`). Notes PDFs are read as text by `src/main/notes-read.ts`.
 - Watching from other devices (ADR-006): `src/main/watch.ts` is the view-only web server (off by default, own port and keys, never the MCP ones), `src/main/watch-pictures.ts` asks the output windows for JPEGs only while someone watches, and `src/renderer/watch/` is the page it serves, bundled into main as text. Stage pictures say they are private, and are withheld unless the operator shares them.
+- Updates (ADR-012): `src/main/auto-updater.ts` (check, download, install; only the packaged app gets a real updater), `src/shared/update.ts` (messages and what the card shows) and `UpdateCard.tsx`. `src/release/` holds the release checks used by `build/afterAllArtifactBuild.cjs`, `scripts/verify-update-feed.mjs` and `scripts/ci-signing.mjs`; Node runs it directly, so use only type syntax it can strip.
 - `packages/`: shared packages (`@buddy/*`), pure data and functions only. Empty in M0.
 - `docs/adr/`: decisions.
 
@@ -37,7 +38,7 @@ The pre-commit hook (`.githooks/pre-commit`) runs `oxlint --fix` on staged TypeS
 
 CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck, lint, schema, test, mutation) and `e2e-linux` (e2e, headless under `xvfb-run`). Both must pass before merging. CI checks no macOS window behaviour and builds no package: run `scripts/verify e2e` on a Mac before merging window changes. Packaging and distribution run on the Mac Mini.
 
-`npm run package -w screen-buddy` builds an unsigned arm64 `Screen Buddy.app` and `.dmg` into `apps/screen-buddy/dist` (electron-builder, using the repo's Electron, no signing).
+`npm run package -w screen-buddy` builds an unsigned arm64 `Screen Buddy.app`, `.zip`, `.dmg` and `latest-mac.yml` into `apps/screen-buddy/dist` (electron-builder, using the repo's Electron, no signing). `node scripts/verify-update-feed.mjs` then checks the update feed against the files.
 
 ## Rules
 

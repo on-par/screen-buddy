@@ -13,6 +13,7 @@ import type { NotesDoc } from '../shared/notes'
 import type { SongFiles } from '../shared/song-import'
 import type { Passage } from '../shared/passage'
 import type { MacroInput, MacroRehearsal } from '../shared/macro'
+import type { UpdateEvent } from '../shared/update'
 
 type NotesRead = { ok: true; doc: NotesDoc } | { ok: false; error: string }
 
@@ -106,6 +107,20 @@ contextBridge.exposeInMainWorld('files', {
 contextBridge.exposeInMainWorld('menu', {
   onOpen(listener: (what: 'media' | 'settings') => void): void {
     ipcRenderer.on('menu:open', (_event, what: 'media' | 'settings') => listener(what))
+  },
+})
+
+// App updates: main checks, downloads and installs; the page shows the card.
+contextBridge.exposeInMainWorld('updates', {
+  checkForUpdates: (): Promise<void> => ipcRenderer.invoke('update:check').then(() => undefined),
+  downloadUpdate: (): Promise<void> => ipcRenderer.invoke('update:download').then(() => undefined),
+  installUpdate: (): Promise<void> => ipcRenderer.invoke('update:install').then(() => undefined),
+  onUpdate(listener: (event: UpdateEvent) => void): () => void {
+    const push = (_event: unknown, update: UpdateEvent) => listener(update)
+    ipcRenderer.on('update:event', push)
+    return () => {
+      ipcRenderer.off('update:event', push)
+    }
   },
 })
 

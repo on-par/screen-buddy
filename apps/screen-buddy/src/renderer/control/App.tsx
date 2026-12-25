@@ -33,6 +33,7 @@ import { warn } from '../../shared/warn'
 import { Canvas, ScreenMenu, ScreenStrip } from './Screens'
 import { ImportBox, ReviewSheet, useNotesReader } from './NotesSheet'
 import { Ask } from './Ask'
+import { UpdateCard, useUpdates } from './UpdateCard'
 import './show.css'
 import { SlideTools, type SlideTool } from './SlideTools'
 import { DeckSheet } from './DeckSheet'
@@ -223,6 +224,7 @@ export function App() {
   // Collapsed sections, by service: another service may use the same ids.
   const [collapsed, setCollapsed] = useState<{ documentId: number; ids: ReadonlySet<string> }>({ documentId: 0, ids: new Set() })
   const showToast = useCallback((text: string) => setToast({ id: Date.now(), text }), [])
+  const updates = useUpdates(showToast)
   // A finished PDF deck under review (issue 15).
   const [deck, setDeck] = useState<{ name: string; bytes: Uint8Array } | null>(null)
   const openDeck = useCallback((name: string, bytes: Uint8Array) => setDeck({ name, bytes }), [])
@@ -361,8 +363,8 @@ export function App() {
         setPanel(null)
         return
       }
-      // Space activates the focused Check control without also advancing the show. A mouse click leaves none focused.
-      if (event.key === ' ' && target instanceof HTMLButtonElement && target.closest('.side-panel, .check-button')) return
+      // Space activates the focused Check or update control without also advancing the show. A mouse click leaves none focused.
+      if (event.key === ' ' && target instanceof HTMLButtonElement && target.closest('.side-panel, .check-button, .update-card')) return
       const action = keyAction(event, view.layers, tab === 'show' ? view.video : null, Date.now(), view.hold) ?? macroKey(event, view.macros)
       if (!action) return
       event.preventDefault()
@@ -505,6 +507,7 @@ export function App() {
       {deck && <DeckSheet view={view} name={deck.name} bytes={deck.bytes} onClose={closeDeck} />}
       {view.macroRun && tab !== 'show' && <MacroStatus run={view.macroRun} floating />}
       <AssistantDock />
+      {updates.card && <UpdateCard card={updates.card} onLater={updates.later} />}
       {toast && <Toast key={toast.id} text={toast.text} undo={toast.undo === true} />}
       {view.ask && <Ask key={view.ask.id} ask={view.ask} />}
     </>

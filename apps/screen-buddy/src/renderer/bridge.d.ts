@@ -11,6 +11,7 @@ import type { NotesDoc } from '../shared/notes'
 import type { SongFiles } from '../shared/song-import'
 import type { Passage } from '../shared/passage'
 import type { MacroInput, MacroRehearsal } from '../shared/macro'
+import type { UpdateEvent } from '../shared/update'
 
 // What the preload scripts expose to the pages.
 declare global {
@@ -35,6 +36,15 @@ declare global {
     }
     menu: {
       onOpen(listener: (what: 'media' | 'settings') => void): void
+    }
+    /** App updates (control window). Each call answers through `onUpdate`; they do nothing outside the packaged app. */
+    updates: {
+      checkForUpdates(): Promise<void>
+      downloadUpdate(): Promise<void>
+      /** Asks first when live or with unsaved work, then installs and reopens the app. */
+      installUpdate(): Promise<void>
+      /** Returns how to stop listening. */
+      onUpdate(listener: (event: UpdateEvent) => void): () => void
     }
     /** Media and sound doors (control window). */
     media: {
