@@ -87,7 +87,7 @@ export type MediaAction =
   | { type: 'add_to_bin'; file: FileRef; duration: number | null }
   | { type: 'remove_from_bin'; path: string }
   /** Adds media the service already has as a cue, before the item `before` (null or absent: at the end). */
-  | { type: 'add_bin_cue'; path: string; before?: string | null }
+  | { type: 'add_bin_cue'; path: string; before?: string | null; groupId?: string }
   | { type: 'set_slide_background'; itemId: string; slideId: string; spec: BackgroundSpec | null }
   /** A finished PDF deck, one picture per page. `after` null: the end of the service. */
   | { type: 'add_deck'; title: string; pages: { page: number; file: FileRef }[]; after: string | null }

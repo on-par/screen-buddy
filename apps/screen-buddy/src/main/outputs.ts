@@ -4,6 +4,7 @@ import type { LyricStyle } from '../shared/style'
 import type { ControlView } from '../shared/view'
 import { warn } from '../shared/warn'
 import { stepCue } from './cues'
+import { startItemId } from './groups'
 import { endOfCue } from './media/media-show'
 import type { DisplayProvider } from './displays'
 import { apply, HideLowerThird, initialState, statusOf, syncWorld, withNotice, type OpenFile, type ShowState, type World } from './show'
@@ -177,7 +178,7 @@ export function runShow(
         return
       }
       if (mode === 'clear') act({ type: 'clear_layer', layer: 'slide' })
-      else if (stepCue(state.service, state.selectedItemId, 1)) act({ type: 'next' })
+      else if (stepCue(state.service, startItemId(state), 1)) act({ type: 'next' })
       else act({ type: 'pause_video' }) // Last cue: hold the last frame.
     }, Math.min(Math.ceil(remaining), 2_147_483_647))
   }
@@ -237,7 +238,7 @@ export function runShow(
       close(screenId)
     }
     const full = snapshotOf(state.service, state.changedAt, state.appStyle, state.video, clockOffset)
-    const next = stepCue(state.service, state.selectedItemId, 1)
+    const next = stepCue(state.service, startItemId(state), 1)
     for (const [screenId, placement] of wanted) {
       const screen = state.screens.find(s => s.id === screenId)
       if (!screen) continue

@@ -20,7 +20,7 @@ export function visibleLayers(service: Service, appStyle: LyricStyle = {}): Snap
       const item = service.items.find((i) => i.id === itemId)
       const media = mediaLayer(item, slideId, layer.opacity)
       if (media?.kind === 'media') return media.media.kind === 'audio' ? [] : [media]
-      const slide = item?.kind === 'media' || item?.kind === 'countdown' ? undefined : item?.sections.flatMap((s) => s.slides).find((s) => s.id === slideId)
+      const slide = item && 'sections' in item ? item.sections.flatMap((s) => s.slides).find((s) => s.id === slideId) : undefined
       if (slide) return [{ kind: 'slide', lines: slide.content.lines, opacity: layer.opacity, style: styleOf(item, { service, appStyle }) }]
     }
     return []

@@ -268,13 +268,28 @@ canvas[role='img'] { display: block; width: 100%; height: 100%; }
 .order header, .order-buttons { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .order h2 { margin: 0; font: var(--type-heading); }
 .order .btn { height: 30px; padding: 0 10px; }
-.order-buttons .btn { flex: 1; }
+.order-buttons .btn { flex: 1; min-width: 0; padding: 0 6px; }
 .order-list { overflow: auto; flex: 1; }
 .order-list .service-tab { width: 100%; cursor: grab; border-radius: var(--radius-control); height: 38px; }
 .order-list .service-tab span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .order-list .service-tab[data-live=true] { box-shadow: inset 3px 0 var(--color-live); }
 .order-list small { margin-left: auto; color: var(--color-mute); text-transform: capitalize; }
 .order-list small::after { content: attr(data-kind); }
+.order-list.grouped .service-tab { padding-left: 22px; }
+.order-list .service-tab.slot { height: 34px; margin: 2px 0; border: 1px dashed var(--color-edge); font-weight: 500; }
+.group-row { display: flex; align-items: center; margin-top: 6px; border-radius: var(--radius-control); cursor: grab; }
+.group-row:hover { background: rgba(255, 255, 255, 0.04); }
+.group-row[data-chosen=true] { background: var(--color-selected); }
+.group-row[data-live=true] { box-shadow: inset 3px 0 var(--color-live); }
+.group-row button { height: 30px; border: 0; background: none; border-radius: var(--radius-control); cursor: inherit; }
+.group-row .fold { flex: none; width: 22px; padding: 0; color: var(--color-mute); cursor: pointer; }
+.group-row .group-name { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px 0 0; font: var(--type-subheading); }
+.group-row .group-name span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-row .group-name .mono { color: var(--color-mute); }
+.group-empty { margin: 2px 0; padding: 7px 22px; font: var(--type-small); }
+.order .btn.step { flex: none; width: 32px; padding: 0; }
+.name-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.popover .row span small { display: block; margin-top: 2px; }
 .order .popover { left: calc(100% + 12px); top: 0; width: 320px; }
 .order form { display: flex; flex-direction: column; gap: 12px; }
 .order textarea, .order select {

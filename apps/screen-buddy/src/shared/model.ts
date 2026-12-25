@@ -1,5 +1,6 @@
 import type { LyricStyle, ResolvedStyle } from './style'
 import type { StageFields } from './stage'
+import type { Group } from './groups'
 import type { DocxParagraph, NotesItemInput, Skipped } from './notes'
 
 // Show data shared by the main process, the control window and the outputs (spec 16, the parts that exist so far).
@@ -77,7 +78,15 @@ export type CountdownItem = { kind: 'countdown'; id: string; title: string } & (
   | { mode: 'until'; until: string }
 )
 
-export type Item = SongItem | TextItem | MediaItem | CountdownItem
+/** A place kept for something that changes each week ("Opening song"). It has no cues, so Next passes it by. */
+export interface SlotItem {
+  kind: 'slot'
+  id: string
+  title: string
+}
+
+/** `groupId`: the named section of the service it is in (issue 14). */
+export type Item = (SongItem | TextItem | MediaItem | CountdownItem | SlotItem) & { groupId?: string }
 
 export type Layer =
   | { kind: 'background'; content: BackgroundSpec | null; cleared: boolean; opacity: number }
@@ -119,6 +128,8 @@ export interface Service {
   id: string
   name: string
   items: Item[]
+  /** Named sections (Worship, Sermon), in order. `items` is always in play order: ungrouped first, then group by group. */
+  groups?: Group[]
   transition: { kind: 'cut' | 'fade'; seconds: number }
   /** Fixed order: background, slide, lowerThird, overlay. */
   layers: Layer[]
@@ -201,6 +212,16 @@ export type Action =
   | { type: 'go_live' }
   | { type: 'end_show' }
   | { type: 'select_item'; itemId: string }
+  /** Selects a section of the service: new items go at its end. */
+  | { type: 'select_group'; groupId: string }
+  /** A new section: empty, after the last one, or with its heading just above the item `from`. */
+  | { type: 'add_group'; name: string; from?: string }
+  | { type: 'rename_group'; groupId: string; name: string }
+  | { type: 'move_group'; groupId: string; before: string | null }
+  /** Takes away the heading only. Its items join the section above. */
+  | { type: 'delete_group'; groupId: string }
+  /** An empty slot. The next item added while it is selected takes its place. */
+  | { type: 'add_slot'; title: string; after?: string }
   | { type: 'go_to_cue'; itemId: string; cueIndex: number }
   | { type: 'next' }
   | { type: 'prev' }
@@ -225,7 +246,8 @@ export type Action =
   | { type: 'edit_slides'; scope?: 'service' | 'library'; itemId: string; sections: SectionEdit[] }
   | { type: 'set_arrangement'; scope?: 'service' | 'library'; itemId: string; sectionIds: string[] }
   | { type: 'rename_item'; scope?: 'service' | 'library'; itemId: string; title: string }
-  | { type: 'move_item'; itemId: string; before: string | null }
+  /** Before another item, or to the end (null) of `groupId`. Without `groupId` it follows the item it goes before; null is no section. */
+  | { type: 'move_item'; itemId: string; before: string | null; groupId?: string | null }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'delete_item'; itemId: string }

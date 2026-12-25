@@ -1,6 +1,7 @@
 import { MusicToggle } from './MusicBar'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { AUDIO_ON_SLIDE } from '../../shared/media'
+import type { CueRef } from '../../shared/model'
 import type { ControlView, CueView, ItemView } from '../../shared/view'
 import { carries, PICTURE_DRAG, SOUND_DRAG } from './media-drag'
 import { MediaThumbnail } from './MediaThumbnail'
@@ -91,45 +92,103 @@ function SlideTile({ item, cue, state, onSlideMenu, putMedia, clearMedia, onErro
   )
 }
 
-/** The main area of Show: every slide of the selected item, in play order. */
-export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onPaste, ...tile }: {
+const isCue = (cue: CueRef | null, itemId: string, cueIndex: number) => cue?.itemId === itemId && cue.cueIndex === cueIndex
+const everyWord = (words: string[], text: string) => words.every((word) => text.includes(word))
+
+/** The slides to show, item by item: the ones that match a search, a whole section, or the selected item. */
+function shownSlides(view: ControlView, find: string): { item: ItemView; cues: CueView[] }[] {
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) {
+    return view.items.filter((i) => (view.selectedGroupId ? i.groupId === view.selectedGroupId : i.id === view.selectedItemId))
+      .map((item) => ({ item, cues: item.cues }))
+  }
+  return view.items.flatMap((item) => {
+    const cues = item.cues.filter((cue) => everyWord(words, [item.title, cue.section, ...cue.lines].join(' ').toLowerCase()))
+    return cues.length ? [{ item, cues }] : []
+  })
+}
+
+/** The main area of Show: every slide of the selected item or section in play order, or the slides a search finds. */
+export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onPaste, find, setFind, ...tile }: {
   view: ControlView
   nextShaking: boolean
   mediaOpen: boolean
   onMedia: () => void
   onEdit: (itemId: string) => void
   onPaste: () => void
+  find: string
+  setFind: (find: string) => void
   onSlideMenu: (cue: { itemId: string; slideId: string }, x: number, y: number) => void
   putMedia: PutMedia
   clearMedia: (cue: { itemId: string; slideId: string }) => void
   onError: (message: string) => void
 }) {
-  const item = view.items.find((i) => i.id === view.selectedItemId)
+  const search = useRef<HTMLInputElement>(null)
+  const cues = useRef<HTMLDivElement>(null)
+  // ⌘F finds a slide by its words, from anywhere in Show.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.metaKey || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'f' || document.querySelector('[role="dialog"], dialog[open]')) return
+      event.preventDefault()
+      search.current?.select()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  const finding = find.trim() !== ''
+  const shown = shownSlides(view, find)
+  const count = shown.reduce((n, { cues: found }) => n + found.length, 0)
+  const group = view.groups.find((g) => g.id === view.selectedGroupId)
+  const item = finding ? undefined : view.items.find((i) => i.id === view.selectedItemId)
   const selectedMusic = item?.cues.length === 1 ? item.cues[0]?.music : undefined
   const selectedVideo = item?.cues.length === 1 ? item.cues[0]?.video : undefined
   const liveHere = view.live?.itemId === item?.id ? view.live?.cueIndex : undefined
-  const nextHere = view.next?.itemId === item?.id ? view.next?.cueIndex : undefined
-  const stateOf = (cueIndex: number): TileState =>
-    cueIndex === liveHere ? (view.onAir ? 'live' : 'selected') : cueIndex === nextHere ? 'next' : ''
+  const liveItem = view.items.find((i) => i.id === view.live?.itemId)
+  const stateOf = (itemId: string, cueIndex: number): TileState =>
+    isCue(view.live, itemId, cueIndex) ? (view.onAir ? 'live' : 'selected') : isCue(view.next, itemId, cueIndex) ? 'next' : ''
   return (
     <section className="slides panel" aria-label="Cues">
       <header className="slides-head">
-        <h2>{item?.title ?? 'Service'}</h2>
+        <h2>{finding ? 'Search' : item?.title ?? group?.name ?? 'Service'}</h2>
         <span className="mute count">
-          {item ? `${liveHere === undefined ? '–' : liveHere + 1} / ${item.cues.length}` : `${view.items.length} items`}
+          {finding || group ? `${count} ${count === 1 ? 'slide' : 'slides'}`
+            : item ? item.cues.length > 0 && `${liveHere === undefined ? '–' : liveHere + 1} / ${item.cues.length}` : `${view.items.length} items`}
         </span>
         {(item?.kind === 'song' || item?.kind === 'text') &&
           <button type="button" className="btn" onClick={() => onEdit(item.id)}>Edit slides</button>}
         {item && selectedMusic && view.video?.itemId !== item.id && <MusicToggle itemId={item.id} {...selectedMusic} />}
         {item && selectedVideo && liveHere === undefined && <VideoEndPicker itemId={item.id} {...selectedVideo} />}
+        {liveItem && liveItem.id !== item?.id && (
+          <button type="button" className={`btn back-live${view.onAir ? ' on-air' : ''}`} title={`Show the slides of ${liveItem.title}`}
+            onClick={() => {
+              setFind('')
+              void act({ type: 'select_item', itemId: liveItem.id })
+            }}>
+            {view.onAir ? 'Back to live' : 'Back to preview'}
+          </button>
+        )}
         <div className={`next-up${nextShaking ? ' shake' : ''}`} aria-label="Next">
           <span className="kbd">Space</span>
           <span className="mono">Next</span>
+          {view.next?.group && <span className="next-group">{view.next.group}</span>}
           <span className="text">{view.next ? view.next.lines.join(' ') || view.next.section : 'End of service'}</span>
         </div>
+        <input ref={search} type="search" aria-label="Find a slide" placeholder="Find a slide" title="Find a slide in this service (⌘F)"
+          value={find} onChange={(event) => setFind(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              setFind('')
+              event.currentTarget.blur()
+            }
+            // Enter goes to the first result without taking it: only a press on a slide changes the screens.
+            if (event.key === 'Enter' && finding) {
+              event.preventDefault() // Else the same press would also click the slide it moves to.
+              cues.current?.querySelector('button')?.focus()
+            }
+          }} />
         <button type="button" className="btn" aria-pressed={mediaOpen} title="Show or hide the media bin (⇧⌘M)" onClick={onMedia}>Media</button>
       </header>
-      {!view.items.length && (
+      {!view.items.length && !group && (
         <div className="rail-empty">
           <span>
             <strong>Slides show up here</strong> · Paste lyrics or add an item, then click a slide to show it.
@@ -138,6 +197,13 @@ export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onPas
             Paste lyrics
           </button>
         </div>
+      )}
+      {finding && !count && <div className="rail-empty"><span>No slide in this service matches “{find.trim()}”.</span></div>}
+      {!finding && group && !shown.length && (
+        <div className="rail-empty"><span><strong>{group.name} is empty</strong> · What you add now goes here. You can also drag items in.</span></div>
+      )}
+      {item?.kind === 'slot' && (
+        <div className="rail-empty"><span><strong>{item.title} is an empty slot</strong> · Add a song, text, scripture or media now to fill it. Next skips it until then.</span></div>
       )}
       {item?.countdown && (
         <div className="rail-empty countdown-card">
@@ -148,9 +214,14 @@ export function SlideGrid({ view, nextShaking, mediaOpen, onMedia, onEdit, onPas
           </button>
         </div>
       )}
-      {/* A new item starts at its first slide. */}
-      <div className="cues" key={item?.id}>
-        {item?.cues.map((cue) => <SlideTile key={cue.cueIndex} item={item} cue={cue} state={stateOf(cue.cueIndex)} {...tile} />)}
+      {/* A new item starts at its first slide. Taking a slide leaves the search, for the item it is in. */}
+      <div className="cues" ref={cues} key={finding ? 'search' : item?.id ?? group?.id} onClick={(event) => {
+        if (finding && event.target instanceof Element && event.target.closest('.cue')) setFind('')
+      }}>
+        {shown.map(({ item: owner, cues: found }) => <Fragment key={owner.id}>
+          {!item && <h3>{owner.title}{owner.kind === 'slot' && <small>Empty slot</small>}{owner.countdown && <small>Countdown · {owner.countdown}</small>}</h3>}
+          {found.map((cue) => <SlideTile key={cue.cueIndex} item={owner} cue={cue} state={stateOf(owner.id, cue.cueIndex)} {...tile} />)}
+        </Fragment>)}
       </div>
     </section>
   )

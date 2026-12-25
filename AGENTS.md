@@ -8,6 +8,7 @@ How to work in this repo, for coding agents and people.
 - Lyrics and styling are pure modules: `src/shared/lyrics.ts` (spec 8 split), `src/shared/style.ts` (lyric style shape, validation, resolution, layout), `src/main/songs.ts` (songs from lyrics, the empty service) and `src/main/styling.ts` (style actions). `src/main/amazing-grace.fixture.ts` is the Amazing Grace test fixture.
 - Song import: `src/shared/song-import.ts` turns ProPresenter text and SongSelect `.txt`/`.usr` into labelled lyrics plus credits; `src/main/song-files.ts` reads the picked files and matches them to the library. The review (`SongImport.tsx`) sends `import_songs`, which only adds to the library.
 - Saving: the service is a `.screenbuddy` file (`src/main/service-file.ts`: format, relative media paths, checks). `src/main/service-session.ts` does ⌘S, the recovery file (`recovery/session.json`, 2 s after a change, gone after a clean quit), "Restore last session?" and the quit questions. The data folder keeps `songs.json` (library) and `workspace.json` (screens, all-songs style, recent services, saved lower thirds) (`src/main/saved.ts`). Service templates are the same files in the data folder's `templates/`, named by file name; `open_service` with `template: true` starts an unsaved copy. At start the app reopens the last service file. e2e runs pass `--user-data-dir` so they never touch the real one, and stub the native Save and Open dialogs (`pickNext` in `e2e/app.ts`).
+- Service sections (ADR-010): `src/shared/groups.ts` and `src/main/groups.ts` call them groups, because a song's verses are `sections`. `service.items` stays flat and in play order. New items get their place in `placeAdded`, so an action that adds one needs no section code. An empty slot is an item with no cues.
 - Scripture: `src/shared/passage.ts` turns a typed reference into slides, `src/main/bible.ts` reads the text in `resources/bible/` (source, licence and checksum in its README; never edit the text). `add_scripture` is the action.
 - Stage screens: `src/main/stage.ts` (what each screen shows, the private message) and `src/shared/stage.ts` (views and where the parts go).
 - `examples/`: example `.screenbuddy` files, checked by the `schema` stage.
@@ -53,7 +54,8 @@ CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck,
 - Lower third and Overlay content (their pucks are empty), the Timers card, the Fade transition (Cut only).
 - Media: Find file ("Media not found"), audio cues; video end modes other than hold the last frame, scrubbing, the test tone, Check service rows, per-song background overrides in the UI, dim and opacity controls.
 - Service file: "Open last autosave" in the can't-open dialog, Try again and Save as… buttons on the save-failed toast, the "Not saved" chip, opening a file from Finder, Looks and `ignoredWords` in the file (kept as unknown fields today), `createdAt`/`modifiedAt`.
-- Service templates: rename and delete, moving them between Macs, File menu entries, empty slots for recurring items.
+- Service templates: rename and delete, moving them between Macs, File menu entries.
+- Show: navigation shortcuts the operator can change, and a view with editing tucked away (issue 14).
 - Screen states `missing` ("Display not found"), `opening` and `error` ("Couldn't open output"); the banner's Review button (needs the Screens view).
 - Dragging, resizing, panning and zooming screen cards; removing and renaming screens.
 - The "Text too long" cue badge (text is already fitted down to 60% and clipped below that).

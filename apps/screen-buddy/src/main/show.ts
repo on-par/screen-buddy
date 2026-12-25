@@ -10,12 +10,14 @@ import type { Action, DisplayInfo, Item, SongItem, Layer, LayerKind, LowerThird,
 import { cuesOf, findCue, stepCue, type Cue } from './cues'
 import { songIdentity, keepBackgrounds, catalogSong, copySong, countdownTime, insertAfter, keepsLines, librarySlides, sameSplit, songFromLyrics, withSlideLines, withSlides } from './songs'
 import { slideText } from '../shared/slide-draft'
+import type { Group } from '../shared/groups'
 import { applyStyle, isStyleAction } from './styling'
 import type { LyricStyle } from '../shared/style'
 import { pageName } from '../shared/deck'
 import type { BackgroundSpec, MediaItem, MusicPlayback, VideoPlayback } from '../shared/media'
 import { applyMedia, backgroundFor, backgroundUnder, followBackground, isAudioCue, MEDIA_SHAPES, returningBackground, sameBackground, shownBackground, videoForCue } from './media/media-show'
 import { settleMusic } from './media/music'
+import { applyGroup, moveItem, placeAdded, startItemId, withGroups } from './groups'
 import { findPassage } from './bible'
 import { notesDocOf, type NotesDoc } from '../shared/notes'
 import type { AskView } from '../shared/view'
@@ -45,6 +47,8 @@ export interface ShowState {
   lostSince: Record<string, number>
   onAir: boolean
   selectedItemId: string | null
+  /** The section last selected; it counts only while no item is selected (`selectedGroup`). */
+  selectedGroupId: string | null
   world: World
   /** The latest message for the operator; a new id means a new toast. `undo` offers Undo on it (spec 9.5). */
   notice: { id: number; text: string; undo?: boolean } | null
@@ -117,6 +121,7 @@ export function initialState(service: Service, world: World, now: number, appSty
     lostSince: {},
     onAir: false,
     selectedItemId: service.items[0]?.id ?? null,
+    selectedGroupId: service.groups?.[0]?.id ?? null,
     world,
     notice: null,
     changedAt: now,
@@ -321,7 +326,14 @@ const SHAPES: Record<Action['type'], (action: Record<string, unknown>) => boolea
   undo: () => true,
   redo: () => true,
   rename_item: (a) => validSongScope(a['scope']) && isText(a['itemId']) && isText(a['title']),
-  move_item: (a) => isText(a['itemId']) && (a['before'] === null || isText(a['before'])),
+  move_item: (a) => isText(a['itemId']) && (a['before'] === null || isText(a['before'])) &&
+    (a['groupId'] === undefined || a['groupId'] === null || isText(a['groupId'])),
+  select_group: (a) => isText(a['groupId']),
+  add_group: (a) => isText(a['name']) && (a['from'] === undefined || isText(a['from'])),
+  rename_group: (a) => isText(a['groupId']) && isText(a['name']),
+  move_group: (a) => isText(a['groupId']) && (a['before'] === null || isText(a['before'])),
+  delete_group: (a) => isText(a['groupId']),
+  add_slot: (a) => isText(a['title']) && (a['after'] === undefined || isText(a['after'])),
   delete_item: (a) => isText(a['itemId']),
   set_lyric_style: isStyleAction,
   reset_lyric_style: isStyleAction,
@@ -365,8 +377,9 @@ function applyAction(state: ShowState, input: unknown, now: number, open: OpenFi
   const action = isAction(input) ? input : null
   if (action?.type === 'undo' || action?.type === 'redo') return travel(state, action.type, now)
   if (action?.type === 'create_service' || action?.type === 'open_service') return replaceService(state, action, now, open)
-  const result = perform(state, action, now)
-  if (!result.ok) return result
+  const performed = perform(state, action, now)
+  if (!performed.ok) return performed
+  const result = { ...performed, state: placeAdded(state, performed.state, action) }
   if (result.state.screens !== state.screens) {
     return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), { screens: state.screens }], redo: [] } }
   }
@@ -380,7 +393,7 @@ function applyAction(state: ShowState, input: unknown, now: number, open: OpenFi
     const graphic = state.service.layers.find(layer => layer.kind === kind)
     if (graphic) return { ok: true, state: { ...result.state, undo: [...state.undo.slice(-99), { graphic }], redo: [] } }
   }
-  if (result.state.service.items === state.service.items) return result
+  if (result.state.service.items === state.service.items && result.state.service.groups === state.service.groups) return result
   if (result.state.library !== state.library && result.state.library.length === state.library.length) {
     const identities = result.state.library.map(songIdentity)
     if (new Set(identities).size !== identities.length) return fail('That song is already in the library. Choose This service only.')
@@ -397,11 +410,14 @@ function clearedFlags(layers: Service['layers']): Edit {
 interface ItemEditState {
   library: SongItem[]
   items: Item[]
+  groups: Group[]
   selectedItemId: string | null
+  selectedGroupId: string | null
 }
 
 function checkpoint(state: ShowState): ItemEditState {
-  return { library: state.library, items: state.service.items, selectedItemId: state.selectedItemId }
+  const { service, library, selectedItemId, selectedGroupId } = state
+  return { library, items: service.items, groups: service.groups ?? [], selectedItemId, selectedGroupId }
 }
 
 const slideIn = (item: Extract<Item, { sections: unknown }>, slideId: string | undefined) =>
@@ -414,7 +430,7 @@ function samePicture(current: Item, restored: Item | undefined, slideId: string 
     const pictures = (item: MediaItem) => JSON.stringify(retitled(item, '').slides)
     return restored?.kind === 'media' && pictures(restored) === pictures(current)
   }
-  if (current.kind === 'countdown' || restored?.kind !== current.kind) return false
+  if (current.kind === 'countdown' || current.kind === 'slot' || restored?.kind !== current.kind) return false
   return slideIn(current, slideId) === slideIn(restored, slideId) && current.style === restored.style && current.background === restored.background
 }
 
@@ -460,8 +476,9 @@ function travel(state: ShowState, direction: 'undo' | 'redo', now: number): Appl
     ...state,
     [direction]: state[direction].slice(0, -1),
     [other]: [...state[other], checkpoint(state)],
-    service: { ...service, items: target.items, live },
+    service: { ...withGroups(service, target.items, target.groups), live },
     selectedItemId: target.selectedItemId,
+    selectedGroupId: target.selectedGroupId,
     library: state.library.map((song, index) => target.library[index] ?? song),
     changedAt: now,
   }
@@ -553,13 +570,23 @@ function perform(state: ShowState, action: Action | null, now: number): Applied 
     case 'select_item':
       if (!state.service.items.some((i) => i.id === action.itemId)) return fail('No such item.')
       return { ok: true, state: { ...state, selectedItemId: action.itemId } }
+    case 'select_group':
+    case 'add_group':
+    case 'rename_group':
+    case 'move_group':
+    case 'delete_group': {
+      const next = applyGroup(state, action)
+      return typeof next === 'string' ? fail(next) : { ok: true, state: next }
+    }
+    case 'add_slot':
+      return addItem(state, { kind: 'slot', id: nextId(state, 'slot'), title: action.title.trim() || 'Empty slot' }, action.after)
     case 'go_to_cue': {
       const cue = findCue(state.service, action)
       return cue ? { ok: true, state: goToCue(state, cue, now) } : fail('No such cue.')
     }
     case 'next':
     case 'prev': {
-      const cue = stepCue(state.service, state.selectedItemId, action.type === 'next' ? 1 : -1)
+      const cue = stepCue(state.service, startItemId(state), action.type === 'next' ? 1 : -1)
       if (!cue) return fail(action.type === 'next' ? 'End of service' : 'Start of service')
       return { ok: true, state: goToCue(state, cue, now) }
     }
@@ -878,11 +905,8 @@ function editItem(state: ShowState, action: ItemEdit, now: number): Applied {
     }
     case 'move_item': {
       if (action.before === item.id) return { ok: true, state }
-      const reordered = items.filter(i => i !== item)
-      const index = action.before === null ? reordered.length : reordered.findIndex(i => i.id === action.before)
-      if (index < 0) return fail('No such item.')
-      reordered.splice(index, 0, item)
-      return { ok: true, state: { ...state, service: { ...state.service, items: reordered } } }
+      const service = moveItem(state.service, item, action.before, action.groupId)
+      return typeof service === 'string' ? fail(service) : { ok: true, state: { ...state, service } }
     }
     case 'edit_lyrics': {
       if (item.kind !== 'song') return fail('Only songs have lyrics to edit.')
