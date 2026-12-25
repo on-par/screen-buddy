@@ -12,6 +12,8 @@
     "src/main/stream.ts",
     "src/shared/stage.ts",
     "src/shared/stream.ts",
+    "src/main/watch.ts",
+    "src/main/watch-pictures.ts",
     "src/main/overlays.ts",
     "src/shared/overlay.ts",
     "src/main/view.ts",
