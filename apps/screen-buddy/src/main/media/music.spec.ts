@@ -290,21 +290,22 @@ describe('starting and ending the show', () => {
   })
 })
 
-it('a controller over MCP can read, fade, keep and stop the bed', () => {
+it('a controller over MCP can read, fade, keep and stop the bed', async () => {
   const { show, ok } = setUp()
   ok(markBed, takeBed, next)
-  const read = (): unknown => JSON.parse(callTool(show, 'get_show', {}).content[0]?.text ?? '')
-  const command = (name: string) => callTool(show, 'control_music', { command: name })
+  const call = async (tool: string, args: Record<string, unknown>) => await callTool(show, () => Promise.reject(new Error('unused')), tool, args)
+  const read = async (): Promise<unknown> => JSON.parse((await call('get_show', {})).content[0]?.text ?? '')
+  const command = (name: string) => call('control_music', { command: name })
   vi.advanceTimersByTime(5150)
-  expect(read()).toMatchObject({ music: { itemId: 'media-1', duration: 60, position: 5, queued: false, fading: false, level: 1 } })
-  expect(command('fade_out').isError).toBeUndefined()
+  expect(await read()).toMatchObject({ music: { itemId: 'media-1', duration: 60, position: 5, queued: false, fading: false, level: 1 } })
+  expect((await command('fade_out')).isError).toBeUndefined()
   vi.advanceTimersByTime(2500)
-  expect(read()).toMatchObject({ music: { fading: true, level: 0.5 } })
-  command('keep')
-  expect(read()).toMatchObject({ music: { fading: false, level: 1 } })
-  command('stop')
-  expect(read()).toMatchObject({ music: null })
-  expect(command('stop')).toMatchObject({ isError: true })
+  expect(await read()).toMatchObject({ music: { fading: true, level: 0.5 } })
+  await command('keep')
+  expect(await read()).toMatchObject({ music: { fading: false, level: 1 } })
+  await command('stop')
+  expect(await read()).toMatchObject({ music: null })
+  expect(await command('stop')).toMatchObject({ isError: true })
 })
 
 describe('how loud the bed is', () => {

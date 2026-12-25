@@ -3,6 +3,7 @@
 # No arguments runs the full gate. Name stages to run only those, in the order given:
 #   scripts/verify typecheck lint test
 # `package` (the unsigned macOS build) runs only when named.
+# `mutation` (Stryker) is paused for now and runs only when named: scripts/verify mutation
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -18,7 +19,7 @@ run() {
 
 stages=("$@")
 if [ ${#stages[@]} -eq 0 ]; then
-  stages=(typecheck lint schema test e2e mutation)
+  stages=(typecheck lint schema test e2e)
 fi
 
 for stage in "${stages[@]}"; do

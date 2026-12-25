@@ -283,10 +283,11 @@ describe('stopping and losing the stream (issue 25)', () => {
     vi.restoreAllMocks()
   })
 
-  it('stops and starts over MCP', () => {
+  it('stops and starts over MCP', async () => {
     const { show, status } = running
-    expect(callTool(show, 'set_stream_running', { screenId: STREAM, running: false }).isError).toBeUndefined()
+    const run = async (args: Record<string, unknown>) => callTool(show, () => Promise.reject(new Error('unused')), 'set_stream_running', args)
+    expect((await run({ screenId: STREAM, running: false })).isError).toBeUndefined()
     expect(status()).toEqual(['live', 'live', 'stopped'])
-    expect(callTool(show, 'set_stream_running', { screenId: 'screen-1', running: false }).isError).toBe(true)
+    expect((await run({ screenId: 'screen-1', running: false })).isError).toBe(true)
   })
 })

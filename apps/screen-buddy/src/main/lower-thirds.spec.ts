@@ -195,18 +195,31 @@ it('its time, a Stage message and the end of a video each run out on their own',
   show.stop()
 })
 
-it('MCP lists the saved lower thirds and shows one by id', () => {
+it('MCP lists the saved lower thirds and shows one by id', async () => {
   const { show, ok, visible } = start()
+  const call = async (tool: string, args: Record<string, unknown>) => await callTool(show, () => Promise.reject(new Error('unused')), tool, args)
   ok(save(ana), save(guest))
-  const listed = callTool(show, 'list_lower_thirds', {})
+  const listed = await call('list_lower_thirds', {})
   expect(JSON.parse(listed.content[0]?.text ?? '')).toEqual([
     { lowerThirdId: 'lower-third-1', ...ana }, { lowerThirdId: 'lower-third-2', ...guest },
   ])
-  expect(callTool(show, 'show_saved_lower_third', { lowerThirdId: 'lower-third-2' }).isError).toBeUndefined()
+  expect((await call('show_saved_lower_third', { lowerThirdId: 'lower-third-2' })).isError).toBeUndefined()
   expect(visible()).toBe('Jordan Kim')
   vi.advanceTimersByTime(10_000)
   expect(visible()).toBeNull()
-  expect(callTool(show, 'show_saved_lower_third', { lowerThirdId: 'gone' }).isError).toBe(true)
+  expect((await call('show_saved_lower_third', { lowerThirdId: 'gone' })).isError).toBe(true)
+  show.stop()
+})
+
+it('a spelling fix keeps the hide time, and undoing it never brings back a name that timed out', () => {
+  const { show, ok, visible } = start()
+  ok(put({ ...guest, title: 'Jordan Kimm' }),
+    { type: 'fix_spelling', fixes: [{ place: { at: 'lowerThird', field: 'title' }, start: 7, word: 'Kimm', replacement: 'Kim' }] })
+  expect(visible()).toBe('Jordan Kim')
+  vi.advanceTimersByTime(10_000)
+  expect(visible()).toBeNull()
+  ok({ type: 'undo' })
+  expect(visible()).toBeNull()
   show.stop()
 })
 

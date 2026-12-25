@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { MAX_HIDE_AFTER, type Action, type LowerThird, type Overlay } from '../../shared/model'
 import type { ControlView } from '../../shared/view'
 import { act, Popover } from './parts'
+import { SpellInput } from './spelling/SpellField'
 
 const text = (data: FormData, name: string): string => {
   const value = data.get(name)
@@ -83,8 +84,8 @@ function LowerThirdForm({ view, content, onShow, onSend }: {
       if (submitter?.getAttribute('value') === 'save') void save(lowerThird)
       else show(lowerThird)
     }}>
-      <label>Title<input name="title" autoFocus defaultValue={draft.content?.title ?? ''} placeholder="Pastor Ana Lee" /></label>
-      <label>Subtitle<input name="subtitle" defaultValue={draft.content?.subtitle ?? ''} placeholder="Lead pastor" /></label>
+      <label>Title<SpellInput name="title" autoFocus defaultValue={draft.content?.title ?? ''} placeholder="Pastor Ana Lee" /></label>
+      <label>Subtitle<SpellInput name="subtitle" defaultValue={draft.content?.subtitle ?? ''} placeholder="Lead pastor" /></label>
       <label>Hide after (seconds)<input name="hideAfter" type="number" min="1" max={MAX_HIDE_AFTER} step="1"
         defaultValue={draft.content?.hideAfter ?? ''} placeholder="Stays until cleared" /></label>
       <div className="buttons">
@@ -133,7 +134,7 @@ function OverlayForm({ view, content, onShow }: { view: ControlView; content: Ov
         </select>
       </label>}
       {kind === 'message' && <>
-        <label>Message<input name="text" autoFocus defaultValue={content?.type === 'message' ? content.text : ''} placeholder="Welcome! Service starts soon." /></label>
+        <label>Message<SpellInput name="text" autoFocus defaultValue={content?.type === 'message' ? content.text : ''} placeholder="Welcome! Service starts soon." /></label>
         <label>Placement
           <select name="placement" defaultValue={content?.type === 'message' ? content.placement : 'chip'}>
             <option value="chip">Top right chip</option><option value="banner">Bottom banner</option>

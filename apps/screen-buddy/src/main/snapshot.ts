@@ -1,8 +1,9 @@
 import type { VideoPlayback } from '../shared/media'
-import type { Service, Snapshot, SnapshotLayer } from '../shared/model'
+import type { LayerKind, Screen, Service, Snapshot, SnapshotLayer } from '../shared/model'
 import type { LyricStyle } from '../shared/style'
 import { type Cue, stepCue } from './cues'
 import { endOfCue, mediaLayer, withMedia } from './media/media-show'
+import { streamOf } from './stream'
 import { styleOf } from './styling'
 import { overlayLayer } from './overlays'
 
@@ -34,6 +35,17 @@ export function visibleLayers(service: Service, appStyle: LyricStyle = {}): Snap
 export function snapshotOf(service: Service, changedAt: number, appStyle: LyricStyle = {}, video: VideoPlayback | null = null, clockOffset = 0): Snapshot {
   const next = service.live.cueIndex === null ? null : stepCue(service, null, 1)
   return { ...(clockOffset && { clockOffset }), ...withMedia(visibleLayers(service, appStyle), video, next, video ? endOfCue(service, video) : undefined), transition: service.transition.kind === 'cut' ? { kind: 'cut' } : { kind: 'fade', seconds: service.transition.seconds }, at: changedAt }
+}
+
+/** The layers a screen carries, bottom to top: a Stage screen takes only Slide and Overlay (AC 17), a Stream screen what it is set to. */
+export function layersFor(screen: Pick<Screen, 'layout' | 'stream'>): LayerKind[] {
+  if (screen.layout === 'full') return ['background', 'slide', 'lowerThird', 'overlay']
+  if (screen.layout === 'stage') return ['slide', 'overlay']
+  const { words, background, lowerThird, media, overlay } = streamOf(screen)
+  const kinds: [LayerKind, boolean][] = [
+    ['background', background === 'room'], ['slide', words !== 'off' || media], ['lowerThird', lowerThird], ['overlay', overlay],
+  ]
+  return kinds.flatMap(([kind, on]) => (on ? [kind] : []))
 }
 
 /** Stage carries the words, the upcoming cue and the Overlay (AC 17), never backgrounds or the lower third. */

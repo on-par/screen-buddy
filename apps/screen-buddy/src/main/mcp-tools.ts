@@ -1,3 +1,4 @@
+import type { CheckView } from '../shared/check-service'
 import { findPassage } from './bible'
 import type { LayerKind } from '../shared/model'
 import { MAX_LYRICS } from '../shared/lyrics'
@@ -46,6 +47,7 @@ export const tools = [
   tool('get_show', 'Read on-air status, last cue, next cue, layers and service order.', true),
   tool('list_screens', 'Read output layouts and connection status, and detected non-operator displays.', true),
   tool('list_cues', 'Read one item’s cues in play order, including repeated sections and zero-based indices.', true, { itemId: itemIdSchema }),
+  tool('check_service', 'Check the service before going live, without changing it. Lists misspelled words with suggestions, missing or unplayable media, text that is too long, empty slides, screens with no display, and lyrics you added or changed that the operator has not reviewed.', true),
   tool('search_library', 'Find songs by title or first line. Use an empty query to list all songs.', true, { query: line }),
   tool('add_library_song', 'Insert a library song after the selection and select it without taking it live.', false, {
     libraryId: { type: 'string', minLength: 1, description: 'Library ID from search_library.' },
@@ -107,7 +109,10 @@ interface ToolResult {
 const success = (data: unknown): ToolResult => ({ content: [{ type: 'text', text: JSON.stringify(data) }] })
 const failure = (text: string): ToolResult => ({ content: [{ type: 'text', text }], isError: true })
 
-export function callTool(show: Show, toolName: string, args: Record<string, unknown>): ToolResult {
+/** Runs the Check service pass and answers with what it found. */
+export type RunCheck = () => Promise<CheckView>
+
+export function callTool(show: Show, check: RunCheck, toolName: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult> {
   const entry = tools.find(t => t.name === toolName)
   if (!entry) return failure('Unknown tool.')
   const { properties, required } = entry.inputSchema
@@ -120,7 +125,7 @@ export function callTool(show: Show, toolName: string, args: Record<string, unkn
 
   const { itemId } = args
   function act(action: unknown): ToolResult {
-    const result = show.act(action)
+    const result = show.act(action, 'assistant')
     return result.ok ? success(result) : failure(result.error)
   }
 
@@ -147,6 +152,15 @@ export function callTool(show: Show, toolName: string, args: Record<string, unkn
         items: service.items.map(({ id, kind, title }) => ({ itemId: id, kind, title })),
       })
     }
+    case 'check_service':
+      // The same findings as the Check panel, without file paths.
+      return check().then(({ findings, spellingUnavailable }) => success({
+        clear: !findings.length, spellingUnavailable,
+        findings: findings.map(({ group, kind, title, location, itemId: id, slideId, screenId, spelling }) => ({
+          group, kind, title, location, itemId: id, slideId, screenId,
+          ...(spelling && { word: spelling.word, suggestions: spelling.suggestions }),
+        })),
+      }))
     case 'list_screens': {
       const { screens, displays } = show.view()
       return success({
@@ -174,7 +188,7 @@ export function callTool(show: Show, toolName: string, args: Record<string, unkn
     case 'add_scripture':
     case 'add_library_song':
     case 'add_song_from_lyrics': {
-      const result = show.act({ ...args, type: toolName })
+      const result = show.act({ ...args, type: toolName }, 'assistant')
       return result.ok ? success({ itemId: show.state().selectedItemId }) : failure(result.error)
     }
     case 'set_lower_third':

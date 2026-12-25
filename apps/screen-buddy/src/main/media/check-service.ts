@@ -6,24 +6,25 @@ import type { Applied, ShowState } from '../show'
 import { importOutcome, type ProbeResult } from './media-import'
 import { isFile, referencedPaths } from './media-show'
 
-function files(service: Service) {
+export function mediaFiles(service: Service) {
   const entries = new Map<string, MediaCheck>()
-  function add(file: FileRef, use: string) {
-    const row = entries.get(file.path)
-    if (!row) entries.set(file.path, { file, uses: [use], status: 'available' })
-    else if (!row.uses.includes(use)) row.uses.push(use)
+  function add(file: FileRef, use: string, itemId?: string) {
+    const row = entries.get(file.path) ?? { file, uses: [], status: 'available' as const }
+    if (!row.uses.includes(use)) row.uses.push(use)
+    if (itemId) row.itemId ??= itemId
+    entries.set(file.path, row)
   }
-  function background(value: Service['defaultBackground'], use: string) {
-    if (value?.media.type === 'media' && value.media.ref.type === 'file') add(value.media.ref, use)
+  function background(value: Service['defaultBackground'], use: string, itemId?: string) {
+    if (value?.media.type === 'media' && value.media.ref.type === 'file') add(value.media.ref, use, itemId)
   }
   background(service.defaultBackground, 'Default background')
   for (const item of service.items) {
     if (item.kind === 'media') {
-      for (const slide of item.slides) add(slide.content.media, item.title)
+      for (const slide of item.slides) add(slide.content.media, item.title, item.id)
     } else if (item.kind !== 'countdown') {
-      if (item.background && 'media' in item.background) background(item.background, item.title)
-      else if (item.background?.type === 'file') add(item.background, item.title)
-      for (const slide of item.sections.flatMap(section => section.slides)) background(slide.background, item.title)
+      if (item.background && 'media' in item.background) background(item.background, item.title, item.id)
+      else if (item.background?.type === 'file') add(item.background, item.title, item.id)
+      for (const slide of item.sections.flatMap(section => section.slides)) background(slide.background, item.title, item.id)
     }
   }
   for (const layer of service.layers) {
@@ -33,15 +34,17 @@ function files(service: Service) {
   return [...entries.values()]
 }
 
-export async function checkMedia(service: Service, readable: (path: string) => Promise<boolean>, probe: ((path: string) => Promise<ProbeResult>) | null, current: () => boolean) {
-  const rows = files(service)
+/** `probe` tries to play a file, or answers null when it must not now: the file then stays `available`. */
+export async function checkMedia(service: Service, readable: (path: string) => Promise<boolean>, probe: ((path: string) => Promise<ProbeResult | null>) | null, current: () => boolean) {
+  const rows = mediaFiles(service)
   for (const row of rows) {
     if (!current()) return []
     const path = row.file.path
     try {
       if (!(await readable(path))) row.status = 'unreadable'
       if (probe && row.status === 'available') {
-        row.status = 'error' in importOutcome(path, await probe(path)) ? 'unsupported' : 'ready'
+        const result = await probe(path)
+        if (result) row.status = 'error' in importOutcome(path, result) ? 'unsupported' : 'ready'
       }
     } catch (error) {
       warn('check-media', error)
@@ -57,7 +60,7 @@ export class RelinkMedia {
 
   apply(state: ShowState, now: number): Applied {
     if (state.onAir) return { ok: false, error: 'End the show before relinking media.' }
-    const original = files(state.service).find(row => row.file.path === this.path)
+    const original = mediaFiles(state.service).find(row => row.file.path === this.path)
     if (!original || !referencedPaths(state.service).has(this.path) || original.file.kind !== this.file.kind) {
       return { ok: false, error: 'Choose a replacement of the same media type.' }
     }
