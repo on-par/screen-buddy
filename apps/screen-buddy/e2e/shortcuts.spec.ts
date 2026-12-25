@@ -184,5 +184,15 @@ for (const [width, height] of [[1200, 800], [1440, 900]] as const) {
     await control.keyboard.press('Meta+n')
     await expect(control.getByRole('tablist', { name: 'Service items' }).getByRole('tab')).toHaveCount(0)
     await shoot('empty')
+
+    // A message on a Stage screen makes the toolbar its widest.
+    await control.getByRole('article').getByRole('button', { name: / settings$/ }).click()
+    await control.getByRole('dialog').getByRole('button', { name: 'Stage', exact: true }).click()
+    await control.getByRole('button', { name: 'Stage message' }).click()
+    await control.getByLabel('Message', { exact: true }).fill('Five minutes left')
+    await control.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(control.getByRole('button', { name: 'Message on stage' })).toBeVisible()
+    for (const button of await control.getByRole('banner').getByRole('button').all()) expect(await overflow(control, button)).toBeLessThanOrEqual(0)
+    await shoot('stage-message')
   })
 }
