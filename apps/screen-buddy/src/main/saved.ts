@@ -46,12 +46,17 @@ const isTextSlide = (value: unknown): boolean =>
   value['content']['type'] === 'text' &&
   isTextList(value['content']['lines'])
 
+/** Song credits from a file or an action: text fields only. */
+export const isCredits = (value: unknown): boolean =>
+  isRecord(value) && ['authors', 'copyright', 'ccli'].every((key) => value[key] === undefined || isText(value[key]))
+
 const isSection = (value: unknown): value is { id: string } =>
   isRecord(value) && isText(value['id']) && isText(value['name']) && Array.isArray(value['slides']) && value['slides'].every(isTextSlide)
 
 function isSong(value: Record<string, unknown>): boolean {
   const { title, linesPerSlide, sections, arrangement, themeId, background, style } = value
   if (value['libraryId'] !== undefined && !isText(value['libraryId'])) return false
+  if (value['credits'] !== undefined && !isCredits(value['credits'])) return false
   if (value['notes'] !== undefined && (value['kind'] !== 'text' || !isTextList(value['notes']))) return false
   if (!isText(title) || !isText(themeId) || (value['kind'] === 'song' && !LINES.includes(linesPerSlide))) return false
   if (!listOf(sections, isSection) || !isTextList(arrangement)) return false

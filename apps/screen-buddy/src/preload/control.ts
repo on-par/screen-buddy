@@ -7,6 +7,7 @@ import type { Action, ActionResult } from '../shared/model'
 import type { AudioView } from '../shared/audio'
 import type { ControlView } from '../shared/view'
 import type { NotesDoc } from '../shared/notes'
+import type { SongFiles } from '../shared/song-import'
 import type { Passage } from '../shared/passage'
 
 type NotesRead = { ok: true; doc: NotesDoc } | { ok: false; error: string }
@@ -55,6 +56,12 @@ contextBridge.exposeInMainWorld('notes', {
   readPicked: (): Promise<NotesRead> => ipcRenderer.invoke('notes:read-picked') as Promise<NotesRead>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   read: (name: string, bytes: Uint8Array): Promise<NotesRead> => ipcRenderer.invoke('notes:read', name, bytes) as Promise<NotesRead>,
+})
+
+// Song import: main shows the picker and reads the files; the page gets the songs back for review.
+contextBridge.exposeInMainWorld('songs', {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  pick: (): Promise<SongFiles | null> => ipcRenderer.invoke('songs:pick') as Promise<SongFiles | null>,
 })
 
 // Scripture: main looks the passage up in the bundled Bible. The answer is the passage, or why there is none.

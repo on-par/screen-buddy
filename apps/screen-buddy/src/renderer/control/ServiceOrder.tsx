@@ -5,6 +5,7 @@ import type { ControlView } from '../../shared/view'
 import { Templates } from './Templates'
 import { SongScope, type SongEdit } from './SongScope'
 import { OwnStyle } from './Build'
+import { useSongImport } from './SongImport'
 import { ScripturePicker } from './ScripturePicker'
 import { act, Popover } from './parts'
 import { warn } from '../../shared/warn'
@@ -15,6 +16,7 @@ type Editor = 'library' | 'add' | 'rename' | 'text' | 'countdown'
 
 export function ServiceOrder({ view, build }: { view: ControlView; build: (mode: 'new' | 'item') => void }) {
   const [rename, setRename] = useState<SongEdit | null>(null)
+  const songImport = useSongImport()
   const [templates, setTemplates] = useState(false)
   const [query, setQuery] = useState('')
   const search = query.trim().toLowerCase()
@@ -65,6 +67,7 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
         <button className="btn" type="button" onClick={() => setTemplates(true)}>Templates</button>
       </div>
       {templates && <Templates names={view.templates} onClose={() => setTemplates(false)} />}
+      {songImport.review}
       {rename && <SongScope title={item?.title ?? ''} onChoose={scope => {
         setRename(null)
         if (scope) void send({ ...rename, scope })
@@ -114,6 +117,10 @@ export function ServiceOrder({ view, build }: { view: ControlView; build: (mode:
             </button>)}
             {!results.length && <span className="mute">{view.library.length ? 'No matching songs.' : 'Add a song to save it here.'}</span>}
           </div>
+          <button type="button" className="btn" onClick={() => {
+            open(null)
+            songImport.pick()
+          }}>Import songs…</button>
         </> : editor === 'add' ? <>
           <h3>Add item</h3>
           <button type="button" className="row" onClick={() => build('new')}>Song</button>
