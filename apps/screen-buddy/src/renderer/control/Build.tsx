@@ -114,7 +114,7 @@ function Arrangement({ names, item, edit }: { edit: (change: SongEdit) => void; 
   const [adding, setAdding] = useState(false)
   const set = (sectionIds: string[]) => item && edit({ type: 'set_arrangement', itemId: item.id, sectionIds })
   return (
-    <div className="arrangement glass" aria-label="Arrangement">
+    <div className="arrangement panel" aria-label="Arrangement">
       <h3>Arrangement</h3>
       <div className="entries">
         {names.map((entry, i) => (
@@ -275,7 +275,7 @@ export function Build({
           )}
         </div>
       ) : (
-        <div className="paper collapsed glass">
+        <div className="paper collapsed panel">
           <MusicIcon />
           <strong>{item?.title}</strong>
           {item?.kind === 'song' && (
@@ -305,7 +305,7 @@ export function Build({
       </div>
 
       {mode === 'new' && (
-        <div className="build-footer glass">
+        <div className="build-footer panel">
           <span className="spark">✦</span>
           <div>
             <strong>
@@ -319,7 +319,7 @@ export function Build({
         </div>
       )}
 
-      <div className="service-strip glass" role="tablist" aria-label="Service">
+      <div className="service-strip panel" role="tablist" aria-label="Service">
         {view.items.map((i) => (
           <button
             key={i.id}
@@ -366,7 +366,7 @@ function LyricEditor({ item, live, close }: { item: ItemView; live: boolean; clo
     else setError(result?.error ?? 'Could not save lyrics.')
   }
   return (
-    <dialog ref={dialog} className="lyric-editor glass" aria-label="Edit lyrics" onCancel={close}>
+    <dialog ref={dialog} className="lyric-editor panel" aria-label="Edit lyrics" onCancel={close}>
       <header>
         <h2>{item.title}</h2>
         <Lines lines={lines} setLines={setLines} />

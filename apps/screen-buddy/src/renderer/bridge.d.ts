@@ -1,5 +1,6 @@
 import type { MediaCheck } from '../shared/check-service'
 import type { McpCopyField, McpStatus } from '../shared/mcp'
+import type { WatchStatus } from '../shared/watch'
 import type { AudioDevice, AudioPlan, AudioView } from '../shared/audio'
 import type { Action, ActionResult, FrameReport, Snapshot } from '../shared/model'
 import type { ControlView } from '../shared/view'
@@ -12,6 +13,12 @@ declare global {
       copy(field: McpCopyField): Promise<boolean>
       status(): Promise<McpStatus>
       enable(enabled: boolean, address?: string): Promise<McpStatus>
+    }
+    /** Watching the screens from other devices (watch.ts). */
+    watch: {
+      status(): Promise<WatchStatus>
+      enable(enabled: boolean, address?: string): Promise<WatchStatus>
+      shareStage(share: boolean): Promise<WatchStatus>
     }
     buddy: {
       view(): Promise<ControlView>
@@ -43,6 +50,10 @@ declare global {
     /** The service file (control window): ⌘S, Save as, ⌘O, ⌘N, and answers to the open question. */
     files: {
       command(command: 'save' | 'saveAs' | 'open' | 'create'): Promise<void>
+      /** Saves the service as a named template; main asks first if the name is taken. */
+      saveTemplate(name: string): Promise<ActionResult>
+      /** Starts a new service from a template, with the same questions as ⌘N. */
+      createFromTemplate(name: string): Promise<void>
       answer(askId: number, answer: string): Promise<void>
     }
     audio: {
@@ -55,6 +66,9 @@ declare global {
     output: {
       onSnapshot(listener: (snapshot: Snapshot) => void): void
       report(frame: FrameReport): void
+      /** A watching device wants a picture of what is on screen now. The answer carries the same request number. */
+      onCapture(listener: (request: number) => void): void
+      captured(request: number, jpeg: ArrayBuffer | null, isPrivate: boolean): void
     }
   }
 }

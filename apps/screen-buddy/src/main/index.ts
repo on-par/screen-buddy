@@ -18,6 +18,7 @@ import { readServiceFile, serviceSession } from './service-session'
 import { emptyService } from './songs'
 import { clock, testSeam } from './test-seam'
 import { warn } from '../shared/warn'
+import { loopback, watchServer } from './watch'
 import { mayUse as mediaMayUse, registerMediaScheme, startMedia } from './media/media-main'
 import { pageMayAct } from './media/media-show'
 import { readNotes, type NotesRead } from './notes-read'
@@ -52,7 +53,7 @@ function start(): void {
     minHeight: 800,
     title: 'Screen Buddy',
     show: false,
-    backgroundColor: '#0d0e12',
+    backgroundColor: '#0B0C0F',
     webPreferences: { ...securePreferences('control'), backgroundThrottling: !seam.headless },
   })
   controlContents = control.webContents
@@ -80,7 +81,18 @@ function start(): void {
     await clipboard.writeText(value)
     return true
   })
-  control.webContents.on('render-process-gone', () => mcp.stop())
+  // Watching from other devices: view-only, and off at every start. Tests use this Mac's own address.
+  const watch = watchServer(show, (screenId) => outputs.capture(screenId), seam.outputHook ? loopback : undefined)
+  ipcMain.handle('watch:status', event => isControl(event) ? watch.status() : null)
+  ipcMain.handle('watch:enable', (event, enabled: unknown, address: unknown) =>
+    isControl(event) && typeof enabled === 'boolean' && (address === undefined || typeof address === 'string')
+      ? watch.enable(enabled, address) : null)
+  ipcMain.handle('watch:share-stage', (event, share: unknown) =>
+    isControl(event) && typeof share === 'boolean' ? watch.shareStage(share) : null)
+  control.webContents.on('render-process-gone', () => {
+    mcp.stop()
+    watch.stop()
+  })
   show.setFile({ recent: files.recent })
   // The first run shows Amazing Grace on its first cue, as an untouched new service (not unsaved work).
   if (firstRun) {
@@ -92,10 +104,10 @@ function start(): void {
   const presentations = presentationFiles(control, show, session)
   const title = () => {
     if (control.isDestroyed()) return
-    control.setTitle(session.title())
+    control.setTitle(`${app.name} – ${session.title()}`)
     control.setDocumentEdited(session.dirty())
   }
-  // The title is the service's, not the page's.
+  // The title is set here, not by the page.
   control.on('page-title-updated', (event) => event.preventDefault())
   const offTitle = show.onChange(title)
   const filters = [{ name: 'Screen Buddy service', extensions: [EXTENSION] }]
@@ -141,6 +153,11 @@ function start(): void {
   })
   ipcMain.handle('file:answer', (_event, askId: unknown, answer: unknown) => {
     if (typeof askId === 'number' && typeof answer === 'string') session.answer(askId, answer)
+  })
+  ipcMain.handle('template:save', (event, name: unknown) =>
+    isControl(event) && typeof name === 'string' ? session.saveTemplate(name) : { ok: false, error: 'Use the control window.' })
+  ipcMain.handle('template:create', (event, name: unknown) => {
+    if (isControl(event) && typeof name === 'string') session.createFromTemplate(name)
   })
   // Spec 13.4: quitting or closing the window while live, or with unsaved work, asks first.
   const beforeQuit = (event: { preventDefault(): void }) => {
@@ -210,6 +227,7 @@ function start(): void {
     clearTimeout(settle)
     unsubscribe()
     mcp.stop()
+    watch.stop()
     stopMedia()
     offSave()
     offTitle()

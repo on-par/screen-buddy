@@ -22,6 +22,12 @@ Use **File → Save** (⌘S) or **Save As** (⇧⌘S) to create a portable `.scr
 
 Use **File → Open** (⌘O) or **New Service** (⌘N) while off air. Opening keeps this Mac’s screen assignments, matches songs against its library and stores embedded media locally. Live cues, temporary graphics and playback positions reset. Screen Buddy automatically recovers the last working service on launch. Use Save to update the portable file explicitly.
 
+### Reuse a service as a template
+
+In Show, choose **Templates** in the Service panel. Name the current service, such as Sunday worship or Youth, and choose **Save template**. Choose a template from the same list while off air to start a new service with its order, styles, backgrounds, timers and transitions.
+
+The new service is a separate copy. **Save** asks where to put it, and editing it never changes the template. To update a template, save a service under the template's name and confirm **Replace**. Templates stay on this Mac and refer to media where it is now, so keep those files in place.
+
 ## Run media and timers
 
 - In Show, search the **Media** dock by title, filename or type. Choose a tile to take that cue. The dock asks before taking it live.
@@ -34,6 +40,25 @@ Use **File → Open** (⌘O) or **New Service** (⌘N) while off air. Opening ke
 - Drag the video or audio timeline to preview the destination time. Release to seek or press Escape to cancel. With the timeline focused, use the left and right arrows for one second or hold Shift for five seconds. K toggles playback or queuing, R restarts and M toggles sound.
 - Select a video and set **At end** to **Hold last frame** (the default), **Loop**, **Clear slide** or **Next cue**. The setting applies in rehearsal and live. **Next cue** holds the last frame if the video ends the service.
 - Open **Timers** to start a preset or save a duration or local deadline in the service. One timer at a time occupies the overlay on Full and Stage screens. **Hide** keeps it counting. Duration timers can pause and resume. A deadline counts down to the next occurrence of the chosen local time.
+
+## Stage screens
+
+A Stage screen shows the current words large, plus the parts you choose. Open the screen's settings to pick a view.
+
+- **Worship** shows the next slide, the title of the next item, the clock and a running countdown.
+- **Sermon** shows the next slide, the item's speaker notes, the clock and a running countdown.
+- Turn single parts on or off below the two views. Each Stage screen keeps its own choice on this Mac.
+
+Speaker notes come from **Import notes**. While there is a Stage screen, **Stage message** on the toolbar sends a private line to one or all of them, until you dismiss it or for a set time. Notes and stage messages never appear on Full screens.
+
+## Watch from a phone or laptop
+
+A producer can see what every screen is showing from any device on the same network. Choose **Watch** on the toolbar, then **Turn on**. Scan the QR code with a phone's camera, or open the address shown and enter the 6-digit code. Tap a screen to make it larger.
+
+- Watching can't change the show, and it is off each time Screen Buddy starts. Turning it off disconnects everyone, and turning it on again makes a new code.
+- Stage screens stay private unless you tick **Include Stage screens**, because they can show speaker notes and private messages.
+- Pictures update about four times a second, without sound. A picture that stops arriving is dimmed and marked.
+- The device must be on the same network as the Mac. Guest Wi-Fi is often kept separate. The connection is not encrypted, so use a network you trust.
 
 ## MCP control
 
@@ -69,6 +94,7 @@ The adapter trusts the supplied certificate and forwards commands in order. Turn
 - Use `start_service_timer` with a countdown `itemId` or `set_countdown_paused` with a boolean `paused` for a duration timer.
 - Use `list_lower_thirds` and pass a `lowerThirdId` to `show_saved_lower_third` to show a name saved in the Layers dock.
 - Use `set_lower_third`, `set_message`, `set_clock` or `start_countdown`. The operator can also choose **Lower third** or **Overlay** in the Layers dock.
+- Use `set_stage_message` with `text` and `seconds` (0 keeps it up) for a private line on Stage screens, and `clear_stage_message` to remove it.
 - Use `clear_layer` and `restore_layer` with a `layer` of `background`, `slide`, `lowerThird` or `overlay`. `clear_all` hides every layer while leaving the show running.
 
 **Cue and graphic commands affect live screens immediately.** Rehearse with a window first. Only the operator can start and end the show.
