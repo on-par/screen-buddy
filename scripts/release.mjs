@@ -24,9 +24,12 @@ function fail(message) {
 /** The command's output. @param {string} command @param {string[]} args */
 const read = (command, ...args) => execFileSync(command, args, { cwd: root, encoding: 'utf8' }).trim()
 
-/** Shows the command's own output. @param {string} command @param {string[]} args */
+/** Shows the command's own output. Whether it worked. @param {string} command @param {string[]} args */
+const runs = (command, ...args) => spawnSync(command, args, { cwd: root, stdio: 'inherit' }).status === 0
+
+/** The same, and stops when it did not work. @param {string} command @param {string[]} args */
 function run(command, ...args) {
-  if (spawnSync(command, args, { cwd: root, stdio: 'inherit' }).status !== 0) fail(`failed: ${command} ${args.join(' ')}`)
+  if (!runs(command, ...args)) fail(`failed: ${command} ${args.join(' ')}`)
 }
 
 /** @param {string} question */
@@ -84,7 +87,11 @@ async function release(version) {
   run('scripts/verify')
   await confirm(`Tag ${tag} and publish it to everyone?`)
   run('git', 'tag', '--annotate', tag, '--message', `Screen Buddy ${version}`)
-  run('git', 'push', 'origin', `refs/tags/${tag}`)
+  if (!runs('git', 'push', 'origin', `refs/tags/${tag}`)) {
+    // Left here, the tag would make the next try refuse a version that was never published.
+    run('git', 'tag', '--delete', tag)
+    fail(`could not push ${tag}, so the local tag is deleted. Fix the push and run this again`)
+  }
   run('gh', 'run', 'watch', await findRun(tag), '--repo', REPO, '--exit-status')
   const published = read('gh', 'release', 'view', tag, '--repo', REPO, '--json', 'isDraft,assets', '--jq', 'if .isDraft then empty else .assets[].name end').split('\n')
   const missing = releaseAssets(version).filter((name) => !published.includes(name))
