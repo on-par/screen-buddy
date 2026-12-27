@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { addSong, launch, pickNext, type Launched } from './app'
+import { addScreen, addSong, launch, pickNext, slides, type Launched } from './app'
 
 let launched: Launched
 test.afterEach(async () => {
@@ -47,4 +47,28 @@ test('a failure leaves its warn line in the log of this data folder', async () =
   await launched.control.keyboard.press('Meta+O')
   await launched.control.getByRole('button', { name: 'OK' }).click()
   expect(readFileSync(join(launched.userData, 'logs', 'screen-buddy.log'), 'utf8')).toMatch(/^\S+Z v\S+ service-open failed code=BAD_JSON$/m)
+})
+
+test('a service opened from Finder opens off air, and is refused while live', async () => {
+  launched = await launch()
+  const { control } = launched
+  const file = await savedService('Sunday')
+  const openFromFinder = () => launched.app.evaluate(({ app }, path) => {
+    app.emit('open-file', { preventDefault: () => undefined }, path)
+  }, file)
+  await openFromFinder()
+  await expect(tabs(launched)).toHaveText(['Grace'])
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Sunday')
+
+  await control.keyboard.press('Meta+N')
+  await expect(tabs(launched)).toHaveCount(0)
+  await addSong(control, 'Doxology', 'Praise God')
+  await addScreen(control, 'Main', 'Projector')
+  await control.getByRole('button', { name: 'Go Live' }).click()
+  await control.keyboard.press('Space')
+  await expect.poll(() => slides(launched)).toEqual({ '2': 'Praise God' })
+  await openFromFinder()
+  await expect(control.getByRole('status').filter({ hasText: 'End the show before opening another service.' })).toBeVisible()
+  await expect(tabs(launched)).toHaveText(['Doxology'])
+  expect(await slides(launched)).toEqual({ '2': 'Praise God' })
 })
