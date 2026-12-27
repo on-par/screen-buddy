@@ -2,7 +2,8 @@
 # The one verify script. CI runs exactly this. Stops at the first failing stage and names it.
 # No arguments runs the full gate. Name stages to run only those, in the order given:
 #   scripts/verify typecheck lint test
-# `package` (the unsigned macOS build) runs only when named.
+# `package` (the unsigned macOS build, then the smoke test of the .app) runs only when named. `smoke` is that test
+# alone, for the .app already in dist/. Mac only, and its windows show.
 # `mutation` (Stryker) is paused for now and runs only when named: scripts/verify mutation
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -25,9 +26,13 @@ fi
 for stage in "${stages[@]}"; do
   case $stage in
     typecheck | lint | schema | test | e2e | mutation) run "$stage" npm run "$stage" ;;
-    package) run package npm run package -w screen-buddy ;;
+    package)
+      run package npm run package -w screen-buddy
+      run smoke npm run smoke -w screen-buddy
+      ;;
+    smoke) run smoke npm run smoke -w screen-buddy ;;
     *)
-      echo "verify: unknown stage '$stage' (typecheck, lint, schema, test, e2e, mutation, package)" >&2
+      echo "verify: unknown stage '$stage' (typecheck, lint, schema, test, e2e, mutation, package, smoke)" >&2
       exit 2
       ;;
   esac

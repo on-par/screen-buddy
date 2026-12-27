@@ -36,7 +36,7 @@ How to work in this repo, for coding agents and people.
 
 ## Verify
 
-`scripts/verify` (or `npm run verify`) is the one gate. Stages, in order: typecheck, lint (oxlint, type-aware), schema (every `examples/*.screenbuddy` opens and saves back byte for byte; a format change must update the examples on purpose), test (Vitest with coverage, fails under 80% lines), e2e (build + Playwright `_electron` smoke, headless). It stops at the first failure and names the stage. Run it before every push. Name stages to run only those (`scripts/verify lint test`). Two stages run only when named: `mutation` (Stryker, break at 80%, paused for now) and `package`.
+`scripts/verify` (or `npm run verify`) is the one gate. Stages, in order: typecheck, lint (oxlint, type-aware), schema (every `examples/*.screenbuddy` opens and saves back byte for byte; a format change must update the examples on purpose), test (Vitest with coverage, fails under 80% lines), e2e (build + Playwright `_electron` smoke, headless). It stops at the first failure and names the stage. Run it before every push. Name stages to run only those (`scripts/verify lint test`). Two stages run only when named: `mutation` (Stryker, break at 80%, paused for now) and `package` (the macOS build, then `smoke`: `e2e/packaged.smoke.ts` launches the built `.app` with a temporary data folder; Mac only, and its windows show for a few seconds because the packaged app ignores the test seam). `scripts/verify smoke` tests the `.app` already in `dist/`, signed or not.
 
 e2e runs headless by default (`SCREEN_BUDDY_HEADLESS=1`: windows open and draw but never show or take focus). `E2E_HEADED=1` shows them.
 
@@ -44,7 +44,7 @@ The pre-commit hook (`.githooks/pre-commit`) runs `oxlint --fix` on staged TypeS
 
 CI runs on Linux, in two required checks: `verify-linux` (`scripts/verify typecheck lint schema test`) and `e2e-linux` (the e2e tests under `xvfb-run`, split over two runners). Both must pass before merging. CI checks no macOS window behaviour and builds no package: run `scripts/verify e2e` on a Mac before merging window changes.
 
-`npm run package -w screen-buddy` builds an unsigned arm64 `Screen Buddy.app`, `.zip`, `.dmg` and `latest-mac.yml` into `apps/screen-buddy/dist` (electron-builder, using the repo's Electron, no signing). `node scripts/verify-update-feed.mjs` then checks the update feed against the files.
+`npm run package -w screen-buddy` builds an unsigned arm64 `Screen Buddy.app`, `.zip`, `.dmg` and `latest-mac.yml` into `apps/screen-buddy/dist` (electron-builder, with Electron at the version in `package.json`, no signing). Only `electron-updater` ships as a package; Vite bundles the rest into `out/`, so a new dependency is also excluded under `build.files`. `node scripts/verify-update-feed.mjs` then checks the update feed against the files.
 
 ## Release
 

@@ -14,7 +14,8 @@
     "schema": "vitest run --coverage.enabled=false src/main/examples.spec.ts",
     "e2e": "electron-vite build && playwright test",
     "mutation": "stryker run",
-    "package": "electron-vite build && electron-builder --mac dir zip dmg --arm64 --publish never"
+    "package": "electron-vite build && electron-builder --mac dir zip dmg --arm64 --publish never",
+    "smoke": "playwright test --config playwright.packaged.config.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.120",

@@ -39,7 +39,7 @@ export interface Launched {
 }
 
 /** The hidden audio window may open first, and a window's URL is set only once its page loads: look until the control page is there. */
-async function controlWindow(app: ElectronApplication): Promise<Page> {
+export async function controlWindow(app: ElectronApplication): Promise<Page> {
   for (let tries = 0; tries < 300; tries++) {
     const control = app.windows().find((page) => page.url().includes('/control/'))
     if (control) return control
