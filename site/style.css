@@ -161,8 +161,22 @@ img { display: block; max-width: 100%; height: auto; }
 .faq-item p { padding: 0 22px 20px; font-size: var(--fs-body-sm); line-height: var(--lh-relaxed); color: var(--text-secondary); }
 .faq-item p a { color: var(--gold-text); text-decoration: underline; text-underline-offset: 2px; }
 
+/* Privacy and support pages */
+.prose { max-width: 760px; }
+.prose h2 { font: 600 var(--fs-h2)/var(--lh-snug) var(--font-sans); margin: 36px 0 10px; }
+.prose p:not(.lede), .prose li { line-height: var(--lh-relaxed); color: var(--text-secondary); }
+.prose :is(p, ol, ul) + p { margin-top: 12px; }
+.prose ul, .prose ol { padding-left: 22px; margin-top: 10px; }
+.prose li + li { margin-top: 8px; }
+.prose strong { color: var(--text-primary); }
+.prose a { color: var(--gold-text); text-decoration: underline; text-underline-offset: 2px; }
+.prose kbd { padding: 1px 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 500 var(--fs-label)/1.4 var(--font-mono); }
+.todo { padding: 1px 6px; border-radius: var(--radius-sm); background: var(--gold-tint); color: var(--gold-text); font-family: var(--font-mono); font-size: var(--fs-label); }
+
 /* Footer */
 .site-footer { border-top: 1px solid var(--border-subtle); background: var(--neutral-1000); padding: 36px 0; }
+.footer-links { display: flex; gap: 18px; margin-bottom: 12px; font-size: var(--fs-body-sm); color: var(--text-secondary); }
+.footer-links a:hover { color: var(--text-primary); }
 .footer-meta { font-size: var(--fs-micro); color: var(--text-tertiary); }
 
 @media (max-width: 920px) {
