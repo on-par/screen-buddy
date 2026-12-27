@@ -12,6 +12,7 @@ import { autoUpdates, mayUpdate } from './auto-updater'
 import type { DisplayProvider } from './displays'
 import { electronDisplays } from './electron-displays'
 import { fileDisplays } from './file-displays'
+import { keepWarnings, logFilePath, logWriter } from './log-file'
 import { outputWindows } from './output-window'
 import { runShow } from './outputs'
 import { loadPage, securePreferences } from './pages'
@@ -37,6 +38,7 @@ import { readSongFiles } from './song-files'
 import { SONG_EXTENSIONS, type SongFiles } from '../shared/song-import'
 
 const seam = testSeam(process.env, app.isPackaged)
+keepWarnings(console, logWriter(logFilePath(app), app.getVersion()))
 // Electron shows a native dialog for an uncaught main-process error (often a test quitting mid-IPC); headless runs log it instead.
 if (seam.headless) process.on('uncaughtException', (error) => warn('main-uncaught', error))
 registerMediaScheme()
