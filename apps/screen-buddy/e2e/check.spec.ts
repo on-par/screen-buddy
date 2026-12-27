@@ -90,6 +90,14 @@ test('text too long and a lost display are found with a way to fix them (78)', a
   const panel = control.getByRole('complementary', { name: 'Side panel' })
   const fixes = panel.getByRole('region', { name: 'Needs a fix' })
   await expect(fixes.getByRole('button', { name: 'Open in Build' })).toBeVisible()
+  // The slide's tile in Show says so too, until the words fit.
+  const badge = control.getByRole('region', { name: 'Cues' }).getByRole('img', { name: 'Text too long: some words are cut off.' })
+  await control.getByRole('button', { name: 'Show', exact: true }).click()
+  await expect(badge).toBeVisible()
+  await control.keyboard.press('Meta+Z')
+  await expect(badge).toHaveCount(0)
+  await control.keyboard.press('Meta+Shift+Z')
+  await expect(badge).toBeVisible()
 
   launched.displays([laptop])
   await expect(fixes.getByRole('button', { name: 'Choose display' })).toBeVisible()
