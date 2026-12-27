@@ -301,6 +301,8 @@ Screen Buddy keeps a log of what failed. It holds the time, the app's version, a
 2. Choose **Help → Report a Problem**, or [open an issue on GitHub](https://github.com/on-par/screen-buddy/issues/new). Say what you did, what you expected and what happened, and at what time.
 3. Add the log file. Issues are public, so leave out anything private.
 
+No GitHub account? Write to patrick@onpardev.com.
+
 ## Development
 
 ```sh
