@@ -63,8 +63,10 @@
     },
     "files": [
       "out/**/*",
-      "resources/**/*"
+      "resources/**/*",
+      "!resources/THIRD_PARTY_NOTICES.txt"
     ],
+    "extraResources": [{ "from": "resources/THIRD_PARTY_NOTICES.txt", "to": "THIRD_PARTY_NOTICES.txt" }],
     "electronDist": "../../node_modules/electron/dist",
     "npmRebuild": false,
     "publish": { "provider": "github", "owner": "on-par", "repo": "screen-buddy", "releaseType": "release" },

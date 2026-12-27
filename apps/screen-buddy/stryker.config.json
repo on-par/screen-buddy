@@ -79,7 +79,8 @@
     "src/release/dmg-notarization.ts",
     "src/release/update-feed.ts",
     "src/release/signing.ts",
-    "src/release/version.ts"
+    "src/release/version.ts",
+    "src/release/notices.ts"
   ],
   "reporters": [
     "clear-text",
