@@ -281,7 +281,7 @@ On the day, start early, plug in the Mac's power and turn on Do Not Disturb. Lea
 
 | What you see | What to do |
 | --- | --- |
-| A screen is black | Check that the button at the top right reads **LIVE**. Press **B** or **L** if one of them is on. Look for a cleared layer in the **Layers** dock. |
+| A screen is black | Check that the button at the top right reads **LIVE**. Press **B** or **L** if one of them is on. Look for a cleared layer in the **Layers** dock. If the screen's card in **Screens** offers **Try again**, choose it. |
 | A screen says it lost its display | Check the cable and the projector's power. Then choose **Reconnect**, or **Pick another display**. |
 | The Mac's desktop shows on the projector | The show is not live, or that screen was stopped. Press **Go Live**, or **Start** on its card in **Screens**. |
 | No sound | Open **Settings** (⌘,) and check the sound output and the volume. Off air, **Play test tone** tells you whether the output works. |

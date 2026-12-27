@@ -87,11 +87,11 @@ function windowBounds(world: World): Rect {
   }
 }
 
-/** One placement per screen that is live: on its display, or as a window. */
+/** One placement per screen that is live, or would be if its window worked: on its display, or as a window. */
 function placements(state: ShowState): Placement[] {
   return state.screens.flatMap((screen): Placement[] => {
     const status = statusOf(screen, state)
-    if (status !== 'live' && status !== 'opening') return []
+    if (status !== 'live' && status !== 'opening' && status !== 'error') return []
     if (screen.target.type === 'window') {
       return [{ screenId: screen.id, displayId: null, bounds: windowBounds(state.world), covers: false }]
     }
@@ -130,7 +130,9 @@ export function runShow(
   // Where the control window last was on a display it may be on, and that display.
   let lastGood = { bounds: control.getBounds(), displayId: state.world.operatorId }
   const open = new Map<string, { placement: Placement; window: OutputWindow; sent: string; ready?: boolean; timer?: ReturnType<typeof setTimeout> }>()
-  // Screens whose page crashed and that open again by themselves. While one waits for its next try it has no window.
+  // Dead windows of crashed pages: black, over the display until a new one draws, so the room never sees the Mac's desktop.
+  const covers = new Map<string, { placement: Placement; window: OutputWindow }>()
+  // Screens whose page crashed and that open again by themselves. While one waits for its next try only its cover is up.
   const crashes = new Map<string, ReturnType<typeof retry>>()
   const listeners = new Set<() => void>()
 
@@ -152,6 +154,12 @@ export function runShow(
     output.window.close()
   }
 
+  const uncover = (screenId: string) => {
+    const cover = covers.get(screenId)
+    covers.delete(screenId)
+    cover?.window.close()
+  }
+
   const forgetCrash = (screenId: string) => {
     crashes.get(screenId)?.stop()
     crashes.delete(screenId)
@@ -170,15 +178,21 @@ export function runShow(
     const output = open.get(screenId)
     if (!output) {
       const notify = (event: 'ready' | 'closed' | 'failed' | 'crashed' | 'timeout') => {
+        if (event === 'closed' && covers.get(screenId)?.placement === placement) covers.delete(screenId)
         const active = open.get(screenId)
         if (active?.placement !== placement) return
         clearTimeout(active.timer)
         if (event === 'ready') {
           active.ready = true
+          uncover(screenId)
           setOutputStatus(screenId, 'live')
         } else {
           console.warn(`[screen-buddy] output ${screenId} failed code=${event}`)
-          close(screenId)
+          // One that never drew was never shown, so it covers nothing.
+          if (event === 'crashed' && active.ready) {
+            open.delete(screenId)
+            covers.set(screenId, active)
+          } else close(screenId)
           // A window that was to replace a crashed one and did not come up counts as another crash.
           const again = (event === 'crashed' || (crashes.has(screenId) && !active.ready)) && reopen(screenId)
           setOutputStatus(screenId, again ? 'opening' : 'error')
@@ -313,7 +327,12 @@ export function runShow(
     scheduleFadeEnd()
     scheduleHide()
     scheduleMessageEnd()
-    const wanted = new Map(placements(state).map((p) => [p.screenId, p]))
+    const places = new Map(placements(state).map((p) => [p.screenId, p]))
+    for (const [screenId, cover] of covers) {
+      const place = places.get(screenId)
+      if (!place || !samePlace(place, cover.placement)) uncover(screenId)
+    }
+    const wanted = new Map([...places].filter(([screenId]) => state.outputStatus[screenId] !== 'error'))
     for (const [screenId, output] of open) {
       const placement = wanted.get(screenId)
       if (placement && samePlace(placement, output.placement)) continue
@@ -379,7 +398,7 @@ export function runShow(
       // When the display it was on has gone, the OS moved the window: no snap-back (spec 14.2.7 applies).
       const fromConnected = displays.list().some((d) => d.id === lastGood.displayId)
       const live = state.screens.find(
-        (s) => s.target.type === 'display' && s.target.displayKey.id === displayId && open.has(s.id),
+        (s) => s.target.type === 'display' && s.target.displayKey.id === displayId && (open.has(s.id) || covers.has(s.id)),
       )
       if (live && fromConnected) {
         control.setBounds(lastGood.bounds)
@@ -405,6 +424,7 @@ export function runShow(
       unsubscribe()
       for (const screenId of crashes.keys()) forgetCrash(screenId)
       for (const screenId of open.keys()) close(screenId)
+      for (const screenId of covers.keys()) uncover(screenId)
     },
   }
 }

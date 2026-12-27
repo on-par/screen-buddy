@@ -50,11 +50,17 @@ async function live() {
 test('an output whose page crashes opens again on the current cue; the other output stays open', async () => {
   await live()
   const before = await outputIds(launched)
+  // When the dead window goes, its replacement is already there: the projector never shows the desktop.
+  await launched.app.evaluate(({ BrowserWindow }) => {
+    const onProjector = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.webContents.getURL().includes('display=2'))
+    onProjector()[0]?.once('closed', () => Object.assign(globalThis, { leftOnProjector: onProjector().length }))
+  })
   const crashed = await crash(launched, 'display=2')
   await expect.poll(async () => {
     const now = await outputIds(launched)
     return { open: now.length, same: now.filter((id) => before.includes(id)) }
   }).toEqual({ open: 2, same: before.filter((id) => id !== crashed) })
+  expect(await launched.app.evaluate(() => Reflect.get(globalThis, 'leftOnProjector') === 1)).toBe(true)
   await expect.poll(() => slides(launched)).toEqual({ '2': 'That saved a wretch', '3': 'That saved a wretch' })
   await expect(launched.control.getByText('Main live')).toBeVisible()
 })
