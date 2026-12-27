@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Cuts a release. See scripts/release.mjs.
+exec node "$(dirname "$0")/release.mjs" "$@"
