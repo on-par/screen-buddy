@@ -64,7 +64,9 @@
     "files": [
       "out/**/*",
       "resources/**/*",
-      "!resources/THIRD_PARTY_NOTICES.txt"
+      "!resources/THIRD_PARTY_NOTICES.txt",
+      "!**/node_modules/{ai,eventsource-parser,fflate,is-buffer,json-schema,nspell,pdfjs-dist,react,react-dom,scheduler,unpdf,uqr,zod}/**",
+      "!**/node_modules/{@ai-sdk,@fontsource-variable,@napi-rs,@standard-schema,@vercel,@workflow}/**"
     ],
     "extraResources": [{ "from": "resources/THIRD_PARTY_NOTICES.txt", "to": "THIRD_PARTY_NOTICES.txt" }],
     "npmRebuild": false,
