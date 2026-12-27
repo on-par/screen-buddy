@@ -1,7 +1,7 @@
 // Control window preload: the only door from the page to the show. It passes actions in and views out, nothing else.
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AssistantBridge, AssistantCommand, AssistantView, CommandResult } from '../shared/assistant'
-import type { CheckView, FitQuestion } from '../shared/check-service'
+import type { CheckView, FitQuestion, FontQuestion } from '../shared/check-service'
 import type { SpellingSettings, SpellingView, Word } from '../shared/spelling'
 import type { McpCopyField, McpStatus } from '../shared/mcp'
 import type { WatchStatus } from '../shared/watch'
@@ -159,7 +159,7 @@ contextBridge.exposeInMainWorld('spelling', {
   },
 })
 
-// Check service (spec 12.5): main runs the pass; the page shows it, and measures slide text when main asks.
+// Check service (spec 12.5): main runs the pass; the page shows it, and measures slide text and looks for fonts when main asks.
 contextBridge.exposeInMainWorld('check', {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   view: (): Promise<CheckView> => ipcRenderer.invoke('check:view') as Promise<CheckView>,
@@ -171,7 +171,10 @@ contextBridge.exposeInMainWorld('check', {
   onMeasure(listener: (question: FitQuestion) => void): void {
     ipcRenderer.on('check:measure', (_event, question: FitQuestion) => listener(question))
   },
-  measured: (id: number, tooLong: boolean[]): void => ipcRenderer.send('check:measured', id, tooLong),
+  onFonts(listener: (question: FontQuestion) => void): void {
+    ipcRenderer.on('check:fonts', (_event, question: FontQuestion) => listener(question))
+  },
+  answered: (id: number, answers: boolean[]): void => ipcRenderer.send('check:answered', id, answers),
 })
 
 // Watching the screens from other devices: the switch, who is watching, and how to connect.

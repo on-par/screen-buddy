@@ -3,7 +3,7 @@ import { keyAction } from '../../shared/keys'
 import { macroKey } from '../../shared/macro'
 import { hint } from '../../shared/shortcuts'
 import type { LinesPerSlide } from '../../shared/lyrics'
-import type { Action } from '../../shared/model'
+import type { Action, StyleScope } from '../../shared/model'
 import { resolveStyle } from '../../shared/style'
 import { Build, Lines, type Draft, type Reveal } from './Build'
 import { StylePanel } from './StylePanel'
@@ -213,7 +213,11 @@ export function App() {
     setPanel('check')
     runCheck()
   }, [])
-  const toggleStyle = useCallback(() => setPanel((open) => (open === 'style' ? null : 'style')), [])
+  const [styleScope, setStyleScope] = useState<StyleScope | null>(null)
+  const toggleStyle = useCallback(() => {
+    setStyleScope(null)
+    setPanel((open) => (open === 'style' ? null : 'style'))
+  }, [])
   const [reveal, setReveal] = useState<Reveal | null>(null)
   // Another service may use the same ids: a slide draft belongs to the one it was opened in.
   const [openTool, setOpenTool] = useState<{ tool: SlideTool; documentId: number } | null>(null)
@@ -381,14 +385,19 @@ export function App() {
 
   if (!view) return null
   /** Goes to what a Check service row is about (spec 12.5). */
-  const jump = ({ tab: to, itemId, slideId, media }: Jump) => {
+  const jump = ({ tab: to, itemId, slideId, media, style, design }: Jump) => {
     if (media) setMediaOpen(true)
+    if (style) {
+      setStyleScope(style)
+      setPanel('style')
+    }
+    if (design && itemId && slideId) setSlideTool({ kind: 'design', itemId, slideId })
     if (itemId) {
       setFind('') // Show goes to that item, not back to a search.
       void act({ type: 'select_item', itemId })
     }
     if (to === 'build') setBuildMode('item')
-    setReveal(slideId ? { slideId, done: () => setReveal(null) } : null)
+    setReveal(slideId && !design ? { slideId, done: () => setReveal(null) } : null)
     setTab(to)
   }
   // The song being styled: the selected one, except while a new song is being pasted in Build.
@@ -487,6 +496,7 @@ export function App() {
         <StylePanel
           view={view}
           itemId={styledItem}
+          startScope={styleScope}
           previewLines={view.items.find((i) => i.id === styledItem)?.cues[0]?.lines ?? ['Amazing grace! How sweet the sound', 'That saved a wretch like me!']}
           onClose={() => setPanel(null)}
         />

@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import type { AudioView } from '../../shared/audio'
 import { blocking, FINDING_GROUPS, firstFixes, type CheckView, type Finding, type FindingGroup } from '../../shared/check-service'
-import type { Action, ActionResult } from '../../shared/model'
+import type { Action, ActionResult, StyleScope } from '../../shared/model'
 import { hint } from '../../shared/shortcuts'
 import type { ControlView } from '../../shared/view'
 import { warn } from '../../shared/warn'
@@ -48,9 +48,14 @@ export interface Jump {
   slideId?: string
   /** Opens the media bin: no item uses the file. */
   media?: true
+  /** Opens the Lyric style panel there. */
+  style?: StyleScope
+  /** Opens the slide's design. */
+  design?: true
 }
 
-function jumpTo({ kind, group, itemId, slideId }: Finding): Jump {
+function jumpTo({ kind, group, itemId, slideId, styleScope }: Finding): Jump {
+  if (kind === 'font_missing') return { tab: 'show', ...(itemId && { itemId }), ...(styleScope ? { style: styleScope } : { ...(slideId && { slideId }), design: true }) }
   if (kind === 'screen_missing' || (group === 'look' && !itemId)) return { tab: 'screens' }
   if (!itemId) return { tab: 'show', ...(group === 'fix' && { media: true }) }
   return slideId || kind === 'no_slides' ? { tab: 'build', itemId, ...(slideId && { slideId }) } : { tab: 'show', itemId }
@@ -193,6 +198,7 @@ function Row({ finding, ...rest }: RowProps) {
         <strong>{title}</strong>
         <small className="mute">{location}</small>
         {kind === 'media_unplayable' && <small>This Mac can&apos;t play this file. Convert it to MP4, MP3 or PNG, then add it again.</small>}
+        {kind === 'font_missing' && <small>Inter shows instead. Install the font on this Mac, or choose another.</small>}
       </button>
       <span className="buttons"><Fixes finding={finding} {...rest} /></span>
     </li>
@@ -202,7 +208,7 @@ function Row({ finding, ...rest }: RowProps) {
 /** The buttons that put one finding right (spec 12.5). */
 function Fixes({ finding, view, jump, send, relink }: RowProps) {
   const [choosing, setChoosing] = useState(false)
-  const { kind, title, itemId, slideId, slideIds, screenId, path, spelling } = finding
+  const { kind, title, itemId, slideId, slideIds, screenId, path, spelling, styleScope } = finding
   const go = (label: string) => <button type="button" className="btn" onClick={() => jump(jumpTo(finding))}>{label}</button>
   switch (kind) {
     case 'misspelled': {
@@ -231,6 +237,8 @@ function Fixes({ finding, view, jump, send, relink }: RowProps) {
     case 'text_too_long':
     case 'no_slides':
       return go('Open in Build')
+    case 'font_missing':
+      return go(styleScope ? 'Open Lyric style' : 'Open design')
     case 'countdown_no_time':
       return go('Open')
     case 'unverified_lyrics':

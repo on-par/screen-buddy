@@ -80,14 +80,16 @@ export function StylePanel(props: {
   view: ControlView
   /** The song being styled, or null (then scope starts on This service and This song is disabled). */
   itemId: string | null
+  /** The scope to open at, when something points at one. */
+  startScope: StyleScope | null
   /** Lines of the slide to show in the preview (the selected song's first slide, or a sample). */
   previewLines: string[]
   onClose: () => void
 }): JSX.Element {
-  const { view, itemId, previewLines, onClose } = props
+  const { view, itemId, startScope, previewLines, onClose } = props
   const item = itemId === null ? undefined : view.items.find((i) => i.id === itemId)
 
-  const [scope, setScope] = useState<StyleScope>(itemId ? 'item' : 'service')
+  const [scope, setScope] = useState<StyleScope>(startScope ?? (itemId ? 'item' : 'service'))
   const [scopeFor, setScopeFor] = useState(itemId)
   if (scopeFor !== itemId) {
     setScopeFor(itemId)

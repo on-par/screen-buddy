@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { fileText } from '../src/main/service-file'
 import { emptyService, songFromLyrics } from '../src/main/songs'
+import { STARTER_THEMES } from '../src/shared/design'
 import { fileRef } from '../src/shared/media'
 import { markUnverified } from '../src/main/unverified'
 import { addScreen, addSong, laptop, launch, pickNext, projector, slides, type Launched } from './app'
@@ -238,4 +239,40 @@ test('lyrics an assistant adds are unverified until someone reviews them', async
   await row.getByRole('button', { name: 'Mark reviewed' }).click()
   await expect(row).toHaveCount(0)
   await expect(badges).toHaveCount(0)
+})
+
+test('a font that is not on this Mac is listed for a lyric style and for a design, and each row opens its fix', async () => {
+  launched = await launch()
+  const { control } = launched
+  const own = songFromLyrics('song-1', 'Grace', 'Amazing grace', 2)
+  const designed = songFromLyrics('song-2', 'Doxology', 'Praise God', 2)
+  if (typeof own === 'string' || typeof designed === 'string') throw new Error('No song.')
+  const font = { family: 'No Such Font', bold: true }
+  const elements = STARTER_THEMES[0]?.elements.map((e) => (e.kind === 'text' ? { ...e, style: { ...e.style, font } } : e)) ?? []
+  const items = [
+    { ...own, style: { font } },
+    { ...designed, sections: designed.sections.map((s) => ({ ...s, slides: s.slides.map((slide) => ({ ...slide, design: { elements } })) })) },
+  ]
+  const file = join(launched.userData, 'Fonts.screenbuddy')
+  writeFileSync(file, fileText({ ...emptyService(), items }, file))
+  await pickNext(launched, 'open', file)
+  await control.keyboard.press('Meta+O')
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Fonts')
+
+  await control.keyboard.press('Meta+Shift+K')
+  const rows = control.getByRole('region', { name: 'Needs a fix' }).getByRole('listitem').filter({ hasText: 'Font not on this Mac: No Such Font' })
+  await expect(rows).toHaveCount(2)
+  await rows.filter({ hasText: 'Doxology' }).getByRole('button', { name: 'Open design' }).click()
+  const designer = control.getByRole('dialog').filter({ hasText: 'The font No Such Font is not on this Mac' })
+  await expect(designer).toBeVisible()
+  await control.keyboard.press('Escape')
+  await expect(designer).toHaveCount(0)
+
+  await rows.filter({ hasText: 'Grace' }).getByRole('button', { name: 'Open Lyric style' }).click()
+  const style = control.getByRole('complementary', { name: 'Lyric style' })
+  await expect(style.getByRole('button', { name: 'This song' })).toHaveAttribute('aria-pressed', 'true')
+  await style.getByRole('button', { name: 'Font, No Such Font' }).click()
+  await control.getByRole('dialog', { name: 'Fonts' }).getByRole('button', { name: /^Inter/ }).click()
+  await control.keyboard.press('Meta+Shift+K')
+  await expect(rows).toHaveCount(1)
 })

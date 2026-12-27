@@ -141,7 +141,7 @@ Set up a Sunday once: announcements at 8:30, a countdown at 8:55, the welcome sl
 
 - Words on slides, titles, lower thirds, messages and pasted notes are checked as you type. Right-click an underlined word for suggestions, **Ignore**, **Ignore in this service** or **Add to dictionary**. ⌘; goes to the next one. Spelling is checked on this Mac only, and nothing changes by itself.
 - Open **Settings** (⌘,) to turn underlines off, pick English (US) or English (UK), leave out church words, or edit your personal dictionary.
-- Open **Check service** (⇧⌘K) before you go live. It lists misspelled words, missing media, text that is too long, empty slides and screens with no display, each with a way to fix it. The number on the button follows the service.
+- Open **Check service** (⇧⌘K) before you go live. It lists misspelled words, missing media, fonts that are not on this Mac, text that is too long, empty slides and screens with no display, each with a way to fix it. The number on the button follows the service.
 - Lyrics an assistant added or changed over MCP are marked **Unverified** in Build and listed in Check service until you choose **Mark reviewed**.
 - **Go Live** reminds you once per show when something needs a fix or is misspelled.
 
@@ -286,7 +286,7 @@ On the day, start early, plug in the Mac's power and turn on Do Not Disturb. Lea
 | The Mac's desktop shows on the projector | The show is not live, or that screen was stopped. Press **Go Live**, or **Start** on its card in **Screens**. |
 | No sound | Open **Settings** (⌘,) and check the sound output and the volume. Off air, **Play test tone** tells you whether the output works. |
 | A picture or video is missing | It was moved or renamed. Open **Check service** and choose **Find file…**. |
-| The words look different on another Mac | The font is not installed there. Install it, or choose another in **Style**. |
+| The words look different on another Mac | The font is not installed there. **Check service** lists it. Install the font, or choose another in **Style**. |
 | Space does not change the slide | Click a slide in **Show** first. Space types a space while you are in a text box. |
 | The app quit by itself | Open it again and choose **Restore**. |
 | A phone can't open the Watch page | Put it on the same network as the Mac, and not on guest Wi-Fi. |

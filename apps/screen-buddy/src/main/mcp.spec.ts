@@ -22,7 +22,7 @@ function setUp() {
   const store = { load: () => ({ enabled: true, language: null, churchWords: true, words: [] }), save: () => undefined }
   const spelling = runSpelling(bundledDictionary, store, 'en-US', () => ({ documentId: show.state().documentId, ignoredWords: [] }))
   const missing = { file: fileRef('/Users/someone/Private/intro.mp4'), uses: ['intro'], status: 'missing' as const }
-  const check = serviceCheck(show, spelling, { media: () => Promise.resolve([missing]), tooLong: (slides) => Promise.resolve(slides.map(() => false)) })
+  const check = serviceCheck(show, spelling, { media: () => Promise.resolve([missing]), tooLong: (slides) => Promise.resolve(slides.map(() => false)), fontsMissing: (families) => Promise.resolve(families.map(() => false)) })
   offs.push(() => check.stop(), () => show.stop())
   return { show, check, mcp: controlMcp(show, () => check.run()) }
 }

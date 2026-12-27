@@ -1,5 +1,5 @@
 import type { AssistantBridge } from '../shared/assistant'
-import type { CheckView, FitQuestion } from '../shared/check-service'
+import type { CheckView, FitQuestion, FontQuestion } from '../shared/check-service'
 import type { SpellingSettings, SpellingView, Word } from '../shared/spelling'
 import type { McpCopyField, McpStatus } from '../shared/mcp'
 import type { WatchStatus } from '../shared/watch'
@@ -85,7 +85,8 @@ declare global {
       onView(listener: (view: CheckView) => void): void
       /** Main asks which slides are still too big at the smallest size. */
       onMeasure(listener: (question: FitQuestion) => void): void
-      measured(id: number, tooLong: boolean[]): void
+      onFonts(listener: (question: FontQuestion) => void): void
+      answered(id: number, answers: boolean[]): void
     }
     /** Notes import (control window): main reads the file and hands the notes back for review. */
     notes: {
