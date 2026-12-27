@@ -14,6 +14,7 @@ import { nextDueAt, ScheduleDue, scheduleWaits } from './schedule'
 import { MacroDue, MediaEnded, TimerFinished } from './macros'
 import type { DisplayProvider } from './displays'
 import { apply, HideLowerThird, initialState, rehearseMacro, rehearseSchedule, statusOf, syncWorld, withNotice, type OpenFile, type ShowState, type World } from './show'
+import { retry } from './retry'
 import { snapshotOf } from './snapshot'
 import { screenSnapshot } from './stage'
 import { withHold } from './hold'
@@ -36,7 +37,8 @@ export interface OutputWindow {
 }
 
 export interface OutputWindows {
-  open(placement: Placement, notify: (event: 'ready' | 'closed' | 'failed') => void): OutputWindow
+  /** `crashed`: its page died, and a new window may well work. `failed`: the page did not load. */
+  open(placement: Placement, notify: (event: 'ready' | 'closed' | 'failed' | 'crashed') => void): OutputWindow
 }
 
 /** The control window, as far as the show needs it: where it is, and putting it back. A BrowserWindow fits. */
@@ -127,7 +129,9 @@ export function runShow(
   let state = syncWorld(initialState(service, current, now(), appStyle, screens, library, lowerThirds, themes), current, now())
   // Where the control window last was on a display it may be on, and that display.
   let lastGood = { bounds: control.getBounds(), displayId: state.world.operatorId }
-  const open = new Map<string, { placement: Placement; window: OutputWindow; sent: string; timer?: ReturnType<typeof setTimeout> }>()
+  const open = new Map<string, { placement: Placement; window: OutputWindow; sent: string; ready?: boolean; timer?: ReturnType<typeof setTimeout> }>()
+  // Screens whose page crashed and that open again by themselves. While one waits for its next try it has no window.
+  const crashes = new Map<string, ReturnType<typeof retry>>()
   const listeners = new Set<() => void>()
 
   const setOutputStatus = (screenId: string, status: 'opening' | 'error' | 'live') => {
@@ -148,19 +152,36 @@ export function runShow(
     output.window.close()
   }
 
+  const forgetCrash = (screenId: string) => {
+    crashes.get(screenId)?.stop()
+    crashes.delete(screenId)
+  }
+  /** Plans a new window for a screen whose page crashed. False when it has crashed too often: Try again starts over. */
+  const reopen = (screenId: string): boolean => {
+    const crash = crashes.get(screenId) ?? retry(() => render())
+    crashes.set(screenId, crash)
+    if (crash.crashed()) return true
+    forgetCrash(screenId)
+    return false
+  }
+
   const send = (placement: Placement, snapshot: Snapshot, sent: string) => {
     const { screenId } = placement
     const output = open.get(screenId)
     if (!output) {
-      const notify = (event: 'ready' | 'closed' | 'failed' | 'timeout') => {
+      const notify = (event: 'ready' | 'closed' | 'failed' | 'crashed' | 'timeout') => {
         const active = open.get(screenId)
         if (active?.placement !== placement) return
         clearTimeout(active.timer)
-        if (event === 'ready') setOutputStatus(screenId, 'live')
-        else {
+        if (event === 'ready') {
+          active.ready = true
+          setOutputStatus(screenId, 'live')
+        } else {
           console.warn(`[screen-buddy] output ${screenId} failed code=${event}`)
           close(screenId)
-          setOutputStatus(screenId, 'error')
+          // A window that was to replace a crashed one and did not come up counts as another crash.
+          const again = (event === 'crashed' || (crashes.has(screenId) && !active.ready)) && reopen(screenId)
+          setOutputStatus(screenId, again ? 'opening' : 'error')
         }
         changed()
       }
@@ -298,11 +319,12 @@ export function runShow(
       if (placement && samePlace(placement, output.placement)) continue
       close(screenId)
     }
+    for (const screenId of crashes.keys()) if (!wanted.has(screenId)) forgetCrash(screenId)
     const full = withHold(snapshotOf(state.service, state.changedAt, state.appStyle, state.video, clockOffset), state)
     const next = stepCue(state.service, startItemId(state), 1)
     for (const [screenId, placement] of wanted) {
       const screen = state.screens.find(s => s.id === screenId)
-      if (!screen) continue
+      if (!screen || crashes.get(screenId)?.waiting()) continue
       const snapshot = screenSnapshot(state, full, next, screen)
       const sent = JSON.stringify(snapshot)
       try {
@@ -310,6 +332,7 @@ export function runShow(
       } catch (error) {
         warn(`output ${screenId}`, error)
         close(screenId)
+        forgetCrash(screenId)
         setOutputStatus(screenId, 'error')
       }
     }
@@ -380,6 +403,7 @@ export function runShow(
       clearTimeout(hideTimer)
       clearTimeout(messageEnd)
       unsubscribe()
+      for (const screenId of crashes.keys()) forgetCrash(screenId)
       for (const screenId of open.keys()) close(screenId)
     },
   }

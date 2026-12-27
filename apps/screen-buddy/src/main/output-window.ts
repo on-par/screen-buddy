@@ -92,7 +92,7 @@ export function outputWindows(small: boolean, headless = false): OutputWindows &
         notify('ready')
       })
       win.webContents.once('did-fail-load', () => notify('failed'))
-      win.webContents.once('render-process-gone', () => notify('failed'))
+      win.webContents.once('render-process-gone', () => notify('crashed'))
       win.once('closed', () => {
         reports.delete(id)
         capturing.get(id)?.done(null)

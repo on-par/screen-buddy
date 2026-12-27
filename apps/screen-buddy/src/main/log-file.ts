@@ -30,6 +30,12 @@ const disk: LogPort = {
 export const logFilePath = (app: Pick<App, 'getPath' | 'commandLine'>): string =>
   join(app.commandLine.hasSwitch('user-data-dir') ? join(app.getPath('userData'), 'logs') : app.getPath('logs'), 'screen-buddy.log')
 
+/** Where in the app an error was thrown, as " at index.js:12:34": a file name and a place, never the message. */
+export function thrownAt(error: unknown): string {
+  const place = error instanceof Error ? /^\s+at .*?([\w.-]+:\d+:\d+)\)?$/m.exec(error.stack ?? '')?.[1] : undefined
+  return place ? ` at ${place}` : ''
+}
+
 /** Adds one line to the log at `path`. A full file becomes `<path>.old` first. */
 export function logWriter(path: string, version: string, port: LogPort = disk, now: () => number = Date.now) {
   return (line: string): void => {

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { warn } from '../shared/warn'
-import { keepWarnings, logFilePath, logWriter, MAX_LOG_BYTES, type LogPort } from './log-file'
+import { keepWarnings, logFilePath, logWriter, MAX_LOG_BYTES, thrownAt, type LogPort } from './log-file'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -64,6 +64,13 @@ it('a log that cannot be written says so once per line on the console, and the a
   })
   warn('recovery-write', new TypeError('secret'))
   expect(printed).toEqual(['[screen-buddy] recovery-write failed code=TypeError', '[screen-buddy] log-write failed code=ENOSPC'])
+})
+
+it('says where an error was thrown, and nothing of its message', () => {
+  const error = new TypeError('Amazing grace')
+  error.stack = 'TypeError: Amazing grace\n    at act (file:///Applications/Screen%20Buddy.app/out/main/index.js:12:34)\n    at other.js:5:6'
+  expect(thrownAt(error)).toBe(' at index.js:12:34')
+  expect(thrownAt('Amazing grace')).toBe('')
 })
 
 /** The app, with a data folder of its own or not. */

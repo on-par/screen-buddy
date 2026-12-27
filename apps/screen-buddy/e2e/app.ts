@@ -75,7 +75,7 @@ export async function launch(
   // Headless runs log an uncaught main-process error instead of showing a dialog; a test must not leave one.
   const uncaught: string[] = []
   app.process().stderr?.on('data', (chunk: Buffer) => {
-    for (const line of chunk.toString().split('\n')) if (line.includes('main-uncaught')) uncaught.push(line)
+    for (const line of chunk.toString().split('\n')) if (/main-(uncaught|rejection)/.test(line)) uncaught.push(line)
   })
   const control = await controlWindow(app)
   await control.getByRole('heading', { name: 'Layers' }).waitFor()

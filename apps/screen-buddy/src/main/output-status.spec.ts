@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { amazingGraceService } from './amazing-grace.fixture'
 import { FakeDisplays } from './fake-displays'
 import { runShow, type OutputWindows } from './outputs'
+import { RETRY_MS, STEADY_MS } from './retry'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -116,13 +117,16 @@ function onProjector() {
   const laptop = { id: '1', label: 'Mac', bounds: { x: 0, y: 0, width: 1280, height: 720 } }
   const projector = { id: '2', label: 'Projector', bounds: { x: 1280, y: 0, width: 1920, height: 1080 } }
   const displays = new FakeDisplays([laptop, projector])
-  const signals: ((event: 'ready' | 'closed' | 'failed') => void)[] = []
+  const signals: ((event: 'ready' | 'closed' | 'failed' | 'crashed') => void)[] = []
   const showing = new Set<number>()
+  let words = ''
   const windows: OutputWindows = {
     open(_placement, notify) {
       const nth = signals.push(notify) - 1
       showing.add(nth)
-      return { opening: true, show: () => undefined, close: () => showing.delete(nth) }
+      return { opening: true, show: (snapshot) => {
+        words = snapshot.layers.find(l => l.kind === 'slide')?.lines.join(' ') ?? ''
+      }, close: () => showing.delete(nth) }
     },
   }
   const show = runShow(displays, windows, { getBounds: () => laptop.bounds, setBounds: () => undefined }, amazingGraceService())
@@ -130,10 +134,12 @@ function onProjector() {
   show.act({ type: 'go_live' })
   return {
     displays, projector, show,
-    signal: (nth: number, event: 'ready' | 'closed' | 'failed') => signals[nth]?.(event),
+    signal: (nth: number, event: 'ready' | 'closed' | 'failed' | 'crashed') => signals[nth]?.(event),
     status: () => show.view().screens[0]?.status,
     /** Which of the windows opened so far are still open, by the order they opened in. */
     showing: () => [...showing],
+    /** The slide the newest window was last given. */
+    words: () => words,
   }
 }
 
@@ -194,6 +200,91 @@ it('a display still missing when the show ends does not open a window when it re
   displays.unplug(projector.id)
   show.act({ type: 'end_show' })
   displays.plug(projector)
+  expect(status()).toBe('ready')
+  expect(showing()).toEqual([])
+  show.stop()
+})
+
+const [soon = 0, later = 0, last = 0] = RETRY_MS
+
+it('an output whose page crashes opens again by itself, on the cue that is live by then', () => {
+  const { show, signal, status, showing, words } = onProjector()
+  signal(0, 'ready')
+  signal(0, 'crashed')
+  expect(status()).toBe('opening')
+  show.act({ type: 'next' })
+  expect(showing()).toEqual([])
+  vi.advanceTimersByTime(soon)
+  expect(showing()).toEqual([1])
+  expect(words()).toContain('Amazing grace!')
+  signal(1, 'ready')
+  expect(status()).toBe('live')
+  show.stop()
+})
+
+it('an output that keeps crashing waits longer each time, then stops with Try again, which starts over', () => {
+  const { show, signal, status, showing } = onProjector()
+  for (const [nth, wait] of [soon, later, last].entries()) {
+    signal(nth, 'ready')
+    signal(nth, 'crashed')
+    vi.advanceTimersByTime(wait - 1)
+    expect(showing()).toEqual([])
+    vi.advanceTimersByTime(1)
+    expect(showing()).toEqual([nth + 1])
+  }
+  signal(3, 'crashed')
+  vi.advanceTimersByTime(STEADY_MS)
+  expect(status()).toBe('error')
+  expect(showing()).toEqual([])
+  show.act({ type: 'reconnect', screenId: 'screen-1' })
+  signal(4, 'ready')
+  signal(4, 'crashed')
+  vi.advanceTimersByTime(soon)
+  expect(showing()).toEqual([5])
+  show.stop()
+})
+
+it('a replacement window that never comes up is tried again too', () => {
+  const { show, signal, status, showing } = onProjector()
+  signal(0, 'ready')
+  signal(0, 'crashed')
+  vi.advanceTimersByTime(soon + 3000)
+  expect(status()).toBe('opening')
+  vi.advanceTimersByTime(later)
+  expect(showing()).toEqual([2])
+  signal(2, 'ready')
+  expect(status()).toBe('live')
+  show.stop()
+})
+
+it('an output that has been up for a while gets every try again', () => {
+  const { show, signal, status, showing } = onProjector()
+  for (let nth = 0; nth < 6; nth++) {
+    signal(nth, 'ready')
+    signal(nth, 'crashed')
+    vi.advanceTimersByTime(soon)
+    expect(showing()).toEqual([nth + 1])
+    vi.advanceTimersByTime(1000)
+    signal(nth + 1, 'ready')
+    vi.advanceTimersByTime(STEADY_MS)
+  }
+  expect(status()).toBe('live')
+  show.stop()
+})
+
+it('ending the show, or losing the display, calls off the next try', () => {
+  const { displays, projector, show, signal, status, showing } = onProjector()
+  signal(0, 'ready')
+  signal(0, 'crashed')
+  displays.unplug(projector.id)
+  vi.advanceTimersByTime(last)
+  expect(status()).toBe('lost')
+  displays.plug(projector)
+  expect(showing()).toEqual([1])
+  signal(1, 'ready')
+  signal(1, 'crashed')
+  show.act({ type: 'end_show' })
+  vi.advanceTimersByTime(last)
   expect(status()).toBe('ready')
   expect(showing()).toEqual([])
   show.stop()

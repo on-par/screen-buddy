@@ -12,10 +12,11 @@ import { autoUpdates, mayUpdate } from './auto-updater'
 import type { DisplayProvider } from './displays'
 import { electronDisplays } from './electron-displays'
 import { fileDisplays } from './file-displays'
-import { keepWarnings, logFilePath, logWriter } from './log-file'
+import { keepWarnings, logFilePath, logWriter, thrownAt } from './log-file'
 import { outputWindows } from './output-window'
 import { runShow } from './outputs'
 import { loadPage, securePreferences } from './pages'
+import { retry } from './retry'
 import { workspaceFiles } from './saved'
 import { SAMPLE_NAME } from './sample-service'
 import { EXTENSION } from './service-file'
@@ -39,8 +40,9 @@ import { SONG_EXTENSIONS, type SongFiles } from '../shared/song-import'
 
 const seam = testSeam(process.env, app.isPackaged)
 keepWarnings(console, logWriter(logFilePath(app), app.getVersion()))
-// Electron shows a native dialog for an uncaught main-process error (often a test quitting mid-IPC); headless runs log it instead.
-if (seam.headless) process.on('uncaughtException', (error) => warn('main-uncaught', error))
+// Electron shows a native dialog for an uncaught main-process error, which could cover the show. The show goes on; the log says where it was.
+process.on('uncaughtException', (error) => warn(`main-uncaught${thrownAt(error)}`, error))
+process.on('unhandledRejection', (error) => warn(`main-rejection${thrownAt(error)}`, error))
 registerMediaScheme()
 // The control window: the one page allowed to list this Mac's fonts (Beckett Q-U).
 let controlContents: WebContents | null = null
@@ -112,9 +114,16 @@ function start(): void {
       ? watch.enable(enabled, address) : null)
   ipcMain.handle('watch:share-stage', (event, share: unknown) =>
     isControl(event) && typeof share === 'boolean' ? watch.shareStage(share) : null)
-  control.webContents.on('render-process-gone', () => {
+  // The show lives here in main: the outputs stay as they are, and the page comes back to the show as it is now.
+  const controlPage = retry(() => {
+    if (!control.isDestroyed()) loadPage(control, 'control')
+  })
+  control.webContents.on('render-process-gone', (_event, { reason }) => {
     mcp.stop()
     watch.stop()
+    if (control.isDestroyed()) return
+    console.warn(`[screen-buddy] control page failed code=${reason}`)
+    if (!controlPage.crashed()) console.warn('[screen-buddy] control page reload stopped code=CRASH_LOOP')
   })
   show.setFile({ recent: files.recent, logo: files.logo, scheduleLog: files.scheduleLog })
   // The first run previews the sample service, as an untouched new service (not unsaved work).
@@ -345,6 +354,7 @@ function start(): void {
 
   control.on('closed', () => {
     clearTimeout(settle)
+    controlPage.stop()
     unsubscribe()
     offAwake()
     if (awake) powerSaveBlocker.stop(awake.id)
