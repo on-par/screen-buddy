@@ -147,7 +147,11 @@ function start(): void {
   }
   const commands = {
     save: async () => {
-      if (!session.save()) await saveAs()
+      if (session.hasFile()) session.save()
+      else await saveAs()
+    },
+    retrySave: async () => {
+      if (!session.retrySave()) await saveAs()
     },
     saveAs,
     open: async () => {
@@ -235,7 +239,7 @@ function start(): void {
   ]))
   // The page's keys (⌘S, ⌘O, ⌘N) and its dialog answers. The page never names a path: the native pickers live here.
   ipcMain.handle('file:command', (_event, command: unknown) => {
-    if (command === 'save' || command === 'saveAs' || command === 'open' || command === 'create' || command === 'sample') return commands[command]()
+    if (command === 'save' || command === 'saveAs' || command === 'retrySave' || command === 'open' || command === 'create' || command === 'sample') return commands[command]()
     console.warn('[screen-buddy] file-command blocked code=UNKNOWN_COMMAND')
     return undefined
   })

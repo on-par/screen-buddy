@@ -188,7 +188,8 @@ export interface ControlView {
   stageMessage: { text: string; to: string; until: number | null } | null
   lostChip: string | null
   banner: { screenId: string; title: string; detail: string } | null
-  notice: { id: number; text: string; undo?: boolean } | null
+  /** `undo` offers Undo with it, `saveFailed` Try again and Save As. */
+  notice: { id: number; text: string; undo?: boolean; saveFailed?: true } | null
   /** Lower thirds saved on this Mac, ready to show. */
   lowerThirds: SavedLowerThird[]
   /** The looks saved on this Mac for slides (issue 18). */

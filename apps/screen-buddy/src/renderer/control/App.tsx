@@ -175,11 +175,27 @@ function Banner({ view, banner, review }: { review: () => void; view: ControlVie
   )
 }
 
-function Toast({ text, undo }: { text: string; undo: boolean }) {
+interface ToastState { id: number; text: string; undo?: boolean; saveFailed?: true }
+/** How long a toast stays: longer when work is not saved yet. */
+const TOAST_MS = 4000
+const SAVE_FAILED_MS = 15_000
+
+const fileCommand = (command: 'save' | 'saveAs' | 'retrySave' | 'open' | 'create') =>
+  void window.files.command(command).catch((error: unknown) => warn('file-command', error))
+
+function Toast({ toast: { text, undo, saveFailed }, close }: { toast: ToastState; close: () => void }) {
+  const save = (command: 'retrySave' | 'saveAs') => {
+    close()
+    fileCommand(command)
+  }
   return (
     <div className="toast panel" role="status">
       {text}
       {undo && <button type="button" className="btn" onClick={() => void act({ type: 'undo' })}>Undo</button>}
+      {saveFailed && <>
+        <button type="button" className="btn" onClick={() => save('retrySave')}>Try again</button>
+        <button type="button" className="btn" onClick={() => save('saveAs')}>Save As…</button>
+      </>}
     </div>
   )
 }
@@ -187,7 +203,7 @@ function Toast({ text, undo }: { text: string; undo: boolean }) {
 export function App() {
   const audio = useAudioView()
   const [view, setView] = useState<ControlView | null>(null)
-  const [toast, setToast] = useState<{ id: number; text: string; undo?: boolean } | null>(null)
+  const [toast, setToast] = useState<ToastState | null>(null)
   const [settings, setSettings] = useState(false)
   const [mediaOpen, setMediaOpen] = useState(false)
   const [request, liveConfirm] = useLiveConfirm(view)
@@ -281,13 +297,13 @@ export function App() {
     const notice = view?.notice
     if (notice && notice.id !== lastNotice.current) {
       lastNotice.current = notice.id
-      setToast({ id: Date.now(), text: notice.text, ...(notice.undo && { undo: true }) })
+      setToast({ id: Date.now(), text: notice.text, ...(notice.undo && { undo: true }), ...(notice.saveFailed && { saveFailed: true }) })
     }
   }, [view?.notice])
 
   useEffect(() => {
     if (!toast) return undefined
-    const timer = setTimeout(() => setToast(null), 4000)
+    const timer = setTimeout(() => setToast(null), toast.saveFailed ? SAVE_FAILED_MS : TOAST_MS)
     return () => clearTimeout(timer)
   }, [toast])
 
@@ -313,7 +329,7 @@ export function App() {
       const command = key === 's' ? (event.shiftKey ? 'saveAs' : 'save') : key === 'o' ? 'open' : key === 'n' ? 'create' : null
       if (!command) return
       event.preventDefault()
-      window.files.command(command).catch((error: unknown) => warn('file-command', error))
+      fileCommand(command)
     }
     window.addEventListener('keydown', onFileKey)
     return () => window.removeEventListener('keydown', onFileKey)
@@ -368,8 +384,8 @@ export function App() {
         setPanel(null)
         return
       }
-      // Space activates the focused Check or update control without also advancing the show. A mouse click leaves none focused.
-      if (event.key === ' ' && target instanceof HTMLButtonElement && target.closest('.side-panel, .check-button, .update-card')) return
+      // Space activates the focused Check, update or toast control without also advancing the show. A mouse click leaves none focused.
+      if (event.key === ' ' && target instanceof HTMLButtonElement && target.closest('.side-panel, .check-button, .update-card, .toast')) return
       const action = keyAction(event, view.layers, tab === 'show' ? view.video : null, Date.now(), view.hold) ?? macroKey(event, view.macros)
       if (!action) return
       event.preventDefault()
@@ -520,7 +536,7 @@ export function App() {
       {view.macroRun && tab !== 'show' && <MacroStatus run={view.macroRun} floating />}
       <AssistantDock />
       {updates.card && <UpdateCard card={updates.card} onLater={updates.later} />}
-      {toast && <Toast key={toast.id} text={toast.text} undo={toast.undo === true} />}
+      {toast && <Toast key={toast.id} toast={toast} close={() => setToast(null)} />}
       {view.ask && <Ask key={view.ask.id} ask={view.ask} />}
     </>
   )

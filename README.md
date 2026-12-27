@@ -82,11 +82,11 @@ In Show, choose **Add item → Scripture** and type a reference such as `John 3:
 
 ### Save, open and move a service
 
-**File → Save** (⌘S) and **Save As** (⇧⌘S) write a `.screenbuddy` file with the service order, songs, text, countdowns, styles, transitions, macros and schedule. Pictures, videos and sound stay where they are on this Mac, and the file points at them. Finish applying edits before saving.
+**File → Save** (⌘S) and **Save As** (⇧⌘S) write a `.screenbuddy` file with the service order, songs, text, countdowns, styles, transitions, macros and schedule. Pictures, videos and sound stay where they are on this Mac, and the file points at them. Finish applying edits before saving. If a save fails, your work stays open. Choose **Try again**, or **Save As…** to put it somewhere else.
 
 To take a service to another Mac, choose **File → Export Portable Presentation…**. It writes one `.screenbuddypack` file with the media inside. Fonts are not inside, so install them on the other Mac too.
 
-Use **File → Open** (⌘O) or **New Service** (⌘N) while off air. Opening keeps this Mac’s screen assignments. Live cues, temporary graphics and playback positions reset. When Screen Buddy starts, it opens the last service file again. If it did not quit normally, it offers to bring back the work you had not saved.
+Use **File → Open** (⌘O) or **New Service** (⌘N) while off air. Opening keeps this Mac’s screen assignments. Live cues, temporary graphics and playback positions reset. When Screen Buddy starts, it opens the last service file again. If it did not quit normally, it offers to bring back the work you had not saved. If you say no and the saved file turns out to be damaged, **Open last autosave** still brings that work back.
 
 ### Organize the service in sections
 

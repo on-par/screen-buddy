@@ -34,6 +34,23 @@ function launch(data: string, recent: string[] = []) {
 const templateFile = (data: string, name: string) => join(data, 'templates', `${name}.screenbuddy`)
 const recoveryFile = (data: string) => join(data, 'recovery', 'session.json')
 
+/** A crash with unsaved work, and a damaged saved service. The operator declines the restore; the service then can't be opened. */
+const damaged = () => {
+  const data = folder()
+  const saved = join(folder(), 'Sunday.screenbuddy')
+  const first = launch(data)
+  first.ok(SONG)
+  first.session.save(saved)
+  first.ok({ type: 'rename_item', itemId: 'song-1', title: 'Grace (new)' })
+  vi.advanceTimersByTime(RECOVERY_DELAY_MS)
+  writeFileSync(saved, '{broken')
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const again = launch(data, [saved])
+  again.answer('discard')
+  warn.mockRestore()
+  return { ...again, data, saved }
+}
+
 beforeEach(() => {
   vi.useFakeTimers()
 })
@@ -91,6 +108,45 @@ describe('recovery (13.11, AC 49)', () => {
     expect(existsSync(recoveryFile(data))).toBe(false)
     expect(again.titles()).toEqual(['Grace'])
     expect(again.session.title()).toBe('Sunday')
+  })
+
+  describe('the saved service is damaged after a crash', () => {
+    it('offers the last autosave, which opens as unsaved work of that service', () => {
+      const { show, answer, titles, session, data, saved } = damaged()
+      expect(show.view().ask).toMatchObject({
+        title: "This service can't be opened.",
+        answers: [{ id: 'ok', label: 'OK' }, { id: 'autosave', label: 'Open last autosave' }],
+      })
+      vi.advanceTimersByTime(10_000)
+      expect(existsSync(recoveryFile(data))).toBe(true)
+      answer('autosave')
+      expect([show.view().ask, titles(), session.title()]).toEqual([null, ['Grace (new)'], 'Sunday •'])
+      expect(session.save()).toBe(true)
+      expect(readFileSync(saved, 'utf8')).toContain('Grace (new)')
+    })
+
+    it('OK leaves the service file alone and sets the autosave aside', () => {
+      const { answer, titles, data, saved } = damaged()
+      answer('ok')
+      expect(titles()).toEqual([])
+      expect([existsSync(recoveryFile(data)), readFileSync(saved, 'utf8')]).toEqual([false, '{broken'])
+      expect(readFileSync(recoveryFile(data) + '.bad', 'utf8')).toContain('Grace (new)')
+    })
+  })
+
+  it("declining work that belongs to another service drops it, even when the last service can't be opened", () => {
+    const data = folder()
+    const first = launch(data)
+    first.ok(SONG)
+    vi.advanceTimersByTime(RECOVERY_DELAY_MS)
+    const broken = join(folder(), 'Broken.screenbuddy')
+    writeFileSync(broken, '{broken')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const again = launch(data, [broken])
+    again.answer('discard')
+    expect(again.show.view().ask?.answers.map((a) => a.id)).toEqual(['ok'])
+    expect(existsSync(recoveryFile(data))).toBe(false)
+    warn.mockRestore()
   })
 
   it('restored work belongs to its own file: ⌘S writes there, not to the recovery file', () => {
@@ -193,6 +249,34 @@ describe('saving and opening (13.11, 14.6)', () => {
     expect(session.title()).toBe('Untitled service •')
     expect(warn).toHaveBeenCalledWith('[screen-buddy] service-save failed code=EACCES')
     chmodSync(dir, 0o700)
+    warn.mockRestore()
+  })
+
+  it('Try again saves to the place that failed, and never writes another service there', () => {
+    const dir = folder()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { session, show, ok, answer } = launch(folder())
+    ok(SONG)
+    expect(session.retrySave()).toBe(false) // no place yet: main asks where
+    const path = join(dir, 'Sunday.screenbuddy')
+    chmodSync(dir, 0o500)
+    session.save(path)
+    const id = show.view().notice?.id
+    expect(show.view().notice).toMatchObject({ saveFailed: true })
+    expect(session.retrySave()).toBe(true)
+    expect(show.view().notice?.id).not.toBe(id) // said again
+    chmodSync(dir, 0o700)
+    expect(session.retrySave()).toBe(true)
+    expect([session.title(), readFileSync(path, 'utf8').includes('Amazing grace')]).toEqual(['Sunday', true])
+
+    chmodSync(dir, 0o500)
+    ok({ type: 'add_countdown', title: 'Start', seconds: 300 })
+    session.save()
+    session.create()
+    answer('discard')
+    chmodSync(dir, 0o700)
+    expect(session.retrySave()).toBe(false)
+    expect(readFileSync(path, 'utf8')).toContain('Amazing grace')
     warn.mockRestore()
   })
 

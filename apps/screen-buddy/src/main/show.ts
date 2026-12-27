@@ -28,7 +28,7 @@ import { isDate, isScheduleInput, scheduleItemIds, type ScheduleRecord, type Sch
 import { applySchedule, endRuns, rehearseDay, reportMissed, runDue, ScheduleDue, settleSchedule } from './schedule'
 import { findPassage } from './bible'
 import { notesDocOf, type NotesDoc } from '../shared/notes'
-import type { AskView } from '../shared/view'
+import type { AskView, ControlView } from '../shared/view'
 import { EXTENSION, fileText, openError, type Extra, type OpenError, type Opened } from './service-file'
 import { emptyService, serviceFromTemplate } from './songs'
 import { sampleService } from './sample-service'
@@ -69,7 +69,7 @@ export interface ShowState {
   selectedGroupId: string | null
   world: World
   /** The latest message for the operator; a new id means a new toast. `undo` offers Undo on it (spec 9.5). */
-  notice: { id: number; text: string; undo?: boolean } | null
+  notice: ControlView['notice']
   /** Notes waiting in the review sheet (spec 9.5); never saved. A new id opens the sheet again. */
   review: { id: number; doc: NotesDoc } | null
   /** The private message on Stage screens (issue 17); never saved, never on a Full screen. */

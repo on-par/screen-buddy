@@ -114,7 +114,7 @@ declare global {
     schedule: { rehearse(date: string | null): Promise<ScheduleRehearsal | null> }
     /** The service file (control window): ⌘S, Save as, ⌘O, ⌘N, the sample, and answers to the open question. */
     files: {
-      command(command: 'save' | 'saveAs' | 'open' | 'create' | 'sample'): Promise<void>
+      command(command: 'save' | 'saveAs' | 'retrySave' | 'open' | 'create' | 'sample'): Promise<void>
       /** Saves the service as a named template; main asks first if the name is taken. */
       saveTemplate(name: string): Promise<ActionResult>
       /** Starts a new service from a template, with the same questions as ⌘N. */

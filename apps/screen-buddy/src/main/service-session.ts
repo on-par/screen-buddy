@@ -42,6 +42,10 @@ export interface Session {
   start(): void
   /** ⌘S, or Save as with a path. False when the service has no file yet (main asks where) or the write failed. */
   save(path?: string): boolean
+  /** Try again after a failed save: the same place. False when there is none (main asks where). */
+  retrySave(): boolean
+  /** Whether ⌘S has a file to write to. */
+  hasFile(): boolean
   /** ⌘O: opens a service file, asking first if this one has unsaved changes. */
   open(path: string): void
   importPortable(service: Service): void
@@ -68,7 +72,9 @@ export interface Session {
   stop(): void
 }
 
-type Pending = { kind: 'restore'; belongsTo: string | null; extra: Opened['extra'] } | { kind: 'quit'; leave: () => void } | { kind: 'discard'; action: Action | ImportPresentation } | { kind: 'replace-template'; name: string } | { kind: 'info' }
+/** Work in the recovery file: offered at launch after a crash, and again when the file it belongs to can't be opened. */
+interface Autosave { kind: 'restore' | 'autosave'; belongsTo: string | null; extra: Opened['extra'] }
+type Pending = { kind: 'quit'; leave: () => void } | { kind: 'discard'; action: Action | ImportPresentation } | { kind: 'replace-template'; name: string } | { kind: 'info' } | Autosave
 
 /**
  * `folder` is the app's data folder: the recovery file is `recovery/session.json` there (Q-G). `legacy` is a service an
@@ -82,8 +88,11 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
   let pending: Pending | null = null
   let quitting = false
   let warnedRecovery = false
+  /** Where the last failed save was going, and for which service. */
+  let failed: { path: string; documentId: number } | null = null
 
   const notice = (text: string) => show.setFile({ notice: { id: (show.state().notice?.id ?? 0) + 1, text } })
+  const saveFailed = () => show.setFile({ notice: { id: (show.state().notice?.id ?? 0) + 1, text: SAVE_FAILED, saveFailed: true } })
 
   const ask = (next: Pending, view: Omit<AskView, 'id'>) => {
     pending = next
@@ -98,6 +107,14 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
     }
   }
 
+  const setAsideRecovery = () => {
+    try {
+      renameSync(recovery, recovery + '.bad')
+    } catch (error) {
+      warn('recovery-set-aside', error)
+    }
+  }
+
   const writeRecovery = () => {
     timer = undefined
     const { service, file } = show.state()
@@ -107,7 +124,7 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
     } catch (error) {
       warn('recovery-write', error)
       // Spec 14.6: an autosave failure shows the save toast once.
-      if (!warnedRecovery) notice(SAVE_FAILED)
+      if (!warnedRecovery) saveFailed()
       warnedRecovery = true
     }
   }
@@ -117,12 +134,21 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
     return file.path ? basename(file.path, '.' + EXTENSION) : service.name
   }
 
-  /** Runs a create or open; a file that can't be opened is said in a dialog and left as it is (AC 50, 51). */
-  const run = (action: Action | ImportPresentation) => {
+  /**
+   * Runs a create or open; a file that can't be opened is said in a dialog and left as it is (AC 50, 51). `autosave` is
+   * unsaved work still in the recovery file: when it belongs to that file, the dialog offers it.
+   */
+  const run = (action: Action | ImportPresentation, autosave?: Autosave) => {
     const result = show.act(action)
     if (result.ok) return
     if (result.detail === undefined) notice(result.error)
-    else ask({ kind: 'info' }, { title: result.error, detail: result.detail, answers: [{ id: 'ok', label: 'OK', tone: 'primary' }] })
+    else if (autosave && action.type === 'open_service' && action.path === autosave.belongsTo) {
+      ask({ ...autosave, kind: 'autosave' }, {
+        title: result.error,
+        detail: `${result.detail} Screen Buddy still has the work you had not saved.`.trim(),
+        answers: [{ id: 'ok', label: 'OK', tone: 'plain' }, { id: 'autosave', label: 'Open last autosave', tone: 'primary' }],
+      })
+    } else ask({ kind: 'info' }, { title: result.error, detail: result.detail, answers: [{ id: 'ok', label: 'OK', tone: 'primary' }] })
   }
 
   const request = (action: Extract<Action, { type: 'create_service' | 'open_service' }> | ImportPresentation) => {
@@ -160,12 +186,12 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
     return { ok: true }
   }
 
-  const openLast = () => {
+  const openLast = (autosave?: Autosave) => {
     const last = show.state().recent[0]
-    if (last && existsSync(last)) run({ type: 'open_service', path: last })
+    if (last && existsSync(last)) run({ type: 'open_service', path: last }, autosave)
   }
 
-  const restore = (belongsTo: string | null, extra: Opened['extra']) => {
+  const restore = ({ belongsTo, extra }: Autosave) => {
     const { recent } = show.state()
     const result = show.act({ type: 'open_service', path: recovery, discard: true })
     if (!result.ok) {
@@ -176,9 +202,27 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
     show.setFile({ file: { path: belongsTo, saved: '', extra }, recent })
   }
 
+  const save = (path = show.state().file.path ?? undefined): boolean => {
+    if (!path) return false
+    const target = path.endsWith('.' + EXTENSION) ? path : `${path}.${EXTENSION}`
+    const { service, file, recent } = show.state()
+    const text = fileText(service, target, file.extra)
+    try {
+      writeAtomic(target, text)
+    } catch (error) {
+      warn('service-save', error)
+      failed = { path: target, documentId: show.state().documentId }
+      saveFailed()
+      return false
+    }
+    failed = null
+    show.setFile({ file: { path: target, saved: text, extra: file.extra }, recent: [target, ...recent.filter((p) => p !== target)].slice(0, 10) })
+    return true
+  }
+
   /** After every change: unsaved work reaches the recovery file within 2 s; with nothing unsaved there is none. */
   const changed = () => {
-    if (pending?.kind === 'restore') return // the recovery file waits for the operator's answer
+    if (pending?.kind === 'restore' || pending?.kind === 'autosave') return // the recovery file waits for the operator's answer
     if (!isDirty(show.state())) {
       clearTimeout(timer)
       timer = undefined
@@ -204,11 +248,7 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
       if (!existsSync(recovery)) return openLast()
       const found = readServiceFile(recovery)
       if ('code' in found) {
-        try {
-          renameSync(recovery, recovery + '.bad')
-        } catch (error) {
-          warn('recovery-set-aside', error)
-        }
+        setAsideRecovery()
         return openLast()
       }
       const { [BELONGS_TO]: belongsTo, ...extra } = found.extra
@@ -218,21 +258,14 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
         answers: [{ id: 'discard', label: "Don't restore", tone: 'plain' }, { id: 'restore', label: 'Restore', tone: 'primary' }],
       })
     },
-    save(path = show.state().file.path ?? undefined) {
-      if (!path) return false
-      const target = path.endsWith('.' + EXTENSION) ? path : `${path}.${EXTENSION}`
-      const { service, file, recent } = show.state()
-      const text = fileText(service, target, file.extra)
-      try {
-        writeAtomic(target, text)
-      } catch (error) {
-        warn('service-save', error)
-        notice(SAVE_FAILED)
-        return false
-      }
-      show.setFile({ file: { path: target, saved: text, extra: file.extra }, recent: [target, ...recent.filter((p) => p !== target)].slice(0, 10) })
-      return true
+    save,
+    retrySave() {
+      // Another service opened since must never be written over that file.
+      const path = failed?.documentId === show.state().documentId ? failed.path : show.state().file.path
+      if (path) save(path)
+      return Boolean(path)
     },
+    hasFile: () => show.state().file.path !== null,
     importPortable: service => request(new ImportPresentation(service)),
     open: (path) => request({ type: 'open_service', path }),
     create: () => request({ type: 'create_service', name: 'Untitled service' }),
@@ -265,10 +298,22 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
       if (!asked || show.state().ask?.id !== askId) return
       show.setFile({ ask: null })
       if (asked.kind === 'restore') {
-        if (answer === 'restore') restore(asked.belongsTo, asked.extra)
-        else removeRecovery()
+        if (answer === 'restore') restore(asked)
+        // The work waits in its file until the saved service is open: that one may be damaged.
+        else openLast(asked)
+        if (pending !== asked) {
+          if (pending?.kind !== 'autosave') removeRecovery()
+          return
+        }
         pending = null
-        if (answer !== 'restore') openLast()
+        if (answer !== 'restore') removeRecovery()
+        changed()
+        return
+      }
+      if (asked.kind === 'autosave') {
+        if (answer === 'autosave') restore(asked)
+        else setAsideRecovery()
+        pending = null
         changed()
         return
       }
