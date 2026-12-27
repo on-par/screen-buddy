@@ -75,7 +75,7 @@ export interface Session {
   answer(askId: number, answer: string): void
   /** True when the app may quit now; otherwise it asks (live, or unsaved work) and quits on Quit, or does `leave` (an update's restart). */
   mayQuit(leave?: () => void): boolean
-  /** A clean quit: the recovery file goes. */
+  /** A clean quit: the recovery file goes, unless the operator has not said yet what to do with it. */
   ended(): void
   /** The service's name: its file's name once saved. */
   name(): string
@@ -100,6 +100,8 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
   const templatePath = (template: string) => join(templates, `${template}.${EXTENSION}`)
   let timer: ReturnType<typeof setTimeout> | undefined
   let pending: Pending | null = null
+  /** The question about the recovery file, until it is answered: the file must outlive it, and another question only delays it. */
+  let offer: { pending: Autosave; view: Omit<AskView, 'id'> } | null = null
   let quitting = false
   let warnedRecovery = false
   /** Where the last failed save was going, and for which service. */
@@ -110,6 +112,7 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
 
   const ask = (next: Pending, view: Omit<AskView, 'id'>) => {
     pending = next
+    if (next.kind === 'restore' || next.kind === 'autosave') offer = { pending: next, view }
     show.setFile({ ask: { id: (show.state().ask?.id ?? 0) + 1, ...view } })
   }
 
@@ -226,6 +229,8 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
     const { recent } = show.state()
     const result = show.act({ type: 'open_service', path: recovery, discard: true })
     if (!result.ok) {
+      // On air, for one. The work is not on screen, so its file is kept.
+      setAsideRecovery()
       notice(result.error)
       return
     }
@@ -253,7 +258,7 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
 
   /** After every change: unsaved work reaches the recovery file within 2 s; with nothing unsaved there is none. */
   const changed = () => {
-    if (pending?.kind === 'restore' || pending?.kind === 'autosave') return // the recovery file waits for the operator's answer
+    if (offer) return // the recovery file waits for the operator's answer
     if (!isDirty(show.state())) {
       clearTimeout(timer)
       timer = undefined
@@ -355,10 +360,13 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
         // The work waits in its file until the saved service is open: that one may be damaged.
         else openLast(asked)
         if (pending !== asked) {
-          if (pending?.kind !== 'autosave') removeRecovery()
+          if (pending?.kind === 'autosave') return
+          offer = null
+          removeRecovery()
           return
         }
         pending = null
+        offer = null
         if (answer !== 'restore') removeRecovery()
         changed()
         return
@@ -367,6 +375,7 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
         if (answer === 'autosave') restore(asked)
         else setAsideRecovery()
         pending = null
+        offer = null
         changed()
         return
       }
@@ -376,11 +385,14 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
         // 13.4: every screen goes black before the app quits.
         if (show.state().onAir) show.act({ type: 'end_show' })
         asked.leave()
-      } else if (asked.kind === 'discard' && answer === 'discard') run(asked.action)
+        return
+      }
+      if (asked.kind === 'discard' && answer === 'discard') run(asked.action)
       else if (asked.kind === 'replace-template' && answer === 'replace') {
         const result = writeTemplate(asked.name)
         if (!result.ok) notice(result.error)
       } else if (asked.kind === 'delete-template' && answer === 'delete') removeTemplate(asked.name)
+      if (offer && !show.state().ask) ask(offer.pending, offer.view)
     },
     mayQuit(leave = quit) {
       if (quitting) return true
@@ -393,7 +405,7 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
     },
     ended() {
       clearTimeout(timer)
-      removeRecovery()
+      if (!offer) removeRecovery()
     },
     name,
     dirty: () => isDirty(show.state()),

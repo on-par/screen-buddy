@@ -125,6 +125,12 @@ describe('recovery (13.11, AC 49)', () => {
       expect(readFileSync(saved, 'utf8')).toContain('Grace (new)')
     })
 
+    it('quitting before the answer keeps the autosave for the next launch', () => {
+      const { session, data, saved } = damaged()
+      session.ended()
+      expect(launch(data, [saved]).show.view().ask?.title).toBe('Restore last session?')
+    })
+
     it('OK leaves the service file alone and sets the autosave aside', () => {
       const { answer, titles, data, saved } = damaged()
       answer('ok')
@@ -165,6 +171,52 @@ describe('recovery (13.11, AC 49)', () => {
     expect(readFileSync(saved, 'utf8')).toContain('Grace (new)')
     expect(readFileSync(saved, 'utf8')).not.toContain('recoveryFor')
     expect(existsSync(recoveryFile(data))).toBe(false)
+  })
+
+  it('quitting with the question still open keeps the work, and the next launch asks again', () => {
+    const data = folder()
+    const first = launch(data)
+    first.ok(SONG)
+    vi.advanceTimersByTime(RECOVERY_DELAY_MS)
+
+    const unanswered = launch(data)
+    expect(unanswered.session.mayQuit()).toBe(true)
+    unanswered.session.ended()
+
+    const again = launch(data)
+    expect(again.show.view().ask?.title).toBe('Restore last session?')
+    again.answer('restore')
+    expect(again.titles()).toEqual(['Grace'])
+  })
+
+  it('another question only delays the one about the last session', () => {
+    const data = folder()
+    const first = launch(data)
+    first.ok(SONG)
+    vi.advanceTimersByTime(RECOVERY_DELAY_MS)
+
+    const again = launch(data)
+    again.ok({ type: 'add_countdown', title: 'Start', seconds: 300 })
+    expect(again.session.mayQuit()).toBe(false)
+    again.answer('stay')
+    expect(again.show.view().ask?.title).toBe('Restore last session?')
+    expect(again.session.mayQuit()).toBe(false)
+    again.answer('quit')
+    expect(again.quit).toHaveBeenCalledOnce()
+    again.session.ended()
+    expect(readFileSync(recoveryFile(data), 'utf8')).toContain('"Grace"')
+  })
+
+  it('work that could not be restored is set aside, not deleted', () => {
+    const data = folder()
+    const first = launch(data)
+    first.ok(SONG)
+    vi.advanceTimersByTime(RECOVERY_DELAY_MS)
+    const again = launch(data)
+    again.ok({ type: 'add_screen', name: 'Main', target: { type: 'window' } }, { type: 'go_live' })
+    again.answer('restore')
+    expect(again.titles()).toEqual([])
+    expect(readFileSync(recoveryFile(data) + '.bad', 'utf8')).toContain('"Grace"')
   })
 
   it('a clean quit, or a save with no later changes, leaves no recovery file', () => {
