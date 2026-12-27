@@ -20,6 +20,7 @@ import { SAMPLE_NAME } from './sample-service'
 import { EXTENSION } from './service-file'
 import { readServiceFile, serviceSession } from './service-session'
 import { emptyService } from './songs'
+import { blockerNeeded, type Blocker } from './stay-awake'
 import { startSpelling } from './spelling-main'
 import { clock, testSeam } from './test-seam'
 import { isDate } from '../shared/schedule'
@@ -313,15 +314,13 @@ function start(): void {
   if (seam.outputHook) {
     Object.assign(globalThis, { screenBuddyE2E: { outputs: () => outputs.reports() } })
   }
-  // A Mac that falls asleep misses its schedule: stay awake while Auto is on and something is coming up.
-  let awake: number | null = null
+  let awake: { id: number; blocker: Blocker } | null = null
   const stayAwake = () => {
-    const needed = show.state().macros.armed && show.view().schedule.some((e) => e.next)
-    if (needed && awake === null) awake = powerSaveBlocker.start('prevent-app-suspension')
-    else if (!needed && awake !== null) {
-      powerSaveBlocker.stop(awake)
-      awake = null
-    }
+    const blocker = blockerNeeded(show)
+    if (blocker === (awake?.blocker ?? null)) return
+    const before = awake
+    awake = blocker && { id: powerSaveBlocker.start(blocker), blocker }
+    if (before) powerSaveBlocker.stop(before.id)
   }
   const offAwake = show.onChange(stayAwake)
   const unsubscribe = show.onChange(() => {
@@ -339,7 +338,7 @@ function start(): void {
     clearTimeout(settle)
     unsubscribe()
     offAwake()
-    if (awake !== null) powerSaveBlocker.stop(awake)
+    if (awake) powerSaveBlocker.stop(awake.id)
     mcp.stop()
     assistant.stop()
     watch.stop()
