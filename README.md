@@ -1,20 +1,59 @@
 # Screen Buddy
 
-Lyrics and slides for worship, church and events. An Electron app for macOS that puts content on any number of screens.
+Screen Buddy puts lyrics, Bible verses, slides, pictures and video on the screens at church. It runs on a Mac. One person builds the service during the week and steps through it on Sunday. The room, the people on stage and the livestream can each see their own version.
 
-First launch previews a sample Sunday service: a countdown, a welcome slide, a hymn and announcements. To get it back later, choose **Open sample service** in an empty service or **File → Open Sample Service**. Press **?** for the keyboard shortcuts.
+It is free and open source. This is a public beta: rehearse with it before you rely on it.
 
-Choose Use a window to rehearse, or add a detected display. Choose Full for the audience, Stage for current and upcoming words and a clock, or Stream for a livestream. Go Live opens the outputs. Show fills the window with the selected item’s slides and lists each screen’s state along the bottom. Screens shows what each one is displaying, and lets you move or rename them. A disconnected display automatically rejoins the current cue when it can be identified safely.
+- [What you need](#what-you-need)
+- [Install](#install)
+- [Your first service in five minutes](#your-first-service-in-five-minutes)
+- [Build a service](#build-a-service)
+- [Macros](#macros) and [Schedule](#schedule)
+- [Check spelling and the service](#check-spelling-and-the-service)
+- [Run media and timers](#run-media-and-timers)
+- [Stage screens](#stage-screens), [Livestream output](#livestream-output) and [Watch from a phone or laptop](#watch-from-a-phone-or-laptop)
+- [Assistant](#assistant) and [MCP control](#mcp-control)
+- [Before Sunday](#before-sunday)
+- [If something goes wrong](#if-something-goes-wrong)
+- [Development](#development)
 
-## Run
+## What you need
 
-```sh
-nvm use          # Node 24
-npm ci
-npm run dev --workspace screen-buddy
-```
+- A Mac with Apple Silicon (M1 or later). Intel Macs are not supported.
+- macOS 13 or later.
+- A display or projector for the room. You can try everything without one, in a window.
 
-## Build and move a presentation
+You do not need an account. The internet is only used to look for updates and for the assistant, if you turn it on.
+
+## Install
+
+1. Open the [latest release](https://github.com/on-par/screen-buddy/releases/latest) and download the file that ends in `.dmg`. If the page shows no release, the first one is not out yet.
+2. Open the file and drag Screen Buddy to Applications.
+3. Open Screen Buddy from Applications.
+
+## Your first service in five minutes
+
+The first launch opens a sample Sunday service: a countdown, a welcome slide, a hymn and announcements. Try it first. To get it back later, choose **File → Open Sample Service**.
+
+1. In **Show**, choose **Use a window** at the bottom. A window stands in for the big screen.
+2. Press **Go Live**. Press **Space** for the next slide and **←** to go back.
+3. Choose **LIVE**, then **End show**.
+
+Now make your own:
+
+1. Choose **File → New Service**.
+2. Open **Build**. Type a song title, paste the lyrics and choose **Add to service**. A blank line starts a new part. Labels such as Verse 1 and Chorus are read too.
+3. Open **Show**. Choose **Add item → Scripture**, type `Psalm 23` and choose **Add to service**.
+4. Choose **Add item → Text** for a welcome or the announcements.
+5. Press ⌘S and give the service a name.
+6. Connect the projector and choose **+ Add screen**. Choose **Full** for the room, then the display.
+7. Click the first slide, press **Go Live** and use **Space**.
+
+Press **B** at any time to cover the audience screens with black, and **B** again to come back. Press **?** to see every shortcut.
+
+A screen can be one of three kinds. **Full** is for the audience. **Stage** shows the people on stage the words now, the words next and a clock. **Stream** is for a livestream. **Show** lists each screen and its state along the bottom. The **Screens** tab shows what each one is displaying, and lets you move, rename or remove them. A display that was unplugged comes back on the current slide when Screen Buddy can tell it is the same one.
+
+## Build a service
 
 Drag images, videos or audio from Finder onto the control window. Screen Buddy checks each file and appends playable cues in drop order, unless you drop on a slide or the media bin. Supported formats include PNG, JPEG, WebP, GIF, MP4, MOV, M4V, WebM, MP3, WAV, M4A, AAC, FLAC, OGG and Opus. Playback depends on the codec.
 
@@ -41,9 +80,13 @@ Review the songs before adding them. Importing never overwrites a library song: 
 
 In Show, choose **Add item → Scripture** and type a reference such as `John 3:16-18`, `1 cor 13` or `Psalm 23`. **Preview** shows the passage as slides, each with its verses and translation. **Add to service** puts them after the selected item without changing what is live. The text is the [Berean Standard Bible](apps/screen-buddy/resources/bible/README.md), which is in the public domain and works offline.
 
-Use **File → Save** (⌘S) or **Save As** (⇧⌘S) to create a portable `.screenbuddy` file with the service order, songs, text, countdown items, styles, transitions, media and backgrounds. Finish applying edits before saving. Fonts must be available on the destination Mac.
+### Save, open and move a service
 
-Use **File → Open** (⌘O) or **New Service** (⌘N) while off air. Opening keeps this Mac’s screen assignments, matches songs against its library and stores embedded media locally. Live cues, temporary graphics and playback positions reset. Screen Buddy automatically recovers the last working service on launch. Use Save to update the portable file explicitly.
+**File → Save** (⌘S) and **Save As** (⇧⌘S) write a `.screenbuddy` file with the service order, songs, text, countdowns, styles, transitions, macros and schedule. Pictures, videos and sound stay where they are on this Mac, and the file points at them. Finish applying edits before saving.
+
+To take a service to another Mac, choose **File → Export Portable Presentation…**. It writes one `.screenbuddypack` file with the media inside. Fonts are not inside, so install them on the other Mac too.
+
+Use **File → Open** (⌘O) or **New Service** (⌘N) while off air. Opening keeps this Mac’s screen assignments. Live cues, temporary graphics and playback positions reset. When Screen Buddy starts, it opens the last service file again. If it did not quit normally, it offers to bring back the work you had not saved.
 
 ### Organize the service in sections
 
@@ -87,7 +130,7 @@ Set up a Sunday once: announcements at 8:30, a countdown at 8:55, the welcome sl
 
 - The bottom line shows the next action and how long until it runs. **Skip** leaves it out this one time; the action's page in **Schedule** can put it back. Turning **Auto** off stops everything at once, a waiting macro included.
 - **Get an item ready** opens its slides without changing the screens. Click one to show it. Space still goes to the slide after the live one, so nothing jumps in the middle of a song.
-- The schedule can't start or end the show, and it needs no internet. Screen Buddy has to be open, with the Mac awake. While Auto is on and something is coming up, Screen Buddy keeps the Mac from falling asleep by itself.
+- The schedule can't start or end the show, and it needs no internet. Screen Buddy has to be open, with the Mac awake. While Auto is on and something is coming up, Screen Buddy keeps the Mac from falling asleep by itself. While the show is live, it keeps the displays on too.
 - Something missed, because the Mac slept or the service was closed, is reported and never made up for later. Nothing runs twice, even after a restart or when the clock goes back.
 - Two actions at the same time run in the order listed. While a macro waits, a scheduled action is skipped, and the list warns about it ahead of time.
 - When clocks change: a time that comes twice runs the first time, and a time that is jumped over runs that much later (2:30 becomes 3:30).
@@ -216,14 +259,62 @@ The adapter trusts the supplied certificate and forwards commands in order. Turn
 
 The installed app looks for a new version when it opens. Choose **Screen Buddy → Check for Updates…** to look again. Choose **Download** on the update card and keep working, then **Install & Restart**. If you choose **Later** after the download, the update installs when you quit. Screen Buddy asks before it restarts during a live show or with unsaved work.
 
-## Verify
+## Before Sunday
+
+Do this once with your own Mac, displays and sound, on a day with no service. Do it again after you change any of them.
+
+Set up two audience screens, a Stage screen and your video switcher. Open a real service, with a video background and a song in it, and press **Go Live**.
+
+- [ ] Each screen shows the right picture: words for the room, notes and clock on stage, words over the key color on the switcher.
+- [ ] Unplug each display, one at a time. The others carry on. Plug it back in. It returns on the current slide. If it does not, use **Reconnect** or **Pick another display** in the message at the top.
+- [ ] Unplug the switcher and plug it back in. The stream returns on the current slide.
+- [ ] Put the Mac to sleep from the Apple menu and wake it. Every screen returns.
+- [ ] Unplug the sound device while a track plays. Screen Buddy says the sound output is not found. Plug it back in, or choose another in **Settings**, and play the track again.
+- [ ] Let a motion background run for 90 minutes and change slides now and then. Slides still change at once and the picture is smooth.
+- [ ] Change something and do not save. Force quit Screen Buddy (⌥⌘Esc) and open it again. Choose **Restore** and check that the change is there.
+- [ ] Run the whole service once with the person who will run it on Sunday.
+- [ ] Open **Check service** (⇧⌘K) and fix what it lists.
+
+On the day, start early, plug in the Mac's power and turn on Do Not Disturb. Leave updates for after the service.
+
+## If something goes wrong
+
+| What you see | What to do |
+| --- | --- |
+| A screen is black | Check that the button at the top right reads **LIVE**. Press **B** or **L** if one of them is on. Look for a cleared layer in the **Layers** dock. |
+| A screen says it lost its display | Check the cable and the projector's power. Then choose **Reconnect**, or **Pick another display**. |
+| The Mac's desktop shows on the projector | The show is not live, or that screen was stopped. Press **Go Live**, or **Start** on its card in **Screens**. |
+| No sound | Open **Settings** (⌘,) and check the sound output and the volume. Off air, **Play test tone** tells you whether the output works. |
+| A picture or video is missing | It was moved or renamed. Open **Check service** and choose **Find file…**. |
+| The words look different on another Mac | The font is not installed there. Install it, or choose another in **Style**. |
+| Space does not change the slide | Click a slide in **Show** first. Space types a space while you are in a text box. |
+| The app quit by itself | Open it again and choose **Restore**. |
+| A phone can't open the Watch page | Put it on the same network as the Mac, and not on guest Wi-Fi. |
+
+### Send us the log
+
+Screen Buddy keeps a log of what failed. It holds the time, the app's version, and short names and codes. It does not hold your lyrics, notes or keys. It stays on your Mac until you send it.
+
+1. Open the **Help** menu and choose the item that shows the log file. It is also at `~/Library/Logs/Screen Buddy/screen-buddy.log`.
+2. [Open an issue on GitHub](https://github.com/on-par/screen-buddy/issues/new). Say what you did, what you expected and what happened, and at what time.
+3. Add the log file. Issues are public, so leave out anything private.
+
+## Development
+
+```sh
+nvm use          # Node 24
+npm ci
+npm run dev --workspace screen-buddy
+```
 
 ```sh
 scripts/verify   # or: npm run verify
 ```
 
-Runs typecheck, lint (oxlint), unit tests with an 80% line-coverage gate, the Electron smoke test and mutation testing, and stops at the first failing stage.
+This runs typecheck, lint (oxlint), a check of the example files, unit tests with an 80% line-coverage gate and the Electron smoke test. It stops at the first stage that fails. Mutation testing is paused and runs only with `scripts/verify mutation`.
+
+[AGENTS.md](AGENTS.md) describes the code and the rules, and [docs/adr](docs/adr) holds the decisions. Releases are described in [ADR-014](docs/adr/014-macos-updates.md).
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE). The bundled Berean Standard Bible text is in the public domain. See its [source and licence](apps/screen-buddy/resources/bible/README.md).
+MIT. See [LICENSE](LICENSE). The bundled Berean Standard Bible text is in the public domain. See its [source and licence](apps/screen-buddy/resources/bible/README.md). The licences of everything else in the app are in [THIRD_PARTY_NOTICES.txt](apps/screen-buddy/resources/THIRD_PARTY_NOTICES.txt).
