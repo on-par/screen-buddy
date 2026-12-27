@@ -17,11 +17,21 @@ import { ImportPresentation, isDirty } from './show'
 export const RECOVERY_DELAY_MS = 2000
 const SAVE_FAILED = "Couldn't save. Your work is still open."
 const TEMPLATE_FAILED = "Couldn't save the template."
+const RENAME_FAILED = "Couldn't rename the template."
+const DELETE_FAILED = "Couldn't delete the template."
+const TEMPLATE_GONE = 'That template is gone.'
 /** The recovery file's own field: the service file the work belongs to (null: never saved). */
 const BELONGS_TO = 'recoveryFor'
 
 /** The Mac's disk ignores case and how accents are stored: names with the same key are one file. */
 const fileKey = (name: string) => name.normalize('NFC').toLowerCase()
+
+/** Why a template can't have this name, if so. The name is the file name, so it must be one every disk takes. */
+function templateNameError(name: string): string | null {
+  if (!name) return 'Name the template.'
+  if (/[\\/:*?"<>|\p{Cc}]/u.test(name) || name.startsWith('.')) return 'Use a name without \\ / : * ? " < > | or a leading dot.'
+  return name.length > 80 ? 'Use a shorter name.' : null
+}
 
 /** Reads and checks a service file; the door `open_service` reads through. */
 export function readServiceFile(path: string): Opened | OpenError {
@@ -55,6 +65,10 @@ export interface Session {
   openSample(): void
   /** Saves this service as a named template, asking first if that name is taken. The open service and its file stay as they are. */
   saveTemplate(name: string): ActionResult
+  /** Gives a template another name. A name another template has is refused. */
+  renameTemplate(from: string, to: string): ActionResult
+  /** Deletes a template, after asking. */
+  deleteTemplate(name: string): void
   /** A new unsaved service from a template, asking first if this one has unsaved changes. */
   createFromTemplate(name: string): void
   /** The operator's answer to the open question. */
@@ -74,7 +88,7 @@ export interface Session {
 
 /** Work in the recovery file: offered at launch after a crash, and again when the file it belongs to can't be opened. */
 interface Autosave { kind: 'restore' | 'autosave'; belongsTo: string | null; extra: Opened['extra'] }
-type Pending = { kind: 'quit'; leave: () => void } | { kind: 'discard'; action: Action | ImportPresentation } | { kind: 'replace-template'; name: string } | { kind: 'info' } | Autosave
+type Pending = { kind: 'quit'; leave: () => void } | { kind: 'discard'; action: Action | ImportPresentation } | { kind: 'replace-template' | 'delete-template'; name: string } | { kind: 'info' } | Autosave
 
 /**
  * `folder` is the app's data folder: the recovery file is `recovery/session.json` there (Q-G). `legacy` is a service an
@@ -169,6 +183,23 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
     } catch (error) {
       warn('templates-list', error)
     }
+  }
+
+  /** The template that has this name now, one copied in since launch included. */
+  const takenBy = (template: string) => {
+    listTemplates()
+    return show.state().templates.find(t => fileKey(t) === fileKey(template))
+  }
+
+  const removeTemplate = (template: string) => {
+    try {
+      rmSync(templatePath(template))
+      notice(`Deleted template ${template}.`)
+    } catch (error) {
+      warn('template-delete', error)
+      notice(DELETE_FAILED)
+    }
+    listTemplates()
   }
 
   const writeTemplate = (template: string): ActionResult => {
@@ -272,14 +303,9 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
     openSample: () => request({ type: 'create_service', name: SAMPLE_NAME, sample: true }),
     saveTemplate(input) {
       const template = input.trim()
-      if (!template) return { ok: false, error: 'Name the template.' }
-      // The name is the file name, so it must be one every disk takes.
-      if (/[\\/:*?"<>|\p{Cc}]/u.test(template) || template.startsWith('.')) {
-        return { ok: false, error: 'Use a name without \\ / : * ? " < > | or a leading dot.' }
-      }
-      if (template.length > 80) return { ok: false, error: 'Use a shorter name.' }
-      listTemplates() // a template copied in since launch counts as taken
-      const taken = show.state().templates.find(t => fileKey(t) === fileKey(template))
+      const error = templateNameError(template)
+      if (error) return { ok: false, error }
+      const taken = takenBy(template)
       if (taken === undefined) return writeTemplate(template)
       ask({ kind: 'replace-template', name: taken }, {
         title: `Replace the template ${taken}?`,
@@ -288,10 +314,37 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
       })
       return { ok: true }
     },
+    renameTemplate(from, input) {
+      const to = input.trim()
+      const error = templateNameError(to)
+      if (error) return { ok: false, error }
+      const taken = takenBy(to)
+      // Only a listed name becomes a path.
+      if (!show.state().templates.includes(from)) return { ok: false, error: TEMPLATE_GONE }
+      // Another case or accent of its own name is still its own.
+      if (taken !== undefined && taken !== from) return { ok: false, error: `There is already a template named ${taken}.` }
+      try {
+        renameSync(templatePath(from), templatePath(to))
+      } catch (failure) {
+        warn('template-rename', failure)
+        return { ok: false, error: RENAME_FAILED }
+      } finally {
+        listTemplates()
+      }
+      return { ok: true }
+    },
+    deleteTemplate(template) {
+      if (!show.state().templates.includes(template)) return notice(TEMPLATE_GONE)
+      ask({ kind: 'delete-template', name: template }, {
+        title: `Delete the template ${template}?`,
+        detail: "You can't undo this. Services already made from it stay as they are.",
+        answers: [{ id: 'stay', label: 'Cancel', tone: 'plain' }, { id: 'delete', label: 'Delete', tone: 'destructive' }],
+      })
+    },
     createFromTemplate(template) {
       // Only a listed name becomes a path.
       if (show.state().templates.includes(template)) request({ type: 'open_service', path: templatePath(template), template: true })
-      else notice('That template is gone.')
+      else notice(TEMPLATE_GONE)
     },
     answer(askId, answer) {
       const asked = pending
@@ -327,7 +380,7 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
       else if (asked.kind === 'replace-template' && answer === 'replace') {
         const result = writeTemplate(asked.name)
         if (!result.ok) notice(result.error)
-      }
+      } else if (asked.kind === 'delete-template' && answer === 'delete') removeTemplate(asked.name)
     },
     mayQuit(leave = quit) {
       if (quitting) return true

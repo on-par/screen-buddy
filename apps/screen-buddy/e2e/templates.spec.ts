@@ -71,3 +71,26 @@ test('templates are refused while on air and are still there after a relaunch', 
   await startFrom(launched.control, 'Youth')
   await expect.poll(() => launched.title()).toBe('Screen Buddy – Youth')
 })
+
+test('a template is renamed in the list, and deleted after a question', async () => {
+  launched = await launch()
+  const { control } = launched
+  for (const name of ['Youth', 'Easter']) await expect(await saveTemplate(control, name)).toHaveCount(0)
+  const popover = await templates(control)
+  await popover.getByRole('button', { name: 'Rename template Youth' }).click()
+  const field = popover.getByLabel('New name for Youth')
+  await expect(field).toBeFocused()
+  await field.fill('Easter')
+  await control.keyboard.press('Enter')
+  await expect(popover.getByRole('alert')).toHaveText('There is already a template named Easter.')
+  await field.fill('Friday night')
+  await control.keyboard.press('Enter')
+  await expect(popover.getByRole('button', { name: /^New service from/ })).toHaveText(['Easter', 'Friday night'])
+
+  await popover.getByRole('button', { name: 'Delete template Easter' }).click()
+  const ask = control.getByRole('dialog', { name: 'Delete the template Easter?' })
+  await ask.getByRole('button', { name: 'Cancel' }).click()
+  await (await templates(control)).getByRole('button', { name: 'Delete template Easter' }).click()
+  await ask.getByRole('button', { name: 'Delete' }).click()
+  await expect((await templates(control)).getByRole('button', { name: /^New service from/ })).toHaveText(['Friday night'])
+})

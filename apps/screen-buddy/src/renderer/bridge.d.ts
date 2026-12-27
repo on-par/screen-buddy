@@ -118,6 +118,9 @@ declare global {
       /** Saves the service as a named template; main asks first if the name is taken. */
       saveTemplate(name: string): Promise<ActionResult>
       /** Starts a new service from a template, with the same questions as ⌘N. */
+      renameTemplate(from: string, to: string): Promise<ActionResult>
+      /** Main asks first. */
+      deleteTemplate(name: string): Promise<void>
       createFromTemplate(name: string): Promise<void>
       answer(askId: number, answer: string): Promise<void>
     }

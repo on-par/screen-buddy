@@ -248,6 +248,11 @@ function start(): void {
   })
   ipcMain.handle('template:save', (event, name: unknown) =>
     isControl(event) && typeof name === 'string' ? session.saveTemplate(name) : { ok: false, error: 'Use the control window.' })
+  ipcMain.handle('template:rename', (event, from: unknown, to: unknown) =>
+    isControl(event) && typeof from === 'string' && typeof to === 'string' ? session.renameTemplate(from, to) : { ok: false, error: 'Use the control window.' })
+  ipcMain.handle('template:delete', (event, name: unknown) => {
+    if (isControl(event) && typeof name === 'string') session.deleteTemplate(name)
+  })
   ipcMain.handle('template:create', (event, name: unknown) => {
     if (isControl(event) && typeof name === 'string') session.createFromTemplate(name)
   })

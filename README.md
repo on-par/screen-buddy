@@ -103,7 +103,7 @@ Type in **Find a slide** (⌘F) to search every slide in the service by its word
 
 In Show, choose **Templates** in the Service panel. Name the current service, such as Sunday worship or Youth, and choose **Save template**. Choose a template from the same list while off air to start a new service with its order, sections, empty slots, styles, backgrounds, timers and transitions.
 
-The new service is a separate copy. **Save** asks where to put it, and editing it never changes the template. To update a template, save a service under the template's name and confirm **Replace**. Templates stay on this Mac and refer to media where it is now, so keep those files in place.
+The new service is a separate copy. **Save** asks where to put it, and editing it never changes the template. To update a template, save a service under the template's name and confirm **Replace**. **Rename** and **Delete…** are beside each template in the list. Deleting asks first and can't be undone. Templates stay on this Mac and refer to media where it is now, so keep those files in place.
 
 ## Macros
 

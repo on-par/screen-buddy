@@ -106,6 +106,9 @@ contextBridge.exposeInMainWorld('files', {
   command: (command: 'save' | 'saveAs' | 'retrySave' | 'open' | 'create' | 'sample'): Promise<void> => ipcRenderer.invoke('file:command', command).then(() => undefined),
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   saveTemplate: (name: string): Promise<ActionResult> => ipcRenderer.invoke('template:save', name) as Promise<ActionResult>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  renameTemplate: (from: string, to: string): Promise<ActionResult> => ipcRenderer.invoke('template:rename', from, to) as Promise<ActionResult>,
+  deleteTemplate: (name: string): Promise<void> => ipcRenderer.invoke('template:delete', name).then(() => undefined),
   createFromTemplate: (name: string): Promise<void> => ipcRenderer.invoke('template:create', name).then(() => undefined),
   answer: (askId: number, answer: string): Promise<void> => ipcRenderer.invoke('file:answer', askId, answer).then(() => undefined),
 })
