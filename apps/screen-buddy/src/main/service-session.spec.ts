@@ -504,4 +504,25 @@ describe('quitting (13.4)', () => {
     answer('quit')
     expect(quit).toHaveBeenCalledOnce()
   })
+
+  it("an update's restart asks the same question, and Quit restarts instead", () => {
+    const { session, show, ok, quit, answer } = launch(folder())
+    const restart = vi.fn<() => void>()
+    ok({ type: 'add_screen', name: 'Main', target: { type: 'window' } }, { type: 'go_live' })
+    expect(session.mayQuit(restart)).toBe(false)
+    answer('quit')
+    expect([restart.mock.calls.length, quit.mock.calls.length, show.view().onAir]).toEqual([1, 0, false])
+    expect(session.mayQuit()).toBe(true)
+  })
+
+  it('Stay drops the restart: quitting later only quits', () => {
+    const { session, ok, quit, answer } = launch(folder())
+    const restart = vi.fn<() => void>()
+    ok(SONG)
+    expect(session.mayQuit(restart)).toBe(false)
+    answer('stay')
+    expect(session.mayQuit()).toBe(false)
+    answer('quit')
+    expect([restart.mock.calls.length, quit.mock.calls.length]).toEqual([0, 1])
+  })
 })
