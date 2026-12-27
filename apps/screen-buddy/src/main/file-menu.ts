@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { app, dialog, type BrowserWindow } from 'electron'
 import type { Show } from './outputs'
 import { openPresentation, savePresentation, portableMagic } from './presentation'
+import { fileInArgs } from './service-file'
 import type { Session } from './service-session'
 import { warn } from '../shared/warn'
 
@@ -12,10 +13,18 @@ export const portableFilter = { name: 'Screen Buddy portable package', extension
 // Finder may send an open event before the service session exists.
 let pending: string | undefined
 let receive: ((path: string) => void) | undefined
-app.on('open-file', (event, path) => {
-  event.preventDefault()
+const opened = (path: string) => {
   if (receive) receive(path)
   else pending = path
+}
+app.on('open-file', (event, path) => {
+  event.preventDefault()
+  opened(path)
+})
+// A second copy of the app hands over its file and quits (index.ts asks for the single-instance lock).
+app.on('second-instance', (_event, args, folder) => {
+  const path = fileInArgs(args, folder)
+  if (path) opened(path)
 })
 
 async function isPortable(path: string) {

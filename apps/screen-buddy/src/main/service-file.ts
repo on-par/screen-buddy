@@ -1,7 +1,7 @@
 // The `.screenbuddy` service file (spec 1.1 Q-G, 16 rule 8): one pretty-printed UTF-8 JSON file, the Service shape
 // with `schemaVersion: 1`. Media is referenced by path: relative to the file when it sits beside or below it, else
 // absolute. Unknown top-level fields are kept on save. Nothing in a file is trusted until it checks out.
-import { dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Item, Layer, Service } from '../shared/model'
 import { cuesOf } from './cues'
 import { isSpec } from './media/media-show'
@@ -10,6 +10,12 @@ import { savedFrom } from './saved'
 
 export const SCHEMA_VERSION = 1
 export const EXTENSION = 'screenbuddy'
+
+/** The service or portable package a launch was given on its command line, as a full path. */
+export function fileInArgs(args: string[], folder: string): string | undefined {
+  const path = args.find((arg) => !arg.startsWith('-') && /\.screenbuddy(pack)?$/i.test(arg))
+  return path && resolve(folder, path)
+}
 
 /** Top-level fields of a file this app does not know, kept as they were (spec 16 rule 8). */
 export type Extra = Record<string, unknown>

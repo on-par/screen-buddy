@@ -72,6 +72,13 @@ function start(): void {
   })
   controlContents = control.webContents
   if (!seam.headless) control.once('ready-to-show', () => control.show())
+  const comeForward = () => {
+    if (control.isDestroyed() || seam.headless) return
+    if (control.isMinimized()) control.restore()
+    control.show()
+    control.focus()
+  }
+  app.on('second-instance', comeForward)
   // The operator display is the one the control window is on: it opens on the primary display, then follows the window.
   // The library and workspace are written after every change; the service lives in its .screenbuddy file (13.11).
   const folder = app.getPath('userData')
@@ -352,6 +359,7 @@ function start(): void {
     presentations.stop()
     session.stop()
     app.off('before-quit', beforeQuit)
+    app.off('second-instance', comeForward)
     show.stop()
     quitUnlessInstalling()
   })
@@ -375,10 +383,14 @@ app.on('web-contents-created', (_event, contents) => {
   contents.session.setPermissionCheckHandler((requester, permission) => mayUse(requester, permission))
 })
 
-app
-  .whenReady()
-  .then(start)
-  .catch((error: unknown) => {
-    warn('app-start', error)
-    app.exit(1)
-  })
+// Two copies would write the same data folder and recovery file: the second one hands over to the first and quits.
+// The lock belongs to the data folder, so e2e runs with folders of their own do not meet.
+if (app.requestSingleInstanceLock()) {
+  app
+    .whenReady()
+    .then(start)
+    .catch((error: unknown) => {
+      warn('app-start', error)
+      app.exit(1)
+    })
+} else app.quit()
