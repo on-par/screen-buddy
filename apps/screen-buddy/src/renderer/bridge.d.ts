@@ -5,7 +5,7 @@ import type { McpCopyField, McpStatus } from '../shared/mcp'
 import type { WatchStatus } from '../shared/watch'
 import type { AudioDevice, AudioPlan, AudioView } from '../shared/audio'
 import type { Action, ActionResult, FrameReport, Snapshot } from '../shared/model'
-import type { ControlView } from '../shared/view'
+import type { ControlView, MenuTarget } from '../shared/view'
 import type { DeckRead } from '../shared/deck'
 import type { NotesDoc } from '../shared/notes'
 import type { SongFiles } from '../shared/song-import'
@@ -36,7 +36,7 @@ declare global {
       onView(listener: (view: ControlView) => void): void
     }
     menu: {
-      onOpen(listener: (what: 'media' | 'settings') => void): void
+      onOpen(listener: (what: MenuTarget) => void): void
     }
     /** App updates (control window). Each call answers through `onUpdate`; they do nothing outside the packaged app. */
     updates: {

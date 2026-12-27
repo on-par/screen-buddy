@@ -99,6 +99,9 @@ export interface ItemView {
   notes: string[]
 }
 
+/** What a menu item opens in the control window. */
+export type MenuTarget = 'media' | 'settings' | 'shortcuts'
+
 /** A question for the operator, shown as a dialog in the control window (13.4, 13.11, 14.6). The answer goes back by id. */
 export interface AskView {
   id: number

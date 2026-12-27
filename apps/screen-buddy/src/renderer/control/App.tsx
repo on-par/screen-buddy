@@ -7,7 +7,7 @@ import type { Action, StyleScope } from '../../shared/model'
 import { resolveStyle } from '../../shared/style'
 import { Build, Lines, type Draft, type Reveal } from './Build'
 import { StylePanel } from './StylePanel'
-import type { ControlView } from '../../shared/view'
+import type { ControlView, MenuTarget } from '../../shared/view'
 import { slideMedia } from '../../shared/media'
 import { SlideGrid } from './SlideGrid'
 import { MediaBin } from './MediaBin'
@@ -20,7 +20,7 @@ import { runCheck } from './check'
 import { Settings } from './Settings'
 import { SpellMenu } from './spelling/SpellMenu'
 import { Timers } from './Timers'
-import { ShortcutsHelp } from './ShortcutsHelp'
+import { openShortcuts, ShortcutsHelp } from './ShortcutsHelp'
 import { MusicBar } from './MusicBar'
 import { StageMessage } from './StageMessage'
 import { MacroStatus } from './Macros'
@@ -277,9 +277,13 @@ export function App() {
     setMediaOpen((open) => tab !== 'show' || !open)
     setTab('show')
   }, [tab])
-  const menuOpen = useRef<(what: 'media' | 'settings') => void>(() => undefined)
+  const menuOpen = useRef<(what: MenuTarget) => void>(() => undefined)
   useEffect(() => {
-    menuOpen.current = (what) => (what === 'media' ? toggleMedia() : setSettings(true))
+    menuOpen.current = (what) => {
+      if (what === 'media') toggleMedia()
+      else if (what === 'settings') setSettings(true)
+      else openShortcuts()
+    }
   }, [toggleMedia])
   useEffect(() => window.menu.onOpen((what) => menuOpen.current(what)), [])
   const openBuild = (mode: 'new' | 'item') => {

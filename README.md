@@ -291,12 +291,14 @@ On the day, start early, plug in the Mac's power and turn on Do Not Disturb. Lea
 | The app quit by itself | Open it again and choose **Restore**. |
 | A phone can't open the Watch page | Put it on the same network as the Mac, and not on guest Wi-Fi. |
 
+The **Help** menu also has this guide (**User Guide**), the **Keyboard Shortcuts** and the licences of the software inside the app (**Acknowledgements**).
+
 ### Send us the log
 
 Screen Buddy keeps a log of what failed. It holds the time, the app's version, and short names and codes. It does not hold your lyrics, notes or keys. It stays on your Mac until you send it.
 
-1. Open the **Help** menu and choose the item that shows the log file. It is also at `~/Library/Logs/Screen Buddy/screen-buddy.log`.
-2. [Open an issue on GitHub](https://github.com/on-par/screen-buddy/issues/new). Say what you did, what you expected and what happened, and at what time.
+1. Choose **Help → Show Log File**. It opens the folder in Finder. The file is also at `~/Library/Logs/Screen Buddy/screen-buddy.log`.
+2. Choose **Help → Report a Problem**, or [open an issue on GitHub](https://github.com/on-par/screen-buddy/issues/new). Say what you did, what you expected and what happened, and at what time.
 3. Add the log file. Issues are public, so leave out anything private.
 
 ## Development

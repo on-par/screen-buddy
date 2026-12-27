@@ -18,7 +18,7 @@ function respond(res: ServerResponse, status: number, body: unknown): void {
 }
 
 // Stateless Streamable HTTP. No event stream or server-initiated requests.
-async function dispatch(show: Show, check: RunCheck, res: ServerResponse, message: unknown): Promise<void> {
+async function dispatch(show: Show, check: RunCheck, appVersion: string, res: ServerResponse, message: unknown): Promise<void> {
   if (!object(message) || message.jsonrpc !== '2.0' || typeof message.method !== 'string'
     || (message.id !== undefined && typeof message.id !== 'string' && !Number.isSafeInteger(message.id))) {
     respond(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request' } })
@@ -42,7 +42,7 @@ async function dispatch(show: Show, check: RunCheck, res: ServerResponse, messag
       return reply({
         protocolVersion: versions.includes(version) ? version : versions[0],
         capabilities: { tools: {} },
-        serverInfo: { name: 'screen-buddy', version: '0.0.0' },
+        serverInfo: { name: 'screen-buddy', version: appVersion },
       })
     }
     case 'ping': return reply({})
@@ -63,7 +63,7 @@ async function dispatch(show: Show, check: RunCheck, res: ServerResponse, messag
   }
 }
 
-function receive(show: Show, check: RunCheck, req: IncomingMessage, res: ServerResponse, token: string, endpoint: URL, active: () => boolean): void {
+function receive(show: Show, check: RunCheck, appVersion: string, req: IncomingMessage, res: ServerResponse, token: string, endpoint: URL, active: () => boolean): void {
   const headers = req.headers
   if (headers.host !== endpoint.host || (headers.origin !== undefined && headers.origin !== endpoint.origin)) {
     res.writeHead(403).end()
@@ -113,7 +113,7 @@ function receive(show: Show, check: RunCheck, req: IncomingMessage, res: ServerR
       respond(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } })
       return
     }
-    void dispatch(show, check, res, message).catch((error: unknown) => warn('mcp-dispatch', error))
+    void dispatch(show, check, appVersion, res, message).catch((error: unknown) => warn('mcp-dispatch', error))
   })
 }
 
@@ -125,7 +125,7 @@ interface Session {
   fingerprint?: string
 }
 
-export function controlMcp(show: Show, check: RunCheck) {
+export function controlMcp(show: Show, check: RunCheck, appVersion: string) {
   let session: Session | undefined
   let generation = 0
 
@@ -176,7 +176,7 @@ export function controlMcp(show: Show, check: RunCheck) {
         res.writeHead(403, { Connection: 'close' }).end()
         return
       }
-      receive(show, check, req, res, token, endpoint, active)
+      receive(show, check, appVersion, req, res, token, endpoint, active)
     }
     const options = { requestTimeout: 10000, headersTimeout: 5000 }
     try {

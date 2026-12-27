@@ -7,7 +7,7 @@ import type { McpCopyField, McpStatus } from '../shared/mcp'
 import type { WatchStatus } from '../shared/watch'
 import type { Action, ActionResult } from '../shared/model'
 import type { AudioView } from '../shared/audio'
-import type { ControlView } from '../shared/view'
+import type { ControlView, MenuTarget } from '../shared/view'
 import type { DeckRead } from '../shared/deck'
 import type { NotesDoc } from '../shared/notes'
 import type { SongFiles } from '../shared/song-import'
@@ -115,8 +115,8 @@ contextBridge.exposeInMainWorld('files', {
 
 // Menu items that open something in the page.
 contextBridge.exposeInMainWorld('menu', {
-  onOpen(listener: (what: 'media' | 'settings') => void): void {
-    ipcRenderer.on('menu:open', (_event, what: 'media' | 'settings') => listener(what))
+  onOpen(listener: (what: MenuTarget) => void): void {
+    ipcRenderer.on('menu:open', (_event, what: MenuTarget) => listener(what))
   },
 })
 

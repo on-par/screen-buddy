@@ -4,9 +4,10 @@ import { readFile, stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { portableFilter, presentationFiles } from './file-menu'
 import { findPassage } from './bible'
+import { helpMenu } from './help-menu'
 import { controlMcp } from './mcp'
 import { startAssistant } from './assistant/assistant-main'
-import { app, autoUpdater as squirrel, BrowserWindow, clipboard, dialog, ipcMain, Menu, powerSaveBlocker, type WebContents } from 'electron'
+import { app, autoUpdater as squirrel, BrowserWindow, clipboard, dialog, ipcMain, Menu, powerSaveBlocker, shell, type WebContents } from 'electron'
 import electronUpdater from 'electron-updater'
 import { autoUpdates, mayUpdate } from './auto-updater'
 import type { DisplayProvider } from './displays'
@@ -26,6 +27,7 @@ import { blockerNeeded, type Blocker } from './stay-awake'
 import { startSpelling } from './spelling-main'
 import { clock, testSeam } from './test-seam'
 import { isDate } from '../shared/schedule'
+import type { MenuTarget } from '../shared/view'
 import { warn } from '../shared/warn'
 import { loopback, watchServer } from './watch'
 import { mayUse as mediaMayUse, registerMediaScheme, startMedia } from './media/media-main'
@@ -92,7 +94,7 @@ function start(): void {
   const media = startMedia(control, show)
   const spelling = startSpelling(control, show, media.check)
   const assistant = startAssistant(control, show, folder, seam.assistantScript)
-  const mcp = controlMcp(assistant.clientDoor, spelling.check)
+  const mcp = controlMcp(assistant.clientDoor, spelling.check, app.getVersion())
   const isControl = (event: Electron.IpcMainInvokeEvent) =>
     event.sender === controlContents && event.senderFrame === event.sender.mainFrame
   ipcMain.handle('mcp:status', event => isControl(event) ? mcp.status() : { enabled: false, addresses: [] })
@@ -162,7 +164,7 @@ function start(): void {
     create: () => session.create(),
     sample: () => session.openSample(),
   }
-  const openInPage = (what: 'media' | 'settings') => () => {
+  const openInPage = (what: MenuTarget) => () => {
     if (!control.isDestroyed()) control.webContents.send('menu:open', what)
   }
   // Updates (ADR-014). Reading `electronUpdater.autoUpdater` builds the real updater, so only the packaged app does.
@@ -236,6 +238,17 @@ function start(): void {
       ],
     },
     { role: 'windowMenu' },
+    helpMenu({
+      openExternal: (url) => shell.openExternal(url),
+      reveal: (path) => shell.showItemInFolder(path),
+      openFile: (path) => shell.openPath(path),
+      exists: existsSync,
+      shortcuts: openInPage('shortcuts'),
+      notice: (text) => show.setFile({ notice: { id: (show.state().notice?.id ?? 0) + 1, text } }),
+    }, {
+      log: logFilePath(app),
+      notices: join(app.isPackaged ? process.resourcesPath : join(import.meta.dirname, '../../resources'), 'THIRD_PARTY_NOTICES.txt'),
+    }),
   ]))
   // The page's keys (⌘S, ⌘O, ⌘N) and its dialog answers. The page never names a path: the native pickers live here.
   ipcMain.handle('file:command', (_event, command: unknown) => {
