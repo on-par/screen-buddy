@@ -26,21 +26,27 @@ How to work in this repo, for coding agents and people.
 - Finished PDF decks (issue 15): `src/shared/deck.ts` (page review, limits, messages), `src/renderer/control/deck-pdf.ts` (pdf.js draws pages, loaded only when a deck opens; its fonts, character maps and decoders ship in the build) and `src/main/media/deck-import.ts` (keeps page pictures in the data folder's `deck-pages/`, adds them in one `add_deck`). Notes PDFs are read as text by `src/main/notes-read.ts`.
 - Watching from other devices (ADR-006): `src/main/watch.ts` is the view-only web server (off by default, own port and keys, never the MCP ones), `src/main/watch-pictures.ts` asks the output windows for JPEGs only while someone watches, and `src/renderer/watch/` is the page it serves, bundled into main as text. Stage pictures say they are private, and are withheld unless the operator shares them.
 - LAN control (ADR-012): the contract for the iPad and iPhone app, with no server yet. `src/shared/control-api.ts` has the frozen wire shapes, `src/shared/catalog.ts` which action may come in by which door, and `src/main/dispatch.ts` checks that before `show.act`. A new action stays off the LAN until it is in `CATALOG`. The golden files in `src/shared/control-fixtures/` must equal those under `apps/screen-buddy-ios/`: change `control-api.fixture.ts` and rewrite both (its header says how). Never add a `package.json` under `apps/screen-buddy-ios/`.
-- Updates (ADR-014): `src/main/auto-updater.ts` (check, download, install; only the packaged app gets a real updater), `src/shared/update.ts` (messages and what the card shows) and `UpdateCard.tsx`. `src/release/` holds the release checks used by `build/afterAllArtifactBuild.cjs`, `scripts/verify-update-feed.mjs` and `scripts/ci-signing.mjs`; Node runs it directly, so use only type syntax it can strip.
+- Updates (ADR-014): `src/main/auto-updater.ts` (check, download, install; only the packaged app gets a real updater), `src/shared/update.ts` (messages and what the card shows) and `UpdateCard.tsx`. `src/release/` holds the release checks used by `build/afterAllArtifactBuild.cjs`, `scripts/release.mjs`, `scripts/verify-update-feed.mjs` and `scripts/ci-signing.mjs`; Node runs it directly, so use only type syntax it can strip.
+- Third-party licences: `resources/THIRD_PARTY_NOTICES.txt` ships in the app. After a dependency changes, run `node scripts/third-party-notices.mjs` (`notices.spec.ts` fails when the file is out of date).
+- `site/`: the landing page, plain HTML and CSS with no build step. It stays `noindex` until launch.
 - `packages/`: shared packages (`@buddy/*`), pure data and functions only. Empty in M0.
 - `docs/adr/`: decisions.
 
 ## Verify
 
-`scripts/verify` (or `npm run verify`) is the one gate. Stages, in order: typecheck, lint (oxlint, type-aware), schema (every `examples/*.screenbuddy` opens and saves back byte for byte; a format change must update the examples on purpose), test (Vitest with coverage, fails under 80% lines), e2e (build + Playwright `_electron` smoke, headless), mutation (Stryker, break at 80%). It stops at the first failure and names the stage. Run it before every push. Name stages to run only those (`scripts/verify lint test`); `package` runs only when named.
+`scripts/verify` (or `npm run verify`) is the one gate. Stages, in order: typecheck, lint (oxlint, type-aware), schema (every `examples/*.screenbuddy` opens and saves back byte for byte; a format change must update the examples on purpose), test (Vitest with coverage, fails under 80% lines), e2e (build + Playwright `_electron` smoke, headless). It stops at the first failure and names the stage. Run it before every push. Name stages to run only those (`scripts/verify lint test`). Two stages run only when named: `mutation` (Stryker, break at 80%, paused for now) and `package`.
 
 e2e runs headless by default (`SCREEN_BUDDY_HEADLESS=1`: windows open and draw but never show or take focus). `E2E_HEADED=1` shows them.
 
 The pre-commit hook (`.githooks/pre-commit`) runs `oxlint --fix` on staged TypeScript and stages the fixes. `npm install` turns it on (root `prepare` sets `core.hooksPath`).
 
-CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck, lint, schema, test, mutation) and `e2e-linux` (e2e, headless under `xvfb-run`). Both must pass before merging. CI checks no macOS window behaviour and builds no package: run `scripts/verify e2e` on a Mac before merging window changes. Packaging and distribution run on the Mac Mini.
+CI runs on Linux, in two required checks: `verify-linux` (`scripts/verify typecheck lint schema test`) and `e2e-linux` (the e2e tests under `xvfb-run`, split over two runners). Both must pass before merging. CI checks no macOS window behaviour and builds no package: run `scripts/verify e2e` on a Mac before merging window changes.
 
 `npm run package -w screen-buddy` builds an unsigned arm64 `Screen Buddy.app`, `.zip`, `.dmg` and `latest-mac.yml` into `apps/screen-buddy/dist` (electron-builder, using the repo's Electron, no signing). `node scripts/verify-update-feed.mjs` then checks the update feed against the files.
+
+## Release
+
+`scripts/release patch` puts a new version on a branch for a pull request. On an up-to-date `main`, `scripts/release` tags that version and waits for the release workflow, which signs, notarizes and publishes. Try either with `--dry-run`. ADR-014 has the steps, the one-time setup and the secret names. The workflow file is not in the repository yet, and `scripts/release` refuses to tag without it. Never tag a release by hand.
 
 ## Rules
 
@@ -59,16 +65,21 @@ CI runs only `scripts/verify`, on Linux, in two jobs: `verify-linux` (typecheck,
 ## Deferred
 
 - A separate `build` stage in verify (today the e2e stage builds).
-- Matching a display by label plus pixel size when its id changes (spec 14.2). Today only the same display id brings a lost screen back.
-- Screens view (its tab is inert), Looks and the routing UI (dragging layers, wires). Stream screens: NDI or SDI, frame-rate and dropped-frame readings. Stage screens: freeform layout, typing speaker notes, changing view at a section change.
-- Build: Edit lyrics (8.7), changing lines per slide of a song already in the service (8.6, AC 11), dragging sections and undo for non-item edits. `list_fonts` as a catalog action (the control window lists fonts itself until the API door exists). The Lyric style panel's Background tab (A2), the bright-background hint and the font-missing warning.
-- Lower third and Overlay content (their pucks are empty), the Timers card, the Fade transition (Cut only).
-- Media: Find file ("Media not found"), audio cues; video end modes other than hold the last frame, scrubbing, the test tone, per-song background overrides in the UI, dim and opacity controls.
-- Service file: "Open last autosave" in the can't-open dialog, Try again and Save as… buttons on the save-failed toast, the "Not saved" chip, opening a file from Finder, Looks in the file (kept as an unknown field today), `createdAt`/`modifiedAt`.
-- Service templates: rename and delete, moving them between Macs, File menu entries.
+- Looks and the routing UI (dragging layers, wires).
+- Stream screens: NDI or SDI, frame-rate and dropped-frame readings.
+- Stage screens: freeform layout, typing speaker notes, and a view that changes by itself at a section (today a macro on an item does it).
+- Screens view: dragging, resizing, panning and zooming screen cards.
+- Build: dragging a song's sections (service sections do drag). Undo for style, transition and macro edits.
+- `list_fonts` as a catalog action (the control window lists fonts itself).
+- The Lyric style panel's Background tab (A2). Its bright-background hint does not look at the background: it shows whenever shadow and outline are both off.
+- The font-missing warning for songs (designed slides have it).
+- Service file: "Open last autosave" in the can't-open dialog.
+- Service file: Try again and Save as… buttons on the save-failed toast.
+- Service file: the "Not saved" chip, Looks in the file (kept as an unknown field today), `createdAt`/`modifiedAt`.
+- Service templates: rename and delete.
+- Service templates: moving them between Macs, File menu entries.
 - Show: navigation shortcuts the operator can change, and a view with editing tucked away (issue 14).
-- Screen states `missing` ("Display not found"), `opening` and `error` ("Couldn't open output"); the banner's Review button (needs the Screens view).
-- Dragging, resizing, panning and zooming screen cards; removing and renaming screens.
-- The "Text too long" badge on the cue itself for slides without a design (Check service lists these slides). Check service's "Look sends nothing to any screen" waits for Looks; today it says when there are no screens.
+- The "Text too long" badge on the cue itself for slides without a design (Check service lists these slides).
+- Check service's "Look sends nothing to any screen" waits for Looks; today it says when there are no screens.
 - Assistant: the Check tab, Looks, routing, themes, adding and deleting single slides, and comparing with a real Bible in the scripture guard.
-- The network API, moving themes between Macs.
+- The network API (ADR-012 has the contract only) and moving themes between Macs.
