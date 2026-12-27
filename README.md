@@ -298,7 +298,7 @@ The **Help** menu also has this guide (**User Guide**), the **Keyboard Shortcuts
 Screen Buddy keeps a log of what failed. It holds the time, the app's version, and short names and codes. It does not hold your lyrics, notes or keys. It stays on your Mac until you send it.
 
 1. Choose **Help → Show Log File**. It opens the folder in Finder. The file is also at `~/Library/Logs/Screen Buddy/screen-buddy.log`.
-2. Choose **Help → Report a Problem**, or [open an issue on GitHub](https://github.com/on-par/screen-buddy/issues/new). Say what you did, what you expected and what happened, and at what time.
+2. Choose **Help → Report a Problem**, or [open an issue on GitHub](https://github.com/on-par/screen-buddy/issues/new?template=bug.yml). Say what you did, what you expected and what happened, and at what time.
 3. Add the log file. Issues are public, so leave out anything private.
 
 No GitHub account? Write to patrick@onpardev.com.
@@ -318,6 +318,24 @@ scripts/verify   # or: npm run verify
 This runs typecheck, lint (oxlint), a check of the example files, unit tests with an 80% line-coverage gate and the Electron smoke test. It stops at the first stage that fails. Mutation testing is paused and runs only with `scripts/verify mutation`.
 
 [AGENTS.md](AGENTS.md) describes the code and the rules, and [docs/adr](docs/adr) holds the decisions. Releases are described in [ADR-014](docs/adr/014-macos-updates.md).
+
+## Contributing
+
+Screen Buddy is open source, and fixes and improvements are welcome.
+
+- **Found a bug?** [Open an issue](https://github.com/on-par/screen-buddy/issues/new/choose) and add the log file and the app version.
+- **Want to build something?** Look for issues labelled `good first issue` or `help wanted`. For anything larger, open an issue first so we can agree on the approach before you write it.
+- **Found a security problem?** Do not open a public issue. Write to patrick@onpardev.com.
+
+To send a change:
+
+1. Fork the repo and make a branch from `main`.
+2. Read [AGENTS.md](AGENTS.md). It has the layout and the rules, such as: every change to the show goes through the action layer, and tests describe what a user could see.
+3. Add or change tests with the code.
+4. Run `scripts/verify` until it passes. Run it on a Mac if you changed how windows behave, because CI runs on Linux.
+5. Open a pull request that says what changed and how you checked it. Keep it to one thing.
+
+A change that reaches the audience's screens gets a careful review, because it runs live in a service. Changes are released under the MIT licence.
 
 ## Licence
 

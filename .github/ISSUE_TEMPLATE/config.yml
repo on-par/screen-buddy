@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: User guide
+    url: https://github.com/on-par/screen-buddy#readme
+    about: How to set up screens, build a service and run it.
+  - name: Report a security problem
+    url: mailto:patrick@onpardev.com
+    about: Please do not open a public issue for a security problem.

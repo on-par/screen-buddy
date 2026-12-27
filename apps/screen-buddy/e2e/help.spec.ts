@@ -27,7 +27,7 @@ test('the Help menu opens the guide, the shortcuts, the log, the problem form an
   launched = await launch()
   const { control } = launched
   expect(await choose('User Guide')).toEqual(['https://github.com/on-par/screen-buddy#readme'])
-  expect(await choose('Report a Problem')).toEqual(['https://github.com/on-par/screen-buddy/issues/new'])
+  expect(await choose('Report a Problem')).toEqual(['https://github.com/on-par/screen-buddy/issues/new?template=bug.yml'])
 
   const [notices = ''] = await choose('Acknowledgements')
   expect(notices).toMatch(/THIRD_PARTY_NOTICES\.txt$/)

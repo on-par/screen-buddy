@@ -4,7 +4,7 @@ import { warn } from '../shared/warn'
 
 export const HELP_LINKS = {
   guide: 'https://github.com/on-par/screen-buddy#readme',
-  problem: 'https://github.com/on-par/screen-buddy/issues/new',
+  problem: 'https://github.com/on-par/screen-buddy/issues/new?template=bug.yml',
 } as const
 const ALLOWED: readonly string[] = Object.values(HELP_LINKS)
 

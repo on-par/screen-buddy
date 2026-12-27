@@ -1,0 +1,50 @@
+name: Report a problem
+description: Something went wrong or did not do what you expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Leave out anything private, such as names in a service file.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened.
+    validations:
+      required: true
+  - type: input
+    id: when
+    attributes:
+      label: When it happened
+      description: The date and time, so we can find it in the log.
+      placeholder: Sunday 9:42 am
+  - type: dropdown
+    id: live
+    attributes:
+      label: Was the show live?
+      options: ["Yes", "No", "Not sure"]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Screen Buddy version
+      description: Choose Screen Buddy → About Screen Buddy.
+      placeholder: 0.9.0
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS version
+      placeholder: Mac mini M2, macOS 15.2
+  - type: textarea
+    id: screens
+    attributes:
+      label: Screens
+      description: What is connected, such as two projectors, a Stage screen or a switcher.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log file
+      description: Choose Help → Show Log File and drag the file here. It holds times, names and codes, not your lyrics or notes.

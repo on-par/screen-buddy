@@ -36,7 +36,7 @@ describe('Help menu', () => {
   it('opens the guide and the problem form in the browser, the notices, the shortcuts, and shows the log in Finder', async () => {
     const { choose } = setUp()
     expect(await choose('User Guide')).toEqual(['browser https://github.com/on-par/screen-buddy#readme'])
-    expect(await choose('Report a Problem')).toEqual(['browser https://github.com/on-par/screen-buddy/issues/new'])
+    expect(await choose('Report a Problem')).toEqual(['browser https://github.com/on-par/screen-buddy/issues/new?template=bug.yml'])
     expect(await choose('Keyboard Shortcuts')).toEqual(['shortcuts'])
     expect(await choose('Show Log File')).toEqual(['finder /logs/screen-buddy.log'])
     expect(await choose('Acknowledgements')).toEqual(['open /app/THIRD_PARTY_NOTICES.txt'])
