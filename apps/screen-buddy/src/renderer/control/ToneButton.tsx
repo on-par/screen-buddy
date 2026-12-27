@@ -20,7 +20,7 @@ export function ToneButton({ audio, live }: { audio: AudioView; live: boolean })
       onClick={() => void toggle()}>{playing ? 'Stop test tone' : 'Play test tone · 1.5 s'}</button>
     {audio.tone === 'failed' || error
       ? <span className="warn-text" role="alert">{error || 'Could not play the test tone. Check the output.'}</span>
-      : <span className="mute small">{live ? 'Test tone is available off air.' : disabled
+      : <span className="mute small">{live ? 'Test tone is available off air.' : audio.status === 'stopped' ? 'Restart sound to test.' : disabled
         ? 'Choose a sound output and raise master volume to test.'
         : '440 Hz · −24 dBFS before master volume'}</span>}
   </>

@@ -28,7 +28,8 @@ import { ScheduleBar } from './Schedule'
 import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
 import { MediaDrop } from './MediaDrop'
-import { NowPlaying, SoundStatus, useAudioView } from './MediaControls'
+import { SOUND_PROBLEM, type AudioView } from '../../shared/audio'
+import { NowPlaying, RestartSound, SoundStatus, useAudioView } from './MediaControls'
 import { act, Popover, useLiveConfirm, useShake } from './parts'
 import { warn } from '../../shared/warn'
 import { Canvas, ScreenMenu, ScreenStrip } from './Screens'
@@ -40,6 +41,8 @@ import { SlideTools, type SlideTool } from './SlideTools'
 import { DeckSheet } from './DeckSheet'
 
 type Tab = 'build' | 'show' | 'screens'
+const soundOff = (audio: AudioView | null): audio is AudioView & { status: 'missing' | 'stopped' } => audio?.status === 'missing' || audio?.status === 'stopped'
+
 function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle, checking, setChecking, onSettings }: { checking: boolean; setChecking: (open: boolean) => void; onSettings: () => void; audio: ReturnType<typeof useAudioView>; view: ControlView; tab: Tab; setTab: (tab: Tab) => void; lines: LinesPerSlide | null; setLines: (n: LinesPerSlide) => void; onStyle: () => void }) {
   const [confirming, setConfirming] = useState(false)
   const noScreens = !view.screens.length
@@ -79,7 +82,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle, checking,
       <AssistantToggle />
       <ShortcutsHelp />
       <button type="button" className="btn icon" aria-label="Settings" title={hint('settings')} aria-haspopup="dialog" onClick={onSettings}><GearIcon /></button>
-      {audio?.status === 'missing' && <span className="chip-warn" title="Sound output not found"><span>Sound output not found</span></span>}
+      {soundOff(audio) && <span className="chip-warn" title={SOUND_PROBLEM[audio.status]}><span>{SOUND_PROBLEM[audio.status]}</span></span>}
       {view.lostChip && (
         <span className="chip-warn" role="status" title={view.lostChip}>
           <MonitorIcon size={14} />
@@ -442,11 +445,11 @@ export function App() {
       <MediaDrop onSlide={onSlide} />
       <Toolbar audio={audio} view={view} tab={tab} setTab={setTab} lines={buildMode === 'new' ? lines : null} setLines={setLines} onStyle={toggleStyle}
         checking={checking} setChecking={(open) => (open ? openCheck() : setPanel(null))} onSettings={() => setSettings(true)} />
-      {audio?.status === 'missing' && (
+      {soundOff(audio) && (
         <div className="banner panel" role="status" style={view.banner ? { marginTop: 'calc(var(--banner-height) + 8px)' } : undefined}>
-          <strong>Sound output not found</strong>
-          <span className="text">Sound is off. The screens keep playing. {audio.label} is not connected.</span>
-          <button type="button" className="btn" onClick={() => setSettings(true)}>Choose output</button>
+          <strong>{SOUND_PROBLEM[audio.status]}</strong>
+          <span className="text">Sound is off. The screens keep playing.{audio.status === 'missing' && ` ${audio.label} is not connected.`}</span>
+          {audio.status === 'stopped' ? <RestartSound /> : <button type="button" className="btn" onClick={() => setSettings(true)}>Choose output</button>}
         </div>
       )}
       {view.banner && <Banner key={view.banner.screenId} view={view} banner={view.banner} review={() => setTab('screens')} />}
@@ -475,7 +478,7 @@ export function App() {
               })} />
             <Layers view={view} />
           </div>
-          <main className={`show-main${view.banner || audio?.status === 'missing' ? ' with-banner' : ''}${view.banner && audio?.status === 'missing' ? ' two' : ''}`}>
+          <main className={`show-main${view.banner || soundOff(audio) ? ' with-banner' : ''}${view.banner && soundOff(audio) ? ' two' : ''}`}>
             <SlideGrid view={view} find={find} setFind={setFind} nextShaking={nextShaking} mediaOpen={mediaOpen} onMedia={toggleMedia} putMedia={putMedia}
               clearMedia={clearMedia} onError={showToast} onThemes={(itemId) => setSlideTool({ kind: 'themes', itemId, slideIds: [] })} onEdit={(itemId) => setSlideTool({ kind: 'editor', itemId, slideId: view.onScreen?.itemId === itemId ? view.onScreen.slideId : null })}
               onSlideMenu={({ itemId, slideId }, x, y) => setSlideTool({ kind: 'menu', itemId, slideId, x, y })} onPaste={() => openBuild('new')} />

@@ -70,6 +70,27 @@ describe('the sound output (A4, G10, Q-Y)', () => {
     expect(audio.view().devices.find((d) => d.selected)?.deviceId).toBe('dvs-2')
   })
 
+  it('says sound stopped working, not that the output is gone, and says when it is back', () => {
+    const devices = new FakeAudioOutputs([speakers, dante])
+    const audio = runAudio(devices, store(dante))
+    devices.die()
+    expect(audio.route()).toEqual({ sinkId: null, muted: true })
+    expect(audio.view()).toMatchObject({ status: 'stopped', label: 'Dante Virtual Soundcard', notice: { id: 1, text: 'Sound stopped working.' } })
+    devices.die()
+    expect(audio.view().notice?.id).toBe(1)
+    devices.set([speakers, dante])
+    expect(audio.route()).toEqual({ sinkId: 'dvs-1', muted: false })
+    expect(audio.view()).toMatchObject({ status: 'ok', notice: { id: 2, text: 'Sound is on again.' } })
+  })
+
+  it('sound that comes back without its output says that the output is not found', () => {
+    const devices = new FakeAudioOutputs([dante])
+    const audio = runAudio(devices, store(dante))
+    devices.die()
+    devices.set([speakers])
+    expect(audio.view()).toMatchObject({ status: 'missing', notice: { text: 'Sound output not found. Sound is off.' } })
+  })
+
   it('says nothing when the list changes but the saved device stays', () => {
     const devices = new FakeAudioOutputs([speakers, dante])
     const audio = runAudio(devices, store({ deviceId: 'spk', label: 'MacBook Pro Speakers' }))

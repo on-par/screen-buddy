@@ -1,7 +1,7 @@
 // Sound and playback in the control window (A3, A4): the bar for the media that is live, and the sound settings.
 // Thin: it renders views from main and sends actions.
 import { useEffect, useState, type PointerEvent } from 'react'
-import type { AudioView } from '../../shared/audio'
+import { SOUND_PROBLEM, type AudioView } from '../../shared/audio'
 import { MusicToggle } from './MusicBar'
 import { VideoEndPicker } from './VideoEndPicker'
 import { clockText, positionAt } from '../../shared/media'
@@ -177,6 +177,7 @@ function Transport({ video, audio, onAir, cleared }: { video: VideoView; audio: 
       <span className="small mute">K {standby ? 'Queue/unqueue' : 'Play/pause'} · R Restart · M Sound</span>
       <span className="small mute">⇧← / ⇧→ Jump 5 seconds</span>
       {silent === 'missing' && <div className="warn-text">Sound output not found. {video.audioOnly ? 'Choose another output.' : 'The picture still plays.'}</div>}
+      {silent === 'stopped' && <div className="warn-text">Sound stopped working. <RestartSound /></div>}
       {silent === 'none' && <div className="warn-text">Choose a sound output. Cues stay silent until you pick one.</div>}
     </section>
   )
@@ -203,11 +204,16 @@ export function NowPlaying({ view, audio, request }: { view: ControlView; audio:
   )
 }
 
+/** Brings the sound back after its hidden window gave up. Only what the show has playing now sounds. */
+export function RestartSound() {
+  return <button type="button" className="btn" onClick={() => void ask('restart-sound', () => window.media.restartSound())}>Restart sound</button>
+}
+
 /** The sound output's name or what is wrong with it; opens the sound settings. */
 export function SoundStatus({ audio, onOpen }: { audio: AudioView | null; onOpen: () => void }) {
   if (!audio) return null
   const text =
-    audio.status === 'ok' ? `Sound: ${audio.label ?? ''}` : audio.status === 'missing' ? 'Sound output not found' : 'Choose a sound output'
+    audio.status === 'ok' ? `Sound: ${audio.label ?? ''}` : SOUND_PROBLEM[audio.status]
   return (
     <button
       type="button"
@@ -246,7 +252,8 @@ export function SoundSettings({ audio, live }: { audio: AudioView; live: boolean
           <small className="warn-text">Not found</small>
         </div>
       )}
-      {!audio.devices.length && <span className="mute">No sound outputs found.</span>}
+      {audio.status === 'stopped' ? <div className="row"><span className="warn-text">{SOUND_PROBLEM.stopped}</span><RestartSound /></div>
+        : !audio.devices.length && <span className="mute">No sound outputs found.</span>}
       {audio.devices.some((d) => /dante/i.test(d.label)) && (
         <span className="mute small">If you use Dante: match the sample rate in Dante Controller.</span>
       )}

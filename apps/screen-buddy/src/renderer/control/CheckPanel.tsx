@@ -1,7 +1,7 @@
 // Check service (spec 12.5): the panel, its toolbar button, and the reminder before going live. Main finds the problems
 // (src/main/check-rules.ts); this lists them and sends each one to its fix.
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
-import type { AudioView } from '../../shared/audio'
+import { SOUND_PROBLEM, type AudioView } from '../../shared/audio'
 import { blocking, FINDING_GROUPS, firstFixes, type CheckView, type Finding, type FindingGroup } from '../../shared/check-service'
 import type { Action, ActionResult, StyleScope } from '../../shared/model'
 import { hint } from '../../shared/shortcuts'
@@ -164,7 +164,7 @@ function Findings({ check, view, audio, jump, toast }: PanelProps & { check: Che
       <section aria-label="Sound" className="check-sound">
         <h3>Sound</h3>
         <span className={audio?.status === 'ok' ? 'mute' : 'warn-text'}>
-          {audio?.status === 'ok' ? audio.label || 'Selected device' : 'Sound output unavailable or not selected'}
+          {audio?.status === 'ok' ? audio.label || 'Selected device' : audio?.status === 'stopped' ? SOUND_PROBLEM.stopped : 'Sound output unavailable or not selected'}
         </span>
         {audio && <ToneButton audio={audio} live={view.onAir} />}
       </section>

@@ -63,6 +63,8 @@ declare global {
       onAudioView(listener: (view: AudioView) => void): void
       masterVolume(level: number): Promise<ActionResult>
       chooseAudio(deviceId: string): Promise<ActionResult>
+      /** Loads the audio window again after it stopped working. */
+      restartSound(): Promise<ActionResult>
     }
     /** Spelling (control window): the engine and its dictionaries are in main. */
     spelling: {

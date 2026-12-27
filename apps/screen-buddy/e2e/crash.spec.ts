@@ -91,7 +91,8 @@ test('after the control window comes back it says that MCP and Watch are off', a
   expect(await inPage('Promise.all([window.mcp.status(), window.watch.status()]).then((all) => all.map((s) => s.enabled))')).toEqual([false, false])
 })
 
-test('the sound comes back after its page crashes: a playing track goes on, and off air nothing starts', async () => {
+/** A service with one sound cue, taken but off air, and a way to see which sounds play. */
+async function soundCue() {
   const file = join(mkdtempSync(join(tmpdir(), 'screen-buddy-crash-')), 'bed.wav')
   writeFileSync(file, wav(60))
   launched = await launch()
@@ -108,7 +109,16 @@ test('the sound comes back after its page crashes: a playing track goes on, and 
   await pickNext(launched, 'open', file)
   expect(await control.evaluate('window.media.add()')).toEqual({ ok: true })
   await control.getByRole('button', { name: /^Cue 01 / }).click()
+  /** Whether one sound plays, where the show's clock says it should be: not from the start. */
+  const onClock = async (started: number) => {
+    const at = await playing()
+    return Array.isArray(at) && at.length === 1 && Math.abs(Number(at[0]) - (Date.now() - started) / 1000) < 1
+  }
+  return { control, inAudio, playing, onClock }
+}
 
+test('the sound comes back after its page crashes: a playing track goes on, and off air nothing starts', async () => {
+  const { control, inAudio, playing, onClock } = await soundCue()
   // Off air: the page comes back and stays silent.
   const crashAudio = async () => {
     await inAudio('globalThis.old = true')
@@ -124,9 +134,34 @@ test('the sound comes back after its page crashes: a playing track goes on, and 
   const started = Date.now()
   await new Promise((done) => { setTimeout(done, 1500) })
   await crashAudio()
-  // On the show's clock, not from the start.
-  await expect.poll(async () => {
-    const at = await playing()
-    return Array.isArray(at) && at.length === 1 && Math.abs(Number(at[0]) - (Date.now() - started) / 1000) < 1
-  }).toBe(true)
+  await expect.poll(() => onClock(started)).toBe(true)
+})
+
+test('sound that keeps crashing says it stopped working, and Restart sound brings back only what is playing', async () => {
+  const { control, inAudio, playing, onClock } = await soundCue()
+  const banner = control.getByRole('status').filter({ hasText: 'Sound stopped working' }).filter({ has: control.getByRole('button') })
+  const crashForGood = () => expect(async () => {
+    await crash(launched, '/audio/')
+    await expect(banner).toBeVisible({ timeout: 200 })
+  }).toPass({ timeout: 20_000 })
+  const restart = async () => {
+    await banner.getByRole('button', { name: 'Restart sound' }).click()
+    await expect(banner).toBeHidden()
+    await expect.poll(() => inAudio('globalThis.sounds !== undefined').catch(() => false)).toBe(true)
+  }
+
+  await control.getByRole('button', { name: 'Go Live' }).click()
+  await expect.poll(playing).toEqual([expect.any(Number)])
+  const started = Date.now()
+  await crashForGood()
+  await expect(control.getByText('Sound output not found')).toHaveCount(0)
+  await restart()
+  await expect.poll(() => onClock(started)).toBe(true)
+
+  // The show ends while the sound is down: Restart sound starts nothing.
+  await crashForGood()
+  await control.evaluate(`window.buddy.act({ type: 'end_show' })`)
+  await restart()
+  await new Promise((done) => { setTimeout(done, 500) })
+  expect(await playing()).toEqual([])
 })

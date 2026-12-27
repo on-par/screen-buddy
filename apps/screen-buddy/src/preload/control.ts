@@ -54,6 +54,8 @@ contextBridge.exposeInMainWorld('media', {
   masterVolume: (level: number): Promise<ActionResult> => ipcRenderer.invoke('audio:volume', level) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   chooseAudio: (deviceId: string): Promise<ActionResult> => ipcRenderer.invoke('audio:choose', deviceId) as Promise<ActionResult>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  restartSound: (): Promise<ActionResult> => ipcRenderer.invoke('audio:restart') as Promise<ActionResult>,
 })
 
 // Notes import (spec 9.1): main reads the file; the page only gets the notes back for review.
