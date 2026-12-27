@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -138,6 +138,31 @@ describe('recovery (13.11, AC 49)', () => {
       expect([existsSync(recoveryFile(data)), readFileSync(saved, 'utf8')]).toEqual([false, '{broken'])
       expect(readFileSync(recoveryFile(data) + '.bad', 'utf8')).toContain('Grace (new)')
     })
+  })
+
+  it('declining the restore while the saved file is missing says so, and offers the last autosave', () => {
+    const data = folder()
+    const drive = folder()
+    const saved = join(drive, 'Sunday.screenbuddy')
+    const first = launch(data)
+    first.ok(SONG)
+    first.session.save(saved)
+    first.ok({ type: 'rename_item', itemId: 'song-1', title: 'Grace (new)' })
+    vi.advanceTimersByTime(RECOVERY_DELAY_MS)
+    renameSync(drive, `${drive}-unplugged`)
+
+    const again = launch(data, [saved])
+    again.answer('discard')
+    expect(again.show.view().ask).toMatchObject({
+      title: 'Sunday was not found.',
+      detail: `It is not at ${saved}. If it is on another drive, connect that drive and open it again. Screen Buddy still has the work you had not saved.`,
+      answers: [{ id: 'ok', label: 'OK' }, { id: 'autosave', label: 'Open last autosave' }],
+    })
+    again.answer('autosave')
+    expect([again.titles(), again.session.title()]).toEqual([['Grace (new)'], 'Sunday •'])
+    renameSync(`${drive}-unplugged`, drive)
+    expect(again.session.save()).toBe(true)
+    expect(readFileSync(saved, 'utf8')).toContain('Grace (new)')
   })
 
   it("declining work that belongs to another service drops it, even when the last service can't be opened", () => {

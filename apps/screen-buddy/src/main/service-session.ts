@@ -86,7 +86,7 @@ export interface Session {
   stop(): void
 }
 
-/** Work in the recovery file: offered at launch after a crash, and again when the file it belongs to can't be opened. */
+/** Work in the recovery file: offered at launch after a crash, and again when the file it belongs to is missing or can't be opened. */
 interface Autosave { kind: 'restore' | 'autosave'; belongsTo: string | null; extra: Opened['extra'] }
 type Pending = { kind: 'quit'; leave: () => void } | { kind: 'discard'; action: Action | ImportPresentation } | { kind: 'replace-template' | 'delete-template'; name: string } | { kind: 'info' } | Autosave
 
@@ -151,6 +151,13 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
     return file.path ? basename(file.path, '.' + EXTENSION) : service.name
   }
 
+  const offerAutosave = (autosave: Autosave, title: string, why: string) =>
+    ask({ ...autosave, kind: 'autosave' }, {
+      title,
+      detail: `${why} Screen Buddy still has the work you had not saved.`.trim(),
+      answers: [{ id: 'ok', label: 'OK', tone: 'plain' }, { id: 'autosave', label: 'Open last autosave', tone: 'primary' }],
+    })
+
   /**
    * Runs a create or open; a file that can't be opened is said in a dialog and left as it is (AC 50, 51). `autosave` is
    * unsaved work still in the recovery file: when it belongs to that file, the dialog offers it.
@@ -160,11 +167,7 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
     if (result.ok) return
     if (result.detail === undefined) notice(result.error)
     else if (autosave && action.type === 'open_service' && action.path === autosave.belongsTo) {
-      ask({ ...autosave, kind: 'autosave' }, {
-        title: result.error,
-        detail: `${result.detail} Screen Buddy still has the work you had not saved.`.trim(),
-        answers: [{ id: 'ok', label: 'OK', tone: 'plain' }, { id: 'autosave', label: 'Open last autosave', tone: 'primary' }],
-      })
+      offerAutosave(autosave, result.error, result.detail)
     } else ask({ kind: 'info' }, { title: result.error, detail: result.detail, answers: [{ id: 'ok', label: 'OK', tone: 'primary' }] })
   }
 
@@ -223,6 +226,11 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
   const openLast = (autosave?: Autosave) => {
     const last = show.state().recent[0]
     if (last && existsSync(last)) run({ type: 'open_service', path: last }, autosave)
+    const missing = autosave?.belongsTo
+    if (missing && !existsSync(missing)) {
+      offerAutosave(autosave, `${basename(missing, '.' + EXTENSION)} was not found.`,
+        `It is not at ${missing}. If it is on another drive, connect that drive and open it again.`)
+    }
   }
 
   const restore = ({ belongsTo, extra }: Autosave) => {
@@ -357,7 +365,7 @@ export function serviceSession(show: Show, folder: string, legacy: Service | nul
       show.setFile({ ask: null })
       if (asked.kind === 'restore') {
         if (answer === 'restore') restore(asked)
-        // The work waits in its file until the saved service is open: that one may be damaged.
+        // The work waits in its file until the saved service is open: that one may be damaged or missing.
         else openLast(asked)
         if (pending !== asked) {
           if (pending?.kind === 'autosave') return
