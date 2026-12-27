@@ -139,3 +139,17 @@ export async function slides(launched: Launched): Promise<Record<string, string>
     outputs.map((o) => [o.displayId ?? 'window', o.frame?.layers.find((l) => l.kind === 'slide')?.text ?? '-']),
   )
 }
+
+/** A quiet mono tone, written at run time: no media files live in the repo. */
+export function wav(seconds: number): Buffer {
+  const rate = 8000
+  const samples = rate * seconds
+  const file = Buffer.alloc(44 + samples * 2)
+  file.write('RIFF    WAVEfmt ')
+  file.writeUInt32LE(file.length - 8, 4)
+  for (const [at, value] of [[16, 16], [24, rate], [28, rate * 2], [40, samples * 2]] as const) file.writeUInt32LE(value, at)
+  for (const [at, value] of [[20, 1], [22, 1], [32, 2], [34, 16]] as const) file.writeUInt16LE(value, at)
+  file.write('data', 36)
+  for (let i = 0; i < samples; i++) file.writeInt16LE(Math.round(1000 * Math.sin(i / 3)), 44 + i * 2)
+  return file
+}

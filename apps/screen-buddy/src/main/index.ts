@@ -91,6 +91,7 @@ function start(): void {
     .some((name) => existsSync(join(folder, name)))
   const files = workspaceFiles(folder)
   const show = runShow(displays, outputs, control, emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile, files.lowerThirds, files.themes)
+  const notice = (text: string) => show.setFile({ notice: { id: (show.state().notice?.id ?? 0) + 1, text } })
   const media = startMedia(control, show)
   const spelling = startSpelling(control, show, media.check)
   const assistant = startAssistant(control, show, folder, seam.assistantScript)
@@ -121,6 +122,9 @@ function start(): void {
     if (!control.isDestroyed()) loadPage(control, 'control')
   })
   control.webContents.on('render-process-gone', (_event, { reason }) => {
+    // Their switches are in this page, and each start has new keys: only the operator turns them on again.
+    const off = [...(mcp.status().enabled ? ['MCP'] : []), ...(watch.status().enabled ? ['Watch'] : [])]
+    if (off.length) notice(`This window restarted. Now off: ${off.join(' and ')}. Turn on again what you need.`)
     mcp.stop()
     watch.stop()
     if (control.isDestroyed()) return
@@ -244,7 +248,7 @@ function start(): void {
       openFile: (path) => shell.openPath(path),
       exists: existsSync,
       shortcuts: openInPage('shortcuts'),
-      notice: (text) => show.setFile({ notice: { id: (show.state().notice?.id ?? 0) + 1, text } }),
+      notice,
     }, {
       log: logFilePath(app),
       notices: join(app.isPackaged ? process.resourcesPath : join(import.meta.dirname, '../../resources'), 'THIRD_PARTY_NOTICES.txt'),

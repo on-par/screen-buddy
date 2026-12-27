@@ -1,6 +1,16 @@
 // A page that crashes comes back by itself, and the rest of the show does not notice.
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { addScreen, addSong, launch, slides, type Launched } from './app'
+import { addScreen, addSong, launch, pickNext, slides, wav, type Launched } from './app'
+
+/** Keeps every sound element that plays, so a test can look at it. */
+const KEEP_SOUNDS = `if (!globalThis.sounds) {
+  globalThis.sounds = new Set()
+  const play = HTMLMediaElement.prototype.play
+  HTMLMediaElement.prototype.play = function () { sounds.add(this); return play.call(this) }
+} void 0`
 
 let launched: Launched
 test.afterEach(async () => {
@@ -14,6 +24,11 @@ const crash = ({ app }: Launched, page: string): Promise<number | undefined> =>
     win?.webContents.forcefullyCrashRenderer()
     return win?.id
   }, page)
+
+/** Playwright gives up on a page that crashed, so main asks the new one. Until it is there, asking fails. */
+const askPage = (page: string) => (script: string): Promise<unknown> =>
+  launched.app.evaluate(({ BrowserWindow }, [part, code]) =>
+    BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(part))?.webContents.executeJavaScript(code), [page, script] as const)
 
 /** The ids of the output windows open now. */
 const outputIds = ({ app }: Launched): Promise<number[]> =>
@@ -48,9 +63,7 @@ test('the control window comes back after its page crashes, still live, and the 
   await live()
   const before = await outputIds(launched)
   await crash(launched, '/control/')
-  // Playwright gives up on a page that crashed, so main asks the new one. Until it is there, asking fails.
-  const inPage = (script: string): Promise<unknown> => launched.app.evaluate(({ BrowserWindow }, code) =>
-    BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('/control/'))?.webContents.executeJavaScript(code), script)
+  const inPage = askPage('/control/')
   // Slides are pictures; the live one is the tile marked LIVE.
   await expect(async () => {
     expect(await inPage('document.body.innerText')).toMatch(/^Verse 2\nLIVE$/m)
@@ -59,4 +72,55 @@ test('the control window comes back after its page crashes, still live, and the 
   expect(await slides(launched)).toEqual({ '2': 'That saved a wretch', '3': 'That saved a wretch' })
   expect(await inPage(`window.buddy.act({ type: 'prev' })`)).toEqual({ ok: true })
   await expect.poll(() => slides(launched)).toEqual({ '2': 'Amazing grace', '3': 'Amazing grace' })
+})
+
+test('after the control window comes back it says that MCP and Watch are off', async () => {
+  launched = await launch()
+  await launched.control.evaluate('Promise.all([window.mcp.enable(true), window.watch.enable(true)])')
+  await crash(launched, '/control/')
+  const inPage = askPage('/control/')
+  await expect(async () => {
+    expect(await inPage('document.body.innerText')).toContain('This window restarted. Now off: MCP and Watch. Turn on again what you need.')
+  }).toPass({ timeout: 10_000 })
+  expect(await inPage('Promise.all([window.mcp.status(), window.watch.status()]).then((all) => all.map((s) => s.enabled))')).toEqual([false, false])
+})
+
+test('the sound comes back after its page crashes: a playing track goes on, and off air nothing starts', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'screen-buddy-crash-')), 'bed.wav')
+  writeFileSync(file, wav(60))
+  launched = await launch()
+  const { app, control } = launched
+  await app.evaluate(({ BrowserWindow }, code) => {
+    const page = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('/audio/'))?.webContents
+    page?.on('dom-ready', () => void page.executeJavaScript(code))
+  }, KEEP_SOUNDS)
+  const inAudio = askPage('/audio/')
+  await inAudio(KEEP_SOUNDS)
+  const playing = () => inAudio('[...globalThis.sounds].filter((s) => !s.paused).map((s) => s.currentTime)').catch(() => null)
+
+  await addScreen(control, 'Main', 'Projector')
+  await pickNext(launched, 'open', file)
+  expect(await control.evaluate('window.media.add()')).toEqual({ ok: true })
+  await control.getByRole('button', { name: /^Cue 01 / }).click()
+
+  // Off air: the page comes back and stays silent.
+  const crashAudio = async () => {
+    await inAudio('globalThis.old = true')
+    await crash(launched, '/audio/')
+    await expect.poll(() => inAudio('globalThis.old !== true && globalThis.sounds !== undefined').catch(() => false), { timeout: 10_000 }).toBe(true)
+  }
+  await crashAudio()
+  await new Promise((done) => { setTimeout(done, 500) })
+  expect(await playing()).toEqual([])
+
+  await control.getByRole('button', { name: 'Go Live' }).click()
+  await expect.poll(playing).toEqual([expect.any(Number)])
+  const started = Date.now()
+  await new Promise((done) => { setTimeout(done, 1500) })
+  await crashAudio()
+  // On the show's clock, not from the start.
+  await expect.poll(async () => {
+    const at = await playing()
+    return Array.isArray(at) && at.length === 1 && Math.abs(Number(at[0]) - (Date.now() - started) / 1000) < 1
+  }).toBe(true)
 })

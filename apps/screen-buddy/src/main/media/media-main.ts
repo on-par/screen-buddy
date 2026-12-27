@@ -13,6 +13,7 @@ import { warn } from '../../shared/warn'
 import type { CheckPorts } from '../check-service'
 import type { Show } from '../outputs'
 import { loadPage, securePreferences } from '../pages'
+import { retry } from '../retry'
 import { audioCue, audioMayUse, runAudio, type AudioOutputPort, type ChoiceStore } from './audio-output'
 import { importOutcome, parseProbe, type ProbeResult } from './media-import'
 import { slideDrop, referencedPaths } from './media-show'
@@ -123,6 +124,20 @@ export function startMedia(control: BrowserWindow, show: Show): { check: CheckPo
       const { deviceId, label } = d
       return isOutputId(deviceId) && typeof label === 'string' ? [{ deviceId, label }] : []
     })
+    for (const listener of deviceListeners) listener()
+  })
+
+  // The plan lives here in main and follows the clock, so a page that comes back goes on where the sound should be now.
+  const audioReload = retry(() => {
+    if (!audioWindow.isDestroyed()) loadPage(audioWindow, 'audio')
+  })
+  audioPage.on('render-process-gone', (_event, { reason }) => {
+    if (audioWindow.isDestroyed()) return
+    console.warn(`[screen-buddy] audio page failed code=${reason}`)
+    if (audioReload.crashed()) return
+    console.warn('[screen-buddy] audio page reload stopped code=CRASH_LOOP')
+    // No page, no outputs: the operator sees that sound is off.
+    devices = []
     for (const listener of deviceListeners) listener()
   })
 
@@ -349,6 +364,7 @@ export function startMedia(control: BrowserWindow, show: Show): { check: CheckPo
     check,
     stop() {
       clearTimeout(toneTimer)
+      audioReload.stop()
       offShow()
       offAudio()
       audio.stop()
