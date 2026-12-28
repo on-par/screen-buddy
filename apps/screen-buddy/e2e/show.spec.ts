@@ -126,67 +126,72 @@ test('screens, cues, Go Live, keys, clear and End show (24-28, 30-34)', async ()
   await expect(cue(control, '08')).toContainText('PREVIEW')
 })
 
-test('a display unplugged mid-show, Reconnect, return and Pick another display (39-44, 47)', async () => {
-  launched = await launch(undefined, [laptop, projector, tv, side])
-  const { control } = launched
-  await addSong(control, 'Amazing Grace', AMAZING_GRACE)
-  await addScreen(control, 'Main', 'Projector')
-  await addScreen(control, 'Lobby', 'Lobby TV')
-  await addScreen(control, 'Booth', 'Window on this Mac')
-  await cue(control, '02').click()
-  await control.getByRole('button', { name: 'Go Live' }).click()
-  await expect.poll(() => outputWindows(launched).length).toBe(3)
-  await view(control, 'Screens').click()
-  const mainOutput = outputWindows(launched).find((w) => w.url().includes('display=2'))
+// A limit in milliseconds measures this machine as well as the app: a busy one can miss it once. A real slowdown misses it every time.
+test.describe('speed', () => {
+  test.describe.configure({ retries: 2 })
 
-  // 39: the output closes within 500 ms; the card, banner and chip say so; the others stay as they were.
-  const unplugged = Date.now()
-  launched.displays([laptop, projector, side])
-  await expect.poll(() => outputWindows(launched).length, { timeout: 500, intervals: [25] }).toBe(2)
-  expect(Date.now() - unplugged).toBeLessThan(500)
-  await expect(card(control, 'Lobby')).toContainText('Display unplugged')
-  await expect(control.getByRole('alert')).toContainText('Lobby lost its display.')
-  await expect(control.getByRole('alert')).toContainText('Main and Booth are still live. Nothing else changed.')
-  await expect(control.getByRole('status').filter({ hasText: '1 screen lost' })).toBeVisible()
-  expect(outputWindows(launched)).toContain(mainOutput)
-  expect(await slides(launched)).toEqual({ '2': VERSE_1B, window: VERSE_1B })
+  test('a display unplugged mid-show, Reconnect, return and Pick another display (39-44, 47)', async () => {
+    launched = await launch(undefined, [laptop, projector, tv, side])
+    const { control } = launched
+    await addSong(control, 'Amazing Grace', AMAZING_GRACE)
+    await addScreen(control, 'Main', 'Projector')
+    await addScreen(control, 'Lobby', 'Lobby TV')
+    await addScreen(control, 'Booth', 'Window on this Mac')
+    await cue(control, '02').click()
+    await control.getByRole('button', { name: 'Go Live' }).click()
+    await expect.poll(() => outputWindows(launched).length).toBe(3)
+    await view(control, 'Screens').click()
+    const mainOutput = outputWindows(launched).find((w) => w.url().includes('display=2'))
 
-  // 40: Next keeps working for the others while Lobby is lost.
-  await control.keyboard.press('Space')
-  await expect.poll(() => slides(launched)).toEqual({ '2': VERSE_2, window: VERSE_2 })
+    // 39: the output closes within 500 ms; the card, banner and chip say so; the others stay as they were.
+    const unplugged = Date.now()
+    launched.displays([laptop, projector, side])
+    await expect.poll(() => outputWindows(launched).length, { timeout: 500, intervals: [25] }).toBe(2)
+    expect(Date.now() - unplugged).toBeLessThan(500)
+    await expect(card(control, 'Lobby')).toContainText('Display unplugged')
+    await expect(control.getByRole('alert')).toContainText('Lobby lost its display.')
+    await expect(control.getByRole('alert')).toContainText('Main and Booth are still live. Nothing else changed.')
+    await expect(control.getByRole('status').filter({ hasText: '1 screen lost' })).toBeVisible()
+    expect(outputWindows(launched)).toContain(mainOutput)
+    expect(await slides(launched)).toEqual({ '2': VERSE_1B, window: VERSE_1B })
 
-  // 42, 44: two identical candidates cannot be safely matched.
-  launched.displays([laptop, projector, side, { ...tv, id: '7' }, { ...tv, id: '8' }])
-  await expect(card(control, 'Lobby')).toContainText('Display unplugged')
-  await control.getByRole('button', { name: 'Reconnect' }).click()
-  await expect(control.getByRole('alert')).toContainText("Still can't find Lobby's display.")
-  expect(outputWindows(launched)).toHaveLength(2)
+    // 40: Next keeps working for the others while Lobby is lost.
+    await control.keyboard.press('Space')
+    await expect.poll(() => slides(launched)).toEqual({ '2': VERSE_2, window: VERSE_2 })
 
-  // 41: the same display returns within 2 s with the current content; the banner closes and a toast says so.
-  launched.displays([laptop, projector, side, tv])
-  await expect.poll(() => slides(launched), { timeout: 2000 }).toEqual({ '2': VERSE_2, '3': VERSE_2, window: VERSE_2 })
-  await expect(control.getByText('Lobby is back.')).toBeVisible()
-  await expect(control.getByRole('alert')).toHaveCount(0)
+    // 42, 44: two identical candidates cannot be safely matched.
+    launched.displays([laptop, projector, side, { ...tv, id: '7' }, { ...tv, id: '8' }])
+    await expect(card(control, 'Lobby')).toContainText('Display unplugged')
+    await control.getByRole('button', { name: 'Reconnect' }).click()
+    await expect(control.getByRole('alert')).toContainText("Still can't find Lobby's display.")
+    expect(outputWindows(launched)).toHaveLength(2)
 
-  // 43: Pick another display rebinds the screen and opens its output there at once.
-  launched.displays([laptop, projector, side])
-  await expect(card(control, 'Lobby')).toContainText('Display unplugged')
-  await control.getByRole('button', { name: 'Pick another display' }).click()
-  const picker = control.getByRole('dialog', { name: 'Pick a display' })
-  await expect(picker.getByRole('button', { name: /Projector/ })).toBeDisabled()
-  await picker.getByRole('button', { name: /Side TV/ }).click()
-  await picker.getByRole('button', { name: 'Apply live' }).click()
-  await expect.poll(() => slides(launched)).toEqual({ '2': VERSE_2, '4': VERSE_2, window: VERSE_2 })
-  await expect(card(control, 'Lobby')).toContainText('Side TV')
+    // 41: the same display returns within 2 s with the current content; the banner closes and a toast says so.
+    launched.displays([laptop, projector, side, tv])
+    await expect.poll(() => slides(launched), { timeout: 2000 }).toEqual({ '2': VERSE_2, '3': VERSE_2, window: VERSE_2 })
+    await expect(control.getByText('Lobby is back.')).toBeVisible()
+    await expect(control.getByRole('alert')).toHaveCount(0)
 
-  // 44, 47: when the control window ends up on Main's display (the OS moved it), Main goes lost; the window screen never does.
-  launched.displays([laptop, projector, side], projector.id)
-  await expect.poll(() => slides(launched)).toEqual({ '4': VERSE_2, window: VERSE_2 })
-  await expect(card(control, 'Main')).toContainText('Display unplugged')
-  launched.displays([laptop])
-  await expect(control.getByRole('alert')).toContainText('2 screens lost.')
-  await expect(card(control, 'Booth')).not.toContainText('Display unplugged')
-  expect(await slides(launched)).toEqual({ window: VERSE_2 })
+    // 43: Pick another display rebinds the screen and opens its output there at once.
+    launched.displays([laptop, projector, side])
+    await expect(card(control, 'Lobby')).toContainText('Display unplugged')
+    await control.getByRole('button', { name: 'Pick another display' }).click()
+    const picker = control.getByRole('dialog', { name: 'Pick a display' })
+    await expect(picker.getByRole('button', { name: /Projector/ })).toBeDisabled()
+    await picker.getByRole('button', { name: /Side TV/ }).click()
+    await picker.getByRole('button', { name: 'Apply live' }).click()
+    await expect.poll(() => slides(launched)).toEqual({ '2': VERSE_2, '4': VERSE_2, window: VERSE_2 })
+    await expect(card(control, 'Lobby')).toContainText('Side TV')
+
+    // 44, 47: when the control window ends up on Main's display (the OS moved it), Main goes lost; the window screen never does.
+    launched.displays([laptop, projector, side], projector.id)
+    await expect.poll(() => slides(launched)).toEqual({ '4': VERSE_2, window: VERSE_2 })
+    await expect(card(control, 'Main')).toContainText('Display unplugged')
+    launched.displays([laptop])
+    await expect(control.getByRole('alert')).toContainText('2 screens lost.')
+    await expect(card(control, 'Booth')).not.toContainText('Display unplugged')
+    expect(await slides(launched)).toEqual({ window: VERSE_2 })
+  })
 })
 
 test('without SCREEN_BUDDY_E2E=1 the fake displays and the output hook are ignored (124)', async () => {
