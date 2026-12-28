@@ -30,14 +30,14 @@ jobs:
       - run: npm ci
       - run: scripts/verify typecheck lint schema test
 
-  # The Electron smoke tests, headless under a virtual display, split over 2 runners. Packaging runs on the Mac Mini, not here.
+  # The Electron smoke tests, headless under a virtual display, split over 18 runners so the check takes about 5 minutes. Packaging runs on the Mac Mini, not here.
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -50,16 +50,16 @@ jobs:
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The lyric style test picks DejaVu Serif from the machine's fonts.
       - run: sudo apt-get install -y --no-install-recommends fonts-dejavu-core
-      - run: xvfb-run --auto-servernum npm run e2e -w screen-buddy -- --shard=${{ matrix.shard }}/2
+      - run: xvfb-run --auto-servernum npm run e2e -w screen-buddy -- --shard=${{ matrix.shard }}/18
 
-  # Keeps the e2e-linux name: passes only when both e2e shards passed.
+  # Keeps the e2e-linux name: passes only when every e2e shard passed.
   e2e-linux:
     needs: e2e
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Require both e2e shards to pass
+      - name: Require every e2e shard to pass
         env:
           E2E: ${{ needs.e2e.result }}
         run: |
