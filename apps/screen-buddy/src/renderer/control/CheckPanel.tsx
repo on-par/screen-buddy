@@ -1,9 +1,9 @@
 // Check service (spec 12.5): the panel, its toolbar button, and the reminder before going live. Main finds the problems
 // (src/main/check-rules.ts); this lists them and sends each one to its fix.
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
-import type { AudioView } from '../../shared/audio'
+import { SOUND_PROBLEM, type AudioView } from '../../shared/audio'
 import { blocking, FINDING_GROUPS, firstFixes, type CheckView, type Finding, type FindingGroup } from '../../shared/check-service'
-import type { Action, ActionResult } from '../../shared/model'
+import type { Action, ActionResult, StyleScope } from '../../shared/model'
 import { hint } from '../../shared/shortcuts'
 import type { ControlView } from '../../shared/view'
 import { warn } from '../../shared/warn'
@@ -20,8 +20,8 @@ const things = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'}`
 
 const Badge = ({ count }: { count: number }) => count > 0 && <span className="check-badge" data-testid="check-count">{count}</span>
 
-/** A mouse click leaves no Check control focused, so Space goes on taking cues. A key press (detail 0) keeps the focus. */
-function releaseClicked({ detail, target }: MouseEvent) {
+/** A mouse click leaves no Check or update control focused, so Space goes on taking cues. A key press (detail 0) keeps the focus. */
+export function releaseClicked({ detail, target }: MouseEvent) {
   const button = target instanceof Element ? target.closest<HTMLElement>('button') : null
   if (detail > 0 && button === document.activeElement && !button?.closest('[role="dialog"]')) button?.blur()
 }
@@ -48,9 +48,14 @@ export interface Jump {
   slideId?: string
   /** Opens the media bin: no item uses the file. */
   media?: true
+  /** Opens the Lyric style panel there. */
+  style?: StyleScope
+  /** Opens the slide's design. */
+  design?: true
 }
 
-function jumpTo({ kind, group, itemId, slideId }: Finding): Jump {
+function jumpTo({ kind, group, itemId, slideId, styleScope }: Finding): Jump {
+  if (kind === 'font_missing') return { tab: 'show', ...(itemId && { itemId }), ...(styleScope ? { style: styleScope } : { ...(slideId && { slideId }), design: true }) }
   if (kind === 'screen_missing' || (group === 'look' && !itemId)) return { tab: 'screens' }
   if (!itemId) return { tab: 'show', ...(group === 'fix' && { media: true }) }
   return slideId || kind === 'no_slides' ? { tab: 'build', itemId, ...(slideId && { slideId }) } : { tab: 'show', itemId }
@@ -159,7 +164,7 @@ function Findings({ check, view, audio, jump, toast }: PanelProps & { check: Che
       <section aria-label="Sound" className="check-sound">
         <h3>Sound</h3>
         <span className={audio?.status === 'ok' ? 'mute' : 'warn-text'}>
-          {audio?.status === 'ok' ? audio.label || 'Selected device' : 'Sound output unavailable or not selected'}
+          {audio?.status === 'ok' ? audio.label || 'Selected device' : audio?.status === 'stopped' ? SOUND_PROBLEM.stopped : 'Sound output unavailable or not selected'}
         </span>
         {audio && <ToneButton audio={audio} live={view.onAir} />}
       </section>
@@ -193,6 +198,7 @@ function Row({ finding, ...rest }: RowProps) {
         <strong>{title}</strong>
         <small className="mute">{location}</small>
         {kind === 'media_unplayable' && <small>This Mac can&apos;t play this file. Convert it to MP4, MP3 or PNG, then add it again.</small>}
+        {kind === 'font_missing' && <small>Inter shows instead. Install the font on this Mac, or choose another.</small>}
       </button>
       <span className="buttons"><Fixes finding={finding} {...rest} /></span>
     </li>
@@ -202,7 +208,7 @@ function Row({ finding, ...rest }: RowProps) {
 /** The buttons that put one finding right (spec 12.5). */
 function Fixes({ finding, view, jump, send, relink }: RowProps) {
   const [choosing, setChoosing] = useState(false)
-  const { kind, title, itemId, slideId, slideIds, screenId, path, spelling } = finding
+  const { kind, title, itemId, slideId, slideIds, screenId, path, spelling, styleScope } = finding
   const go = (label: string) => <button type="button" className="btn" onClick={() => jump(jumpTo(finding))}>{label}</button>
   switch (kind) {
     case 'misspelled': {
@@ -231,6 +237,8 @@ function Fixes({ finding, view, jump, send, relink }: RowProps) {
     case 'text_too_long':
     case 'no_slides':
       return go('Open in Build')
+    case 'font_missing':
+      return go(styleScope ? 'Open Lyric style' : 'Open design')
     case 'countdown_no_time':
       return go('Open')
     case 'unverified_lyrics':

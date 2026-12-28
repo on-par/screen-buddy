@@ -288,7 +288,7 @@ describe('sections and slots with the rest of the app', () => {
   it('Check service says nothing about an empty slot, not even its spelling', () => {
     const show = planned()
     show.ok({ type: 'add_screen', name: 'Main', target: { type: 'window' } })
-    expect(findingsOf(show.state(), { media: [], misspellings: [], tooLong: new Set() })).toEqual([])
+    expect(findingsOf(show.state(), { media: [], misspellings: [], tooLong: new Set(), missingFonts: new Set() })).toEqual([])
     expect(serviceTexts(show.state().service)).toEqual([])
     show.ok({ type: 'select_item', itemId: show.item('Opening song') }, song('Grace'))
     expect(serviceTexts(show.state().service).map((t) => t.text)).toEqual(['Grace', 'La la'])

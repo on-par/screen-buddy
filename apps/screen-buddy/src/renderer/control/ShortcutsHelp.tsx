@@ -6,6 +6,14 @@ import './shortcuts.css'
 const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && (target.isContentEditable || target.matches('input:not([type="range"]), textarea, select'))
 
+/** Opens the list, unless another panel or question is open: that comes first. */
+export function openShortcuts(): boolean {
+  if (document.querySelector('[role="dialog"], dialog[open]')) return false
+  const dialog = document.querySelector<HTMLDialogElement>('dialog.shortcuts')
+  dialog?.showModal()
+  return dialog !== null
+}
+
 /** The ? button and the list of keyboard shortcuts. A modal dialog: Esc closes it, never the show, and focus goes back. */
 export function ShortcutsHelp() {
   const ref = useRef<HTMLDialogElement>(null)
@@ -14,9 +22,7 @@ export function ShortcutsHelp() {
       if (!isHelpKey(event) || event.repeat || isTyping(event.target)) return
       const dialog = ref.current
       if (dialog?.open) dialog.close()
-      // Another open panel or question comes first.
-      else if (!document.querySelector('[role="dialog"], dialog[open]')) dialog?.showModal()
-      else return
+      else if (!openShortcuts()) return
       event.preventDefault()
     }
     window.addEventListener('keydown', onKey)

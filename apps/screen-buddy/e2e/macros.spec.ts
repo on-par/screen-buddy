@@ -71,7 +71,7 @@ test('issue 20: make a macro, preview it, run it by button and key, stop it, and
   await expect(status).toHaveCount(0)
   await button('Edit macros').click()
   await editor.getByText('Recent runs').click()
-  await expect(editor).toContainText('Automatic macros were turned off.')
+  await expect(editor).toContainText('Auto was turned off.')
   await expect(editor).toContainText('When Starting soon reaches zero')
   await control.keyboard.press('Escape')
   // A deleted target shows on the macro's button before anyone needs it.

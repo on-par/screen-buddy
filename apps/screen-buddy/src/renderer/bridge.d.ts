@@ -1,16 +1,18 @@
 import type { AssistantBridge } from '../shared/assistant'
-import type { CheckView, FitQuestion } from '../shared/check-service'
+import type { CheckView, FitQuestion, FontQuestion } from '../shared/check-service'
 import type { SpellingSettings, SpellingView, Word } from '../shared/spelling'
 import type { McpCopyField, McpStatus } from '../shared/mcp'
 import type { WatchStatus } from '../shared/watch'
 import type { AudioDevice, AudioPlan, AudioView } from '../shared/audio'
 import type { Action, ActionResult, FrameReport, Snapshot } from '../shared/model'
-import type { ControlView } from '../shared/view'
+import type { ControlView, MenuTarget } from '../shared/view'
 import type { DeckRead } from '../shared/deck'
 import type { NotesDoc } from '../shared/notes'
 import type { SongFiles } from '../shared/song-import'
 import type { Passage } from '../shared/passage'
 import type { MacroInput, MacroRehearsal } from '../shared/macro'
+import type { ScheduleRehearsal } from '../shared/schedule'
+import type { UpdateEvent } from '../shared/update'
 
 // What the preload scripts expose to the pages.
 declare global {
@@ -34,7 +36,16 @@ declare global {
       onView(listener: (view: ControlView) => void): void
     }
     menu: {
-      onOpen(listener: (what: 'media' | 'settings') => void): void
+      onOpen(listener: (what: MenuTarget) => void): void
+    }
+    /** App updates (control window). Each call answers through `onUpdate`; they do nothing outside the packaged app. */
+    updates: {
+      checkForUpdates(): Promise<void>
+      downloadUpdate(): Promise<void>
+      /** Asks first when live or with unsaved work, then installs and reopens the app. */
+      installUpdate(): Promise<void>
+      /** Returns how to stop listening. */
+      onUpdate(listener: (event: UpdateEvent) => void): () => void
     }
     /** Media and sound doors (control window). */
     media: {
@@ -52,6 +63,8 @@ declare global {
       onAudioView(listener: (view: AudioView) => void): void
       masterVolume(level: number): Promise<ActionResult>
       chooseAudio(deviceId: string): Promise<ActionResult>
+      /** Loads the audio window again after it stopped working. */
+      restartSound(): Promise<ActionResult>
     }
     /** Spelling (control window): the engine and its dictionaries are in main. */
     spelling: {
@@ -74,7 +87,8 @@ declare global {
       onView(listener: (view: CheckView) => void): void
       /** Main asks which slides are still too big at the smallest size. */
       onMeasure(listener: (question: FitQuestion) => void): void
-      measured(id: number, tooLong: boolean[]): void
+      onFonts(listener: (question: FontQuestion) => void): void
+      answered(id: number, answers: boolean[]): void
     }
     /** Notes import (control window): main reads the file and hands the notes back for review. */
     notes: {
@@ -98,12 +112,17 @@ declare global {
     scripture: { find(reference: string): Promise<Passage | string> }
     /** Macros (control window): what one would do now. Changes nothing. */
     macros: { rehearse(macro: MacroInput): Promise<MacroRehearsal | null> }
+    /** The schedule (control window): one day, or the next that has one, run on a copy of the show. Changes nothing. */
+    schedule: { rehearse(date: string | null): Promise<ScheduleRehearsal | null> }
     /** The service file (control window): ⌘S, Save as, ⌘O, ⌘N, the sample, and answers to the open question. */
     files: {
-      command(command: 'save' | 'saveAs' | 'open' | 'create' | 'sample'): Promise<void>
+      command(command: 'save' | 'saveAs' | 'retrySave' | 'open' | 'create' | 'sample'): Promise<void>
       /** Saves the service as a named template; main asks first if the name is taken. */
       saveTemplate(name: string): Promise<ActionResult>
       /** Starts a new service from a template, with the same questions as ⌘N. */
+      renameTemplate(from: string, to: string): Promise<ActionResult>
+      /** Main asks first. */
+      deleteTemplate(name: string): Promise<void>
       createFromTemplate(name: string): Promise<void>
       answer(askId: number, answer: string): Promise<void>
     }

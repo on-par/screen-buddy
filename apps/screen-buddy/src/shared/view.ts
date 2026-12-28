@@ -8,6 +8,7 @@ import type { StreamFields } from './stream'
 import type { LyricStyle } from './style'
 import type { NotesDoc } from './notes'
 import type { Macro, MacroRecord } from './macro'
+import type { Occurrence, ScheduledEvent, ScheduleRecord } from './schedule'
 
 // What the main process sends the control window: everything it renders, already worked out.
 
@@ -98,6 +99,9 @@ export interface ItemView {
   notes: string[]
 }
 
+/** What a menu item opens in the control window. */
+export type MenuTarget = 'media' | 'settings' | 'shortcuts'
+
 /** A question for the operator, shown as a dialog in the control window (13.4, 13.11, 14.6). The answer goes back by id. */
 export interface AskView {
   id: number
@@ -115,6 +119,22 @@ export interface MacroView extends Macro {
   triggerProblem?: string
 }
 
+/** A scheduled action as the control window lists it. */
+export interface ScheduledView extends ScheduledEvent {
+  /** What it runs, in words. */
+  name: string
+  /** "Sundays at 8:30 AM". */
+  when: string
+  /** The next time it comes up, skipped or not; null when it never will again. */
+  next: (Occurrence & { skipped: boolean }) | null
+  /** When `next` is skipped: the time after it that is not. */
+  following: number | null
+  /** Why it can't run as things are. */
+  problem?: string
+  /** What another scheduled action does to it. */
+  conflict?: string
+}
+
 /** One file in the media bin. `used`: something in the service shows or plays it. */
 export interface MediaView extends BinMedia {
   used: boolean
@@ -124,10 +144,14 @@ export interface ControlView {
   macros: MacroView[]
   /** The macro waiting to go on, and its next step. */
   macroRun: { macroId: string; name: string; resumeAt: number; next: string } | null
-  /** Whether macros may start by themselves. */
+  /** Auto: whether macros and scheduled actions may start by themselves. */
   macrosArmed: boolean
   /** The latest runs, newest first. */
   macroLog: MacroRecord[]
+  /** Scheduled actions, soonest first. */
+  schedule: ScheduledView[]
+  /** How the latest ones went, newest first. */
+  scheduleLog: ScheduleRecord[]
   /** Every media file the service has: its bin, then files used without being in the bin, except PDF deck pages. */
   media: MediaView[]
   ask: AskView | null
@@ -167,7 +191,8 @@ export interface ControlView {
   stageMessage: { text: string; to: string; until: number | null } | null
   lostChip: string | null
   banner: { screenId: string; title: string; detail: string } | null
-  notice: { id: number; text: string; undo?: boolean } | null
+  /** `undo` offers Undo with it, `saveFailed` Try again and Save As. */
+  notice: { id: number; text: string; undo?: boolean; saveFailed?: true } | null
   /** Lower thirds saved on this Mac, ready to show. */
   lowerThirds: SavedLowerThird[]
   /** The looks saved on this Mac for slides (issue 18). */

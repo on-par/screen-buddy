@@ -310,6 +310,9 @@ canvas[role='img'] { display: block; width: 100%; height: 100%; }
 .service-column .clears .btn { flex: 1; padding: 0 6px; font-size: 12px; }
 .library-results { max-height: 45vh; overflow: auto; }
 .library-results .row { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.library-results .template { display: flex; flex-flow: row wrap; align-items: center; gap: 4px; padding: 2px; }
+.library-results .template .row { flex: 1; width: auto; }
+.library-results .template input { flex: 1 1 100%; min-width: 0; }
 .library-results .row small { display: block; margin-top: 4px; }
 .song-scope { color: var(--color-text); border-radius: var(--radius-panel); padding: 22px; width: 500px; background: var(--color-raised); }
 .song-scope::backdrop { background: rgba(0,0,0,.55); }

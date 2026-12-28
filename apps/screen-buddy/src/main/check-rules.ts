@@ -1,6 +1,7 @@
 // The Check service rules (spec 12.5): pure, from the show and what was learned about its words, media and slide sizes.
 import type { Finding, MediaCheck } from '../shared/check-service'
-import type { LayerKind } from '../shared/model'
+import { textOf } from '../shared/design'
+import type { Item, LayerKind, Slide, StyleScope } from '../shared/model'
 import { cuesOf } from './cues'
 import { statusOf, type ShowState } from './show'
 import { layersFor } from './snapshot'
@@ -20,6 +21,44 @@ export interface Learned {
   misspellings: Misspelling[]
   /** Ids of slides whose text is still too big at the smallest size. */
   tooLong: ReadonlySet<string>
+  /** Font families that are not on this Mac. */
+  missingFonts: ReadonlySet<string>
+}
+
+/** A font the slides are drawn with, and what names it: a lyric style, or the designs of one item's slides. */
+export interface FontUse {
+  family: string
+  styleScope?: StyleScope
+  item?: Extract<Item, { sections: unknown }>
+  /** The designed slides that use it. */
+  slides?: { slide: Slide; location: string }[]
+}
+
+/** The fonts behind the words on the slides. A style no slide takes its font from has nothing to fix. */
+export function fontsUsed({ service, appStyle }: Pick<ShowState, 'service' | 'appStyle'>): FontUse[] {
+  const uses = new Map<string, FontUse>()
+  for (const item of service.items) {
+    if (item.kind !== 'song' && item.kind !== 'text') continue
+    for (const section of item.sections) {
+      for (const [n, slide] of section.slides.entries()) {
+        const { lines } = slide.content
+        for (const element of slide.design?.elements ?? []) {
+          if (element.kind !== 'text' || !textOf(element, lines).length) continue
+          const { family } = element.style.font
+          const key = `design:${item.id}:${family}`
+          const use = uses.get(key) ?? { family, item, slides: [] }
+          if (!use.slides?.some((s) => s.slide === slide)) use.slides?.push({ slide, location: `${item.title} · ${section.name} · slide ${n + 1}` })
+          uses.set(key, use)
+        }
+        if (slide.design || lines.every((line) => !line.trim())) continue
+        const own = item.kind === 'song' ? item.style?.font : undefined
+        if (own) uses.set(`item:${item.id}`, { family: own.family, styleScope: 'item', item })
+        else if (service.style?.font) uses.set('service', { family: service.style.font.family, styleScope: 'service' })
+        else if (appStyle.font) uses.set('app', { family: appStyle.font.family, styleScope: 'app' })
+      }
+    }
+  }
+  return [...uses.values()]
 }
 
 const LAYER_NAMES: Record<LayerKind, string> = { background: 'Background', slide: 'Slide', lowerThird: 'Lower third', overlay: 'Overlay' }
@@ -55,6 +94,21 @@ function itemFindings(state: ShowState, tooLong: ReadonlySet<string>): Finding[]
       }
     }
     return found
+  })
+}
+
+function fontFindings(state: ShowState, missing: ReadonlySet<string>): Finding[] {
+  return fontsUsed(state).filter(({ family }) => missing.has(family)).map(({ family, styleScope, item, slides = [] }) => {
+    const base = { group: 'fix' as const, kind: 'font_missing' as const, title: `Font not on this Mac: ${family}`, ...(item && { itemId: item.id }) }
+    const [first] = slides
+    if (!first) {
+      const place = styleScope === 'app' ? 'All songs' : styleScope === 'service' ? 'This service' : item?.title
+      return { ...base, id: `font_missing:${styleScope}:${item?.id ?? ''}`, location: `${place} · lyric style`, ...(styleScope && { styleScope }) }
+    }
+    return {
+      ...base, id: `font_missing:design:${item?.id}:${family}`, slideId: first.slide.id,
+      location: slides.length === 1 ? first.location : `${item?.title} · ${slides.length} designed slides`,
+    }
   })
 }
 
@@ -104,9 +158,10 @@ function routingFindings({ screens, service }: ShowState): Finding[] {
 }
 
 /** Every finding, in panel order: Needs a fix, Spelling, Worth a look; each in service order. */
-export const findingsOf = (state: ShowState, { media, misspellings, tooLong }: Learned): Finding[] => [
+export const findingsOf = (state: ShowState, { media, misspellings, tooLong, missingFonts }: Learned): Finding[] => [
   ...mediaFindings(media),
   ...itemFindings(state, tooLong),
+  ...fontFindings(state, missingFonts),
   ...screenFindings(state),
   ...spellingFindings(misspellings),
   ...unverifiedFindings(state),

@@ -1,0 +1,4 @@
+{
+  "extends": "../apps/screen-buddy/tsconfig.node.json",
+  "include": ["*.mjs"]
+}

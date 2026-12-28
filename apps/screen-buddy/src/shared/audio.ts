@@ -13,7 +13,15 @@ export interface AudioChoice {
   label: string
 }
 
-export type AudioStatus = 'none' | 'ok' | 'missing'
+/** `missing`: the chosen device is gone. `stopped`: the audio window died too often, and waits for Restart sound. */
+export type AudioStatus = 'none' | 'ok' | 'missing' | 'stopped'
+
+/** What is wrong with the sound, in the words every part of the control window uses. */
+export const SOUND_PROBLEM: Record<Exclude<AudioStatus, 'ok'>, string> = {
+  none: 'Choose a sound output',
+  missing: 'Sound output not found',
+  stopped: 'Sound stopped working',
+}
 
 export const isOutputId = (id: unknown): id is string =>
   typeof id === 'string' && id.length > 0 && id !== 'default' && id !== 'communications'

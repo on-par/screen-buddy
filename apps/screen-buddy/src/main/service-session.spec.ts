@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -33,6 +33,23 @@ function launch(data: string, recent: string[] = []) {
 
 const templateFile = (data: string, name: string) => join(data, 'templates', `${name}.screenbuddy`)
 const recoveryFile = (data: string) => join(data, 'recovery', 'session.json')
+
+/** A crash with unsaved work, and a damaged saved service. The operator declines the restore; the service then can't be opened. */
+const damaged = () => {
+  const data = folder()
+  const saved = join(folder(), 'Sunday.screenbuddy')
+  const first = launch(data)
+  first.ok(SONG)
+  first.session.save(saved)
+  first.ok({ type: 'rename_item', itemId: 'song-1', title: 'Grace (new)' })
+  vi.advanceTimersByTime(RECOVERY_DELAY_MS)
+  writeFileSync(saved, '{broken')
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const again = launch(data, [saved])
+  again.answer('discard')
+  warn.mockRestore()
+  return { ...again, data, saved }
+}
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -93,6 +110,76 @@ describe('recovery (13.11, AC 49)', () => {
     expect(again.session.title()).toBe('Sunday')
   })
 
+  describe('the saved service is damaged after a crash', () => {
+    it('offers the last autosave, which opens as unsaved work of that service', () => {
+      const { show, answer, titles, session, data, saved } = damaged()
+      expect(show.view().ask).toMatchObject({
+        title: "This service can't be opened.",
+        answers: [{ id: 'ok', label: 'OK' }, { id: 'autosave', label: 'Open last autosave' }],
+      })
+      vi.advanceTimersByTime(10_000)
+      expect(existsSync(recoveryFile(data))).toBe(true)
+      answer('autosave')
+      expect([show.view().ask, titles(), session.title()]).toEqual([null, ['Grace (new)'], 'Sunday •'])
+      expect(session.save()).toBe(true)
+      expect(readFileSync(saved, 'utf8')).toContain('Grace (new)')
+    })
+
+    it('quitting before the answer keeps the autosave for the next launch', () => {
+      const { session, data, saved } = damaged()
+      session.ended()
+      expect(launch(data, [saved]).show.view().ask?.title).toBe('Restore last session?')
+    })
+
+    it('OK leaves the service file alone and sets the autosave aside', () => {
+      const { answer, titles, data, saved } = damaged()
+      answer('ok')
+      expect(titles()).toEqual([])
+      expect([existsSync(recoveryFile(data)), readFileSync(saved, 'utf8')]).toEqual([false, '{broken'])
+      expect(readFileSync(recoveryFile(data) + '.bad', 'utf8')).toContain('Grace (new)')
+    })
+  })
+
+  it('declining the restore while the saved file is missing says so, and offers the last autosave', () => {
+    const data = folder()
+    const drive = folder()
+    const saved = join(drive, 'Sunday.screenbuddy')
+    const first = launch(data)
+    first.ok(SONG)
+    first.session.save(saved)
+    first.ok({ type: 'rename_item', itemId: 'song-1', title: 'Grace (new)' })
+    vi.advanceTimersByTime(RECOVERY_DELAY_MS)
+    renameSync(drive, `${drive}-unplugged`)
+
+    const again = launch(data, [saved])
+    again.answer('discard')
+    expect(again.show.view().ask).toMatchObject({
+      title: 'Sunday was not found.',
+      detail: `It is not at ${saved}. If it is on another drive, connect that drive and open it again. Screen Buddy still has the work you had not saved.`,
+      answers: [{ id: 'ok', label: 'OK' }, { id: 'autosave', label: 'Open last autosave' }],
+    })
+    again.answer('autosave')
+    expect([again.titles(), again.session.title()]).toEqual([['Grace (new)'], 'Sunday •'])
+    renameSync(`${drive}-unplugged`, drive)
+    expect(again.session.save()).toBe(true)
+    expect(readFileSync(saved, 'utf8')).toContain('Grace (new)')
+  })
+
+  it("declining work that belongs to another service drops it, even when the last service can't be opened", () => {
+    const data = folder()
+    const first = launch(data)
+    first.ok(SONG)
+    vi.advanceTimersByTime(RECOVERY_DELAY_MS)
+    const broken = join(folder(), 'Broken.screenbuddy')
+    writeFileSync(broken, '{broken')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const again = launch(data, [broken])
+    again.answer('discard')
+    expect(again.show.view().ask?.answers.map((a) => a.id)).toEqual(['ok'])
+    expect(existsSync(recoveryFile(data))).toBe(false)
+    warn.mockRestore()
+  })
+
   it('restored work belongs to its own file: ⌘S writes there, not to the recovery file', () => {
     const data = folder()
     const saved = join(folder(), 'Sunday.screenbuddy')
@@ -109,6 +196,52 @@ describe('recovery (13.11, AC 49)', () => {
     expect(readFileSync(saved, 'utf8')).toContain('Grace (new)')
     expect(readFileSync(saved, 'utf8')).not.toContain('recoveryFor')
     expect(existsSync(recoveryFile(data))).toBe(false)
+  })
+
+  it('quitting with the question still open keeps the work, and the next launch asks again', () => {
+    const data = folder()
+    const first = launch(data)
+    first.ok(SONG)
+    vi.advanceTimersByTime(RECOVERY_DELAY_MS)
+
+    const unanswered = launch(data)
+    expect(unanswered.session.mayQuit()).toBe(true)
+    unanswered.session.ended()
+
+    const again = launch(data)
+    expect(again.show.view().ask?.title).toBe('Restore last session?')
+    again.answer('restore')
+    expect(again.titles()).toEqual(['Grace'])
+  })
+
+  it('another question only delays the one about the last session', () => {
+    const data = folder()
+    const first = launch(data)
+    first.ok(SONG)
+    vi.advanceTimersByTime(RECOVERY_DELAY_MS)
+
+    const again = launch(data)
+    again.ok({ type: 'add_countdown', title: 'Start', seconds: 300 })
+    expect(again.session.mayQuit()).toBe(false)
+    again.answer('stay')
+    expect(again.show.view().ask?.title).toBe('Restore last session?')
+    expect(again.session.mayQuit()).toBe(false)
+    again.answer('quit')
+    expect(again.quit).toHaveBeenCalledOnce()
+    again.session.ended()
+    expect(readFileSync(recoveryFile(data), 'utf8')).toContain('"Grace"')
+  })
+
+  it('work that could not be restored is set aside, not deleted', () => {
+    const data = folder()
+    const first = launch(data)
+    first.ok(SONG)
+    vi.advanceTimersByTime(RECOVERY_DELAY_MS)
+    const again = launch(data)
+    again.ok({ type: 'add_screen', name: 'Main', target: { type: 'window' } }, { type: 'go_live' })
+    again.answer('restore')
+    expect(again.titles()).toEqual([])
+    expect(readFileSync(recoveryFile(data) + '.bad', 'utf8')).toContain('"Grace"')
   })
 
   it('a clean quit, or a save with no later changes, leaves no recovery file', () => {
@@ -193,6 +326,34 @@ describe('saving and opening (13.11, 14.6)', () => {
     expect(session.title()).toBe('Untitled service •')
     expect(warn).toHaveBeenCalledWith('[screen-buddy] service-save failed code=EACCES')
     chmodSync(dir, 0o700)
+    warn.mockRestore()
+  })
+
+  it('Try again saves to the place that failed, and never writes another service there', () => {
+    const dir = folder()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { session, show, ok, answer } = launch(folder())
+    ok(SONG)
+    expect(session.retrySave()).toBe(false) // no place yet: main asks where
+    const path = join(dir, 'Sunday.screenbuddy')
+    chmodSync(dir, 0o500)
+    session.save(path)
+    const id = show.view().notice?.id
+    expect(show.view().notice).toMatchObject({ saveFailed: true })
+    expect(session.retrySave()).toBe(true)
+    expect(show.view().notice?.id).not.toBe(id) // said again
+    chmodSync(dir, 0o700)
+    expect(session.retrySave()).toBe(true)
+    expect([session.title(), readFileSync(path, 'utf8').includes('Amazing grace')]).toEqual(['Sunday', true])
+
+    chmodSync(dir, 0o500)
+    ok({ type: 'add_countdown', title: 'Start', seconds: 300 })
+    session.save()
+    session.create()
+    answer('discard')
+    chmodSync(dir, 0o700)
+    expect(session.retrySave()).toBe(false)
+    expect(readFileSync(path, 'utf8')).toContain('Amazing grace')
     warn.mockRestore()
   })
 
@@ -434,6 +595,60 @@ describe('service templates', () => {
     expect(session.saveTemplate('a'.repeat(80))).toEqual({ ok: true })
   })
 
+  it('a template takes another name, and a new service from it has that name', () => {
+    const data = folder()
+    const { session, show, ok, titles } = launch(data)
+    ok(SONG)
+    session.saveTemplate('Youth')
+    session.save(join(folder(), 'a.screenbuddy'))
+    expect(session.renameTemplate('Youth', ' Friday night ')).toEqual({ ok: true })
+    expect(show.view().templates).toEqual(['Friday night'])
+    session.createFromTemplate('Friday night')
+    expect([titles(), session.title()]).toEqual([['Grace'], 'Friday night'])
+    // Only the case changes: still the same template.
+    expect(session.renameTemplate('Friday night', 'Friday Night')).toEqual({ ok: true })
+    expect(launch(data).show.view().templates).toEqual(['Friday Night'])
+  })
+
+  it('refuses a new name that is taken, cannot be a file name, or is for a template that is gone', () => {
+    const data = folder()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { session, show } = launch(data)
+    session.saveTemplate('Youth')
+    session.saveTemplate('Sunday')
+    const sunday = readFileSync(templateFile(data, 'Sunday'), 'utf8')
+    expect(session.renameTemplate('Youth', 'sunday')).toEqual({ ok: false, error: 'There is already a template named Sunday.' })
+    expect(session.renameTemplate('Youth', '../Youth')).toMatchObject({ ok: false })
+    expect(session.renameTemplate('Youth', ' ')).toEqual({ ok: false, error: 'Name the template.' })
+    expect(session.renameTemplate('../Youth', 'Other')).toEqual({ ok: false, error: 'That template is gone.' })
+    expect([show.view().templates, readFileSync(templateFile(data, 'Sunday'), 'utf8')]).toEqual([['Sunday', 'Youth'], sunday])
+    chmodSync(join(data, 'templates'), 0o500)
+    expect(session.renameTemplate('Youth', 'Other')).toEqual({ ok: false, error: "Couldn't rename the template." })
+    session.deleteTemplate('Youth')
+    session.answer(Number(show.view().ask?.id), 'delete')
+    expect(show.view().notice?.text).toBe("Couldn't delete the template.")
+    chmodSync(join(data, 'templates'), 0o700)
+    expect(show.view().templates).toEqual(['Sunday', 'Youth'])
+    warn.mockRestore()
+  })
+
+  it('deleting a template asks first, and leaves the open service alone', () => {
+    const data = folder()
+    const { session, show, ok, answer, titles } = launch(data)
+    ok(SONG)
+    session.saveTemplate('Youth')
+    session.deleteTemplate('Youth')
+    expect(show.view().ask).toMatchObject({ title: 'Delete the template Youth?', answers: [{ id: 'stay', label: 'Cancel' }, { id: 'delete', label: 'Delete', tone: 'destructive' }] })
+    answer('stay')
+    expect([existsSync(templateFile(data, 'Youth')), show.view().templates]).toEqual([true, ['Youth']])
+    session.deleteTemplate('Youth')
+    answer('delete')
+    expect([existsSync(templateFile(data, 'Youth')), show.view().templates, show.view().notice?.text]).toEqual([false, [], 'Deleted template Youth.'])
+    expect(titles()).toEqual(['Grace'])
+    session.deleteTemplate('../../elsewhere')
+    expect([show.view().ask, show.view().notice?.text]).toEqual([null, 'That template is gone.'])
+  })
+
   it('a template that cannot be written says so, both when new and when replacing', () => {
     const data = folder()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -503,5 +718,26 @@ describe('quitting (13.4)', () => {
     expect(quit).not.toHaveBeenCalled()
     answer('quit')
     expect(quit).toHaveBeenCalledOnce()
+  })
+
+  it("an update's restart asks the same question, and Quit restarts instead", () => {
+    const { session, show, ok, quit, answer } = launch(folder())
+    const restart = vi.fn<() => void>()
+    ok({ type: 'add_screen', name: 'Main', target: { type: 'window' } }, { type: 'go_live' })
+    expect(session.mayQuit(restart)).toBe(false)
+    answer('quit')
+    expect([restart.mock.calls.length, quit.mock.calls.length, show.view().onAir]).toEqual([1, 0, false])
+    expect(session.mayQuit()).toBe(true)
+  })
+
+  it('Stay drops the restart: quitting later only quits', () => {
+    const { session, ok, quit, answer } = launch(folder())
+    const restart = vi.fn<() => void>()
+    ok(SONG)
+    expect(session.mayQuit(restart)).toBe(false)
+    answer('stay')
+    expect(session.mayQuit()).toBe(false)
+    answer('quit')
+    expect([restart.mock.calls.length, quit.mock.calls.length]).toEqual([0, 1])
   })
 })

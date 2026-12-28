@@ -39,7 +39,7 @@ export interface Launched {
 }
 
 /** The hidden audio window may open first, and a window's URL is set only once its page loads: look until the control page is there. */
-async function controlWindow(app: ElectronApplication): Promise<Page> {
+export async function controlWindow(app: ElectronApplication): Promise<Page> {
   for (let tries = 0; tries < 300; tries++) {
     const control = app.windows().find((page) => page.url().includes('/control/'))
     if (control) return control
@@ -47,6 +47,12 @@ async function controlWindow(app: ElectronApplication): Promise<Page> {
   }
   throw new Error('The control window did not open.')
 }
+
+/** Every app still open. One left when the tests end (a test that never closed it) is killed, so it cannot slow the next run. */
+const running = new Set<ElectronApplication>()
+process.on('exit', () => {
+  for (const app of running) app.process().kill('SIGKILL')
+})
 
 function emptyProfile(): string {
   const dir = mkdtempSync(join(tmpdir(), 'screen-buddy-data-'))
@@ -63,22 +69,33 @@ export async function launch(
   const file = join(mkdtempSync(join(tmpdir(), 'screen-buddy-e2e-')), 'displays.json')
   const displays = (list: FakeDisplay[], operatorId = laptop.id) => writeFileSync(file, JSON.stringify({ displays: list, operatorId }))
   displays(initial)
-  const app = await electron.launch({
+  // Headless unless E2E_HEADED=1: windows open and draw but never show or take focus. CI runs headed.
+  const options = {
     args: [`--user-data-dir=${userData}`, resolve(import.meta.dirname, '..')],
-    // Headless unless E2E_HEADED=1: windows open and draw but never show or take focus. CI runs headed.
     env: { ...process.env, SCREEN_BUDDY_FAKE_DISPLAYS: file, SCREEN_BUDDY_HEADLESS: process.env['E2E_HEADED'] === '1' ? '0' : '1', ...env },
-  })
+    timeout: 45_000,
+  }
+  // The app starts in a second or two. On a busy machine a start can stall for minutes, and the next one is quick: try again.
+  const app = await electron.launch(options).catch(() => electron.launch(options)).catch(() => electron.launch(options))
   let closed = false
+  running.add(app)
   app.on('close', () => {
     closed = true
+    running.delete(app)
   })
   // Headless runs log an uncaught main-process error instead of showing a dialog; a test must not leave one.
   const uncaught: string[] = []
   app.process().stderr?.on('data', (chunk: Buffer) => {
-    for (const line of chunk.toString().split('\n')) if (line.includes('main-uncaught')) uncaught.push(line)
+    for (const line of chunk.toString().split('\n')) if (/main-(uncaught|rejection)/.test(line)) uncaught.push(line)
   })
-  const control = await controlWindow(app)
-  await control.getByRole('heading', { name: 'Layers' }).waitFor()
+  // A launch that fails leaves no app behind: nothing would close it, and it would slow every test after it.
+  const control = await controlWindow(app).then(async (page) => {
+    await page.getByRole('heading', { name: 'Layers' }).waitFor()
+    return page
+  }).catch((error: unknown) => {
+    app.process().kill('SIGKILL')
+    throw error
+  })
   return {
     app,
     userData,
@@ -92,9 +109,12 @@ export async function launch(
       }),
     close: async () => {
       if (!closed) {
-        await Promise.all([app.waitForEvent('close'), app.evaluate(({ app: electronApp }) => {
+        // An app that does not answer is killed, so a stuck one never outlives its test.
+        const asked = Promise.all([app.waitForEvent('close'), app.evaluate(({ app: electronApp }) => {
           setTimeout(() => electronApp.exit(0), 10)
-        })])
+        })]).catch(() => undefined)
+        const stuck = new Promise<'stuck'>((done) => setTimeout(() => done('stuck'), 10_000))
+        if ((await Promise.race([asked, stuck])) === 'stuck') app.process().kill('SIGKILL')
       }
       if (uncaught.length) throw new Error(`The main process threw: ${uncaught.join(' | ')}`)
     },
@@ -138,4 +158,18 @@ export async function slides(launched: Launched): Promise<Record<string, string>
   return Object.fromEntries(
     outputs.map((o) => [o.displayId ?? 'window', o.frame?.layers.find((l) => l.kind === 'slide')?.text ?? '-']),
   )
+}
+
+/** A quiet mono tone, written at run time: no media files live in the repo. */
+export function wav(seconds: number): Buffer {
+  const rate = 8000
+  const samples = rate * seconds
+  const file = Buffer.alloc(44 + samples * 2)
+  file.write('RIFF    WAVEfmt ')
+  file.writeUInt32LE(file.length - 8, 4)
+  for (const [at, value] of [[16, 16], [24, rate], [28, rate * 2], [40, samples * 2]] as const) file.writeUInt32LE(value, at)
+  for (const [at, value] of [[20, 1], [22, 1], [32, 2], [34, 16]] as const) file.writeUInt16LE(value, at)
+  file.write('data', 36)
+  for (let i = 0; i < samples; i++) file.writeInt16LE(Math.round(1000 * Math.sin(i / 3)), 44 + i * 2)
+  return file
 }

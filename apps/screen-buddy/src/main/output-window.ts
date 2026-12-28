@@ -77,6 +77,11 @@ export function outputWindows(small: boolean, headless = false): OutputWindows &
         win.setAlwaysOnTop(true, 'screen-saver')
       }
       const id = win.webContents.id
+      const forget = () => {
+        reports.delete(id)
+        capturing.get(id)?.done(null)
+        capturing.delete(id)
+      }
       reports.set(id, { screenId: placement.screenId, displayId: placement.displayId, bounds: placement.bounds, frame: null })
       let latest: Snapshot | null = null
       let loaded = false
@@ -92,11 +97,13 @@ export function outputWindows(small: boolean, headless = false): OutputWindows &
         notify('ready')
       })
       win.webContents.once('did-fail-load', () => notify('failed'))
-      win.webContents.once('render-process-gone', () => notify('failed'))
+      // The window stays, with its black background, until the show closes it.
+      win.webContents.once('render-process-gone', () => {
+        forget()
+        notify('crashed')
+      })
       win.once('closed', () => {
-        reports.delete(id)
-        capturing.get(id)?.done(null)
-        capturing.delete(id)
+        forget()
         notify('closed')
       })
       loadPage(win, 'output', `screen=${placement.screenId}&display=${placement.displayId ?? 'window'}`)

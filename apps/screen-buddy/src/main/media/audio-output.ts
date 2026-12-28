@@ -1,6 +1,6 @@
 // Sound (A4, Beckett G10, G11, Q-Y): the saved output device, its state as devices come and go, and what the one
 // hidden audio window plays. Devices come through a port (like the display port) so this is tested with a fake.
-import { validVolume, audioRoute, resolveDevice, type AudioChoice, type AudioCue, type AudioDevice, type AudioView } from '../../shared/audio'
+import { validVolume, audioRoute, SOUND_PROBLEM, resolveDevice, type AudioChoice, type AudioCue, type AudioDevice, type AudioStatus, type AudioView } from '../../shared/audio'
 import { mediaUrl } from '../../shared/media'
 import type { ActionResult } from '../../shared/model'
 import type { ShowState } from '../show'
@@ -9,6 +9,8 @@ import { clockOf } from './media-show'
 /** The Mac's sound outputs, as the audio window reports them. */
 export interface AudioOutputPort {
   list(): AudioDevice[]
+  /** The audio window died and nothing brings it back but Restart sound. */
+  stopped(): boolean
   /** Calls `listener` when the list changes (plug, unplug, sleep). Returns an unsubscribe. */
   onChange(listener: () => void): () => void
 }
@@ -44,7 +46,8 @@ export interface Audio {
 
 export function runAudio(port: AudioOutputPort, store: ChoiceStore): Audio {
   let choice = store.load()
-  let status = audioRoute(choice, port.list()).status
+  const statusNow = (): AudioStatus => (port.stopped() ? 'stopped' : audioRoute(choice, port.list()).status)
+  let status = statusNow()
   let notice: AudioView['notice'] = null
   const listeners = new Set<() => void>()
   const changed = () => {
@@ -55,8 +58,10 @@ export function runAudio(port: AudioOutputPort, store: ChoiceStore): Audio {
   }
 
   const unsubscribe = port.onChange(() => {
-    const next = audioRoute(choice, port.list()).status
-    if (status === 'ok' && next === 'missing') say('Sound output not found. Sound is off.')
+    const next = statusNow()
+    if (status !== 'stopped' && next === 'stopped') say(`${SOUND_PROBLEM.stopped}.`)
+    if ((status === 'ok' || status === 'stopped') && next === 'missing') say(`${SOUND_PROBLEM.missing}. Sound is off.`)
+    if (status === 'stopped' && next === 'ok') say('Sound is on again.')
     if (status === 'missing' && next === 'ok') say(`Sound output found. ${choice?.label ?? ''}. Sound is on again.`)
     status = next
     changed()

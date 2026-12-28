@@ -26,7 +26,7 @@ function setUp() {
     /** The first line of each slide still waiting for review, by song. */
     waiting: () => show.state().service.items.flatMap((i) => (i.kind === 'song' ? marked(i) : [])),
     waitingInLibrary: () => show.state().library.flatMap(marked),
-    findings: () => findingsOf(show.state(), { media: [], misspellings: [], tooLong: new Set() }).filter((f) => f.kind === 'unverified_lyrics'),
+    findings: () => findingsOf(show.state(), { media: [], misspellings: [], tooLong: new Set(), missingFonts: new Set() }).filter((f) => f.kind === 'unverified_lyrics'),
   }
 }
 

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fadeLevel, type AudioView } from '../../shared/audio'
+import { fadeLevel, SOUND_PROBLEM, type AudioView } from '../../shared/audio'
 import { clockText, positionAt } from '../../shared/media'
 import type { MusicView } from '../../shared/view'
 import { act, Popover, useNow } from './parts'
@@ -25,7 +25,7 @@ export function MusicBar({ music, audio }: { music: MusicView | null; audio: Aud
   const position = positionAt(clock, duration, now)
   const fading = fadeAt !== undefined
   const problem = audio?.musicError ? 'This file can’t be played.'
-    : audio && audio.status !== 'ok' ? (audio.status === 'missing' ? 'Sound output not found.' : 'Choose a sound output to hear music.') : null
+    : audio && audio.status !== 'ok' ? (audio.status === 'none' ? 'Choose a sound output to hear music.' : `${SOUND_PROBLEM[audio.status]}.`) : null
   const state = queued ? 'Starts when you go live' : fading ? `Fading out · ${Math.round(fadeLevel(fadeAt, now) * 100)}%` : sound ? 'Playing · repeats' : 'Muted'
   const percent = Math.round(volume * 100)
   return (

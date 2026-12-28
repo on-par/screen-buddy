@@ -7,7 +7,7 @@ import type { Action, DisplayInfo } from '../shared/model'
 import { AMAZING_GRACE } from './amazing-grace.fixture'
 import { FakeDisplays } from './fake-displays'
 import { runShow } from './outputs'
-import { fileText, parseFile } from './service-file'
+import { fileInArgs, fileText, parseFile } from './service-file'
 import { readServiceFile } from './service-session'
 import { emptyService } from './songs'
 
@@ -219,4 +219,12 @@ describe('the .screenbuddy file (Q-G, 16 rule 8)', () => {
     expect(service).toMatchObject({ transition: { kind: 'fade', seconds: 0.4 } })
     expect(parseFile(text.replaceAll(`"itemId": "${itemId}"`, '"itemId": "gone"'), path)).toMatchObject({ code: 'BAD_LAYERS' })
   })
+})
+
+it.each([
+  [['/app/Screen Buddy', '--flag', '/Users/av/Sunday.screenbuddy'], '/Users/av/Sunday.screenbuddy'],
+  [['/app/Screen Buddy', 'services/Easter.screenbuddypack'], '/Users/av/services/Easter.screenbuddypack'],
+  [['/app/Screen Buddy', '--user-data-dir=/tmp/x.screenbuddy', 'notes.txt'], undefined],
+])('finds the file a launch was given: %j', (args, path) => {
+  expect(fileInArgs(args, '/Users/av')).toBe(path)
 })

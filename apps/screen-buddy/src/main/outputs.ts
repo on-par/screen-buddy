@@ -9,9 +9,12 @@ import { stepCue } from './cues'
 import { startItemId } from './groups'
 import { endOfCue } from './media/media-show'
 import { isMacroInput, type MacroRehearsal } from '../shared/macro'
+import type { ScheduleRehearsal } from '../shared/schedule'
+import { nextDueAt, ScheduleDue, scheduleWaits } from './schedule'
 import { MacroDue, MediaEnded, TimerFinished } from './macros'
 import type { DisplayProvider } from './displays'
-import { apply, HideLowerThird, initialState, rehearseMacro, statusOf, syncWorld, withNotice, type OpenFile, type ShowState, type World } from './show'
+import { apply, HideLowerThird, initialState, rehearseMacro, rehearseSchedule, statusOf, syncWorld, withNotice, type OpenFile, type ShowState, type World } from './show'
+import { retry } from './retry'
 import { snapshotOf } from './snapshot'
 import { screenSnapshot } from './stage'
 import { withHold } from './hold'
@@ -34,7 +37,8 @@ export interface OutputWindow {
 }
 
 export interface OutputWindows {
-  open(placement: Placement, notify: (event: 'ready' | 'closed' | 'failed') => void): OutputWindow
+  /** `crashed`: its page died, and a new window may well work. `failed`: the page did not load. */
+  open(placement: Placement, notify: (event: 'ready' | 'closed' | 'failed' | 'crashed') => void): OutputWindow
 }
 
 /** The control window, as far as the show needs it: where it is, and putting it back. A BrowserWindow fits. */
@@ -52,21 +56,25 @@ export interface Show {
   state(): ShowState
   /** What a macro, saved or not, would do now, without doing it. Null when it is not a macro. */
   rehearse(macro: unknown): MacroRehearsal | null
+  /** One day's schedule (null: the next day that has one) on a copy of the show, by a clock of its own. */
+  rehearseDay(date: string | null): ScheduleRehearsal
   /**
    * Call on the control window's 'moved' event. A drag onto a live output's display snaps the window back
    * to where it last was; any other move makes its new display the operator display.
    */
   controlMoved(): void
   /**
-   * File bookkeeping only, never show content: which file the service belongs to, the recent list, the templates, the logo kept
-   * from last time, the question the control window asks and a toast about saving (service-session.ts). Content changes go through `act`.
+   * File bookkeeping only, never show content: which file the service belongs to, the recent list, the templates, the logo and
+   * the schedule's history kept from last time, the question the control window asks and a toast about saving (service-session.ts). Content changes go through `act`.
    */
-  setFile(patch: Partial<Pick<ShowState, 'file' | 'recent' | 'templates' | 'ask' | 'notice' | 'logo'>>): void
+  setFile(patch: Partial<Pick<ShowState, 'file' | 'recent' | 'templates' | 'ask' | 'notice' | 'logo' | 'scheduleLog'>>): void
   /** Calls `listener` after every change. Returns an unsubscribe. */
   onChange(listener: () => void): () => void
   stop(): void
 }
 
+/** How soon a clock that jumped, or a Mac that woke, is noticed. */
+const SCHEDULE_LOOK_MS = 5000
 const WINDOWED = { width: 960, height: 540 }
 
 /** A "Window on this Mac" screen: a centred window on the operator's display. */
@@ -79,11 +87,11 @@ function windowBounds(world: World): Rect {
   }
 }
 
-/** One placement per screen that is live: on its display, or as a window. */
+/** One placement per screen that is live, or would be if its window worked: on its display, or as a window. */
 function placements(state: ShowState): Placement[] {
   return state.screens.flatMap((screen): Placement[] => {
     const status = statusOf(screen, state)
-    if (status !== 'live' && status !== 'opening') return []
+    if (status !== 'live' && status !== 'opening' && status !== 'error') return []
     if (screen.target.type === 'window') {
       return [{ screenId: screen.id, displayId: null, bounds: windowBounds(state.world), covers: false }]
     }
@@ -121,7 +129,11 @@ export function runShow(
   let state = syncWorld(initialState(service, current, now(), appStyle, screens, library, lowerThirds, themes), current, now())
   // Where the control window last was on a display it may be on, and that display.
   let lastGood = { bounds: control.getBounds(), displayId: state.world.operatorId }
-  const open = new Map<string, { placement: Placement; window: OutputWindow; sent: string; timer?: ReturnType<typeof setTimeout> }>()
+  const open = new Map<string, { placement: Placement; window: OutputWindow; sent: string; ready?: boolean; timer?: ReturnType<typeof setTimeout> }>()
+  // Dead windows of crashed pages: black, over the display until a new one draws, so the room never sees the Mac's desktop.
+  const covers = new Map<string, { placement: Placement; window: OutputWindow }>()
+  // Screens whose page crashed and that open again by themselves. While one waits for its next try only its cover is up.
+  const crashes = new Map<string, ReturnType<typeof retry>>()
   const listeners = new Set<() => void>()
 
   const setOutputStatus = (screenId: string, status: 'opening' | 'error' | 'live') => {
@@ -142,19 +154,48 @@ export function runShow(
     output.window.close()
   }
 
+  const uncover = (screenId: string) => {
+    const cover = covers.get(screenId)
+    covers.delete(screenId)
+    cover?.window.close()
+  }
+
+  const forgetCrash = (screenId: string) => {
+    crashes.get(screenId)?.stop()
+    crashes.delete(screenId)
+  }
+  /** Plans a new window for a screen whose page crashed. False when it has crashed too often: Try again starts over. */
+  const reopen = (screenId: string): boolean => {
+    const crash = crashes.get(screenId) ?? retry(() => render())
+    crashes.set(screenId, crash)
+    if (crash.crashed()) return true
+    forgetCrash(screenId)
+    return false
+  }
+
   const send = (placement: Placement, snapshot: Snapshot, sent: string) => {
     const { screenId } = placement
     const output = open.get(screenId)
     if (!output) {
-      const notify = (event: 'ready' | 'closed' | 'failed' | 'timeout') => {
+      const notify = (event: 'ready' | 'closed' | 'failed' | 'crashed' | 'timeout') => {
+        if (event === 'closed' && covers.get(screenId)?.placement === placement) covers.delete(screenId)
         const active = open.get(screenId)
         if (active?.placement !== placement) return
         clearTimeout(active.timer)
-        if (event === 'ready') setOutputStatus(screenId, 'live')
-        else {
+        if (event === 'ready') {
+          active.ready = true
+          uncover(screenId)
+          setOutputStatus(screenId, 'live')
+        } else {
           console.warn(`[screen-buddy] output ${screenId} failed code=${event}`)
-          close(screenId)
-          setOutputStatus(screenId, 'error')
+          // One that never drew was never shown, so it covers nothing.
+          if (event === 'crashed' && active.ready) {
+            open.delete(screenId)
+            covers.set(screenId, active)
+          } else close(screenId)
+          // A window that was to replace a crashed one and did not come up counts as another crash.
+          const again = (event === 'crashed' || (crashes.has(screenId) && !active.ready)) && reopen(screenId)
+          setOutputStatus(screenId, again ? 'opening' : 'error')
         }
         changed()
       }
@@ -266,24 +307,43 @@ export function runShow(
     }, Math.max(0, Math.ceil(run.resumeAt - now())))
   }
 
+  // The schedule goes by the wall clock, which can jump, and timers stop while the Mac sleeps: look at least every few seconds.
+  let scheduled: ReturnType<typeof setTimeout> | undefined
+  const watchSchedule = () => {
+    clearTimeout(scheduled)
+    const at = nextDueAt(state, now())
+    if (at === null) return
+    scheduled = setTimeout(() => {
+      if (scheduleWaits(state, now())) act(new ScheduleDue(now()))
+      else watchSchedule()
+    }, Math.min(Math.max(0, at - now()), SCHEDULE_LOOK_MS))
+  }
+
   const render = (): void => {
     scheduleEnd()
+    watchSchedule()
     scheduleZero()
     scheduleMacro()
     scheduleFadeEnd()
     scheduleHide()
     scheduleMessageEnd()
-    const wanted = new Map(placements(state).map((p) => [p.screenId, p]))
+    const places = new Map(placements(state).map((p) => [p.screenId, p]))
+    for (const [screenId, cover] of covers) {
+      const place = places.get(screenId)
+      if (!place || !samePlace(place, cover.placement)) uncover(screenId)
+    }
+    const wanted = new Map([...places].filter(([screenId]) => state.outputStatus[screenId] !== 'error'))
     for (const [screenId, output] of open) {
       const placement = wanted.get(screenId)
       if (placement && samePlace(placement, output.placement)) continue
       close(screenId)
     }
+    for (const screenId of crashes.keys()) if (!wanted.has(screenId)) forgetCrash(screenId)
     const full = withHold(snapshotOf(state.service, state.changedAt, state.appStyle, state.video, clockOffset), state)
     const next = stepCue(state.service, startItemId(state), 1)
     for (const [screenId, placement] of wanted) {
       const screen = state.screens.find(s => s.id === screenId)
-      if (!screen) continue
+      if (!screen || crashes.get(screenId)?.waiting()) continue
       const snapshot = screenSnapshot(state, full, next, screen)
       const sent = JSON.stringify(snapshot)
       try {
@@ -291,6 +351,7 @@ export function runShow(
       } catch (error) {
         warn(`output ${screenId}`, error)
         close(screenId)
+        forgetCrash(screenId)
         setOutputStatus(screenId, 'error')
       }
     }
@@ -302,11 +363,18 @@ export function runShow(
     render()
   }
 
+  function take(action: unknown, by?: Author) {
+    const result = apply(state, action, now(), openFile, by)
+    if (result.state) state = result.state
+    return result
+  }
+
   function act(action: unknown, by?: Author): ActionResult {
     state = syncWorld(state, world(), now()) // a Reconnect looks at the displays as they are now
     const last = state.macros.log[0]?.id
-    const result = apply(state, action, now(), openFile, by)
-    if (result.state) state = result.state
+    // What has come due happens before anything the operator does after it.
+    if (!(action instanceof ScheduleDue) && scheduleWaits(state, now())) take(new ScheduleDue(now()))
+    const result = take(action, by)
     const [run] = state.macros.log
     if (run && run.id !== last && run.status === 'failed') console.warn(`[screen-buddy] macro run ${run.id} failed code=MACRO_FAILED`)
     render()
@@ -320,16 +388,17 @@ export function runShow(
       state = { ...state, ...patch }
       render()
     },
-    view: () => buildView(state, clockOffset),
+    view: () => buildView(state, clockOffset, now()),
     state: () => state,
     rehearse: (macro) => (isMacroInput(macro) ? rehearseMacro(state, macro, now()) : null),
+    rehearseDay: (date) => rehearseSchedule(state, date, now(), clockOffset),
     controlMoved() {
       const bounds = control.getBounds()
       const displayId = displays.displayAt(bounds)
       // When the display it was on has gone, the OS moved the window: no snap-back (spec 14.2.7 applies).
       const fromConnected = displays.list().some((d) => d.id === lastGood.displayId)
       const live = state.screens.find(
-        (s) => s.target.type === 'display' && s.target.displayKey.id === displayId && open.has(s.id),
+        (s) => s.target.type === 'display' && s.target.displayKey.id === displayId && (open.has(s.id) || covers.has(s.id)),
       )
       if (live && fromConnected) {
         control.setBounds(lastGood.bounds)
@@ -348,11 +417,14 @@ export function runShow(
       clearTimeout(deadline)
       clearTimeout(zero)
       clearTimeout(macroWait)
+      clearTimeout(scheduled)
       clearTimeout(fadeEnd)
       clearTimeout(hideTimer)
       clearTimeout(messageEnd)
       unsubscribe()
+      for (const screenId of crashes.keys()) forgetCrash(screenId)
       for (const screenId of open.keys()) close(screenId)
+      for (const screenId of covers.keys()) uncover(screenId)
     },
   }
 }

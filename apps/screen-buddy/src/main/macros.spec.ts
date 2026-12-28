@@ -170,7 +170,7 @@ describe('running a macro', () => {
     ['clearing the screens', { type: 'clear_all' }, 'The screens were cleared.'],
     ['ending the show', { type: 'end_show' }, 'The show ended.'],
     ['Stop', { type: 'stop_macro' }, 'Stopped by the operator.'],
-    ['turning automatic macros off', { type: 'arm_macros', armed: false }, 'Automatic macros were turned off.'],
+    ['turning automatic macros off', { type: 'arm_macros', armed: false }, 'Auto was turned off.'],
   ])('drops the steps left after %s', (_name, action, detail) => {
     sunday()
     ok({ type: 'run_macro', macroId: macro('Later', [{ do: 'stop_music' }, { do: 'wait', seconds: 5 }, item('Grace')]) })

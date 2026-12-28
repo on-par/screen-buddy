@@ -22,9 +22,9 @@ function setUp() {
   const store = { load: () => ({ enabled: true, language: null, churchWords: true, words: [] }), save: () => undefined }
   const spelling = runSpelling(bundledDictionary, store, 'en-US', () => ({ documentId: show.state().documentId, ignoredWords: [] }))
   const missing = { file: fileRef('/Users/someone/Private/intro.mp4'), uses: ['intro'], status: 'missing' as const }
-  const check = serviceCheck(show, spelling, { media: () => Promise.resolve([missing]), tooLong: (slides) => Promise.resolve(slides.map(() => false)) })
+  const check = serviceCheck(show, spelling, { media: () => Promise.resolve([missing]), tooLong: (slides) => Promise.resolve(slides.map(() => false)), fontsMissing: (families) => Promise.resolve(families.map(() => false)) })
   offs.push(() => check.stop(), () => show.stop())
-  return { show, check, mcp: controlMcp(show, () => check.run()) }
+  return { show, check, mcp: controlMcp(show, () => check.run(), '1.2.3') }
 }
 
 interface Reply { status: number; body: string }
@@ -89,6 +89,15 @@ describe('local MCP', () => {
     const ok = await send(good, ping)
     expect(ok.status).toBe(200)
     expect(JSON.parse(ok.body)).toEqual({ jsonrpc: '2.0', id: 1, result: {} })
+  })
+
+  it('tells a client the version of the app it talks to', async () => {
+    const { mcp } = setUp()
+    stop = mcp.stop
+    await mcp.enable(true)
+    const headers = { Host: '127.0.0.1:7412', Authorization: `Bearer ${String(mcp.credential('token'))}`, 'Content-Type': 'application/json' }
+    const hello = await send(headers, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } })
+    expect(JSON.parse(hello.body)).toMatchObject({ result: { serverInfo: { name: 'screen-buddy', version: '1.2.3' } } })
   })
 
   it('plans a service in sections, fills an empty slot and moves items, with nothing going live', async () => {

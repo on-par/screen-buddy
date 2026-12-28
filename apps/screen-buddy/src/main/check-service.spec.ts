@@ -28,6 +28,7 @@ const clip = (path: string): Item => ({
   kind: 'media', id: 'media-1', title: fileRef(path).name.replace(/\.[^.]+$/, ''), loop: false,
   slides: [{ id: 'media-1-1', edited: false, content: { type: 'media', media: fileRef(path) }, video: { sound: true, volume: 1 }, duration: 9 }],
 })
+const font = (family: string) => ({ font: { family, bold: true } })
 const MAIN: Action = { type: 'add_screen', name: 'Main', target: { type: 'display', displayId: '2' } }
 
 const stops: (() => void)[] = []
@@ -52,6 +53,8 @@ function setUp(items: Item[] = [], more: Partial<Service> = {}, load = bundledDi
   /** Whether trying to play a file is held up, and what lets it go on. */
   const player: { slow: boolean; done: () => void } = { slow: false, done: () => undefined }
   const measure = { ask: (slides: FitQuestion['slides']) => Promise.resolve(slides.map((s) => s.lines.join('').length > 60)) }
+  /** The fonts installed here besides the app's own. */
+  const mac = { fonts: ['Futura'], look: (families: string[]) => Promise.resolve(families.map((family) => !mac.fonts.includes(family))) }
   const ports: CheckPorts = {
     media: async (decode) => {
       if (decode && player.slow) await new Promise<void>((resolve) => { player.done = resolve })
@@ -63,6 +66,7 @@ function setUp(items: Item[] = [], more: Partial<Service> = {}, load = bundledDi
       return files.map((f) => ({ ...f, status: disk.status ?? (decode && !show.state().onAir ? (disk.unplayable ? 'unsupported' as const : 'ready' as const) : 'available' as const) }))
     },
     tooLong: (slides) => measure.ask(slides),
+    fontsMissing: (families) => mac.look(families),
   }
   const check = serviceCheck(show, spelling, ports, () => 5000)
   stops.push(() => {
@@ -80,7 +84,7 @@ function setUp(items: Item[] = [], more: Partial<Service> = {}, load = bundledDi
     await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS)
     await at
   }
-  return { show, spelling, check, ok, pass, settle, disk, player, measure, displays }
+  return { show, spelling, check, ok, pass, settle, disk, player, measure, mac, displays }
 }
 
 const unplayable = (check: ReturnType<typeof setUp>['check']) => check.view().findings.filter((f) => f.kind === 'media_unplayable').map((f) => f.location)
@@ -138,7 +142,7 @@ describe('Check service rules (12.5, AC 78)', () => {
     const background = { media: { type: 'media' as const, ref: fileRef('/media/sky.png') }, dim: 0 }
     const { show } = setUp([song('song-1', 'Grace', [slide('a', 'Grace')], { background })], { defaultBackground: background })
     const media = await checkMedia(show.state().service, gone, null, () => true)
-    expect(findingsOf(show.state(), { media, misspellings: [], tooLong: new Set() })).toMatchObject([{ kind: 'media_missing', itemId: 'song-1' }, { kind: 'no_screens' }])
+    expect(findingsOf(show.state(), { media, misspellings: [], tooLong: new Set(), missingFonts: new Set() })).toMatchObject([{ kind: 'media_missing', itemId: 'song-1' }, { kind: 'no_screens' }])
   })
 
   it('points at slides that are too long or empty, songs with no slides, and countdowns with no time', async () => {
@@ -158,6 +162,50 @@ describe('Check service rules (12.5, AC 78)', () => {
       ['countdown_no_time', 'fix', 'Doors', 'countdown-1'],
       ['countdown_no_time', 'fix', 'Start', 'countdown-2'],
     ])
+  })
+
+  it('lists each lyric style whose font is not on this Mac, where the font was chosen', async () => {
+    const { ok, check, mac } = setUp([
+      song('song-1', 'Own', [slide('a', 'Grace')], { style: font('Avenir') }),
+      song('song-2', 'Here', [slide('b', 'Grace')], { style: font('Futura') }),
+      song('song-3', 'Plain', [slide('c', 'Grace')]),
+    ])
+    ok(MAIN, { type: 'set_lyric_style', scope: 'app', style: font('Optima') })
+    const fonts = async () => (await check.run()).findings.map((f) => [f.kind, f.group, f.title, f.location, f.styleScope, f.itemId])
+    const own = ['font_missing', 'fix', 'Font not on this Mac: Avenir', 'Own · lyric style', 'item', 'song-1']
+    expect(await fonts()).toEqual([own, ['font_missing', 'fix', 'Font not on this Mac: Optima', 'All songs · lyric style', 'app', undefined]])
+    // The service's own font takes over: no slide shows the all-songs one any more.
+    ok({ type: 'set_lyric_style', scope: 'service', style: font('Gill Sans') })
+    expect(await fonts()).toEqual([own, ['font_missing', 'fix', 'Font not on this Mac: Gill Sans', 'This service · lyric style', 'service', undefined]])
+    ok({ type: 'set_lyric_style', scope: 'service', style: font('Inter') })
+    expect(await fonts()).toEqual([own])
+    mac.fonts.push('Avenir')
+    expect(await fonts()).toEqual([])
+  })
+
+  it('lists a missing font of designed slides once for the item, and goes to the first of them', async () => {
+    const [theme] = STARTER_THEMES
+    if (!theme) throw new Error('No starter theme.')
+    const elements = theme.elements.map((e) => (e.kind === 'text' ? { ...e, style: { ...e.style, font: { family: 'Didot', bold: false } } } : e))
+    const designed = (id: string, words: string): Slide => ({ ...slide(id, words), design: { elements } })
+    const { ok, check } = setUp([song('song-1', 'Grace', [slide('a', 'Plain'), designed('b', 'One'), designed('c', 'Two')]), song('song-2', 'Other', [designed('d', 'Three')])])
+    ok(MAIN)
+    expect((await check.run()).findings.map((f) => [f.title, f.location, f.slideId, f.styleScope])).toEqual([
+      ['Font not on this Mac: Didot', 'Grace · 2 designed slides', 'b', undefined],
+      ['Font not on this Mac: Didot', 'Other · Verse 1 · slide 1', 'd', undefined],
+    ])
+  })
+
+  it('says nothing about fonts when the page does not answer, and asks again next time', async () => {
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { ok, check, mac } = setUp([song('song-1', 'Own', [slide('a', 'Grace')], { style: { font: { family: 'Avenir', bold: true } } })])
+    ok(MAIN)
+    const { look } = mac
+    mac.look = () => Promise.reject(Object.assign(new Error('x'), { code: 'NO_ANSWER' }))
+    expect((await check.run()).findings).toEqual([])
+    expect(log.mock.calls.flat().join(' ')).toMatch(/check-fonts failed code=NO_ANSWER/)
+    mac.look = look
+    expect((await check.run()).findings.map((f) => f.kind)).toEqual(['font_missing'])
   })
 
   it('a slide with no words but its own picture is not empty', async () => {

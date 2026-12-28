@@ -1,10 +1,11 @@
-// What Check service found, for the page (spec 12.5), and measuring slide text when main asks. One subscription for the
+// What Check service found, for the page (spec 12.5), and measuring slide text or looking for fonts when main asks. One subscription for the
 // whole window: the preload has no way to unsubscribe.
 import { useSyncExternalStore } from 'react'
 import type { CheckView, FitQuestion } from '../../shared/check-service'
 import { fontLoadKey } from '../../shared/style'
 import { warn } from '../../shared/warn'
 import { designTooLong, textTooLong } from '../compositor'
+import { hasFont } from './fonts'
 
 let current: CheckView | null = null
 const listeners = new Set<() => void>()
@@ -29,6 +30,12 @@ async function measure({ id, slides }: FitQuestion): Promise<void> {
     (design ? design.flatMap((e) => (e.kind === 'text' ? [e.style.font] : [])) : [style.font]).map(fontLoadKey)))]
   // A font that can't load draws in the fallback on the screens too.
   await Promise.all(fonts.map((key) => document.fonts.load(key).catch((error: unknown) => warn('check-font', error))))
-  window.check.measured(id, slides.map(({ lines, style, design }) => (design ? designTooLong(design, lines) : textTooLong(lines, style))))
+  window.check.answered(id, slides.map(({ lines, style, design }) => (design ? designTooLong(design, lines) : textTooLong(lines, style))))
 }
 window.check.onMeasure((question) => void measure(question).catch((error: unknown) => warn('check-measure', error)))
+
+window.check.onFonts(({ id, families }) => {
+  const ctx = document.createElement('canvas').getContext('2d')
+  if (ctx) window.check.answered(id, families.map((family) => !hasFont(family, ctx)))
+  else console.warn('[screen-buddy] check-fonts failed code=NO_2D_CONTEXT')
+})

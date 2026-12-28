@@ -3,13 +3,14 @@
 // looks at every media file again.
 import type { CheckView, FitQuestion, MediaCheck } from '../shared/check-service'
 import { warn } from '../shared/warn'
-import { findingsOf, type Learned, type Misspelling } from './check-rules'
+import { findingsOf, fontsUsed, type Learned, type Misspelling } from './check-rules'
 import { mediaFiles } from './media/check-service'
 import type { Show } from './outputs'
 import type { ShowState } from './show'
 import type { Spelling } from './spelling'
 import { isScripture, serviceTexts } from './spelling-texts'
 import { styleOf } from './styling'
+import { BUNDLED_FONTS } from '../shared/style'
 
 /** How long after a change the counts are worked out again. */
 export const CHECK_DELAY_MS = 300
@@ -19,6 +20,8 @@ export interface CheckPorts {
   media(decode: boolean): Promise<MediaCheck[]>
   /** For each slide, whether its text is still too big at the smallest size. The control window measures. */
   tooLong(slides: FitQuestion['slides']): Promise<boolean[]>
+  /** For each font family, whether it is missing on this Mac. Only the control window can tell. */
+  fontsMissing(families: string[]): Promise<boolean[]>
 }
 
 export interface ServiceCheck {
@@ -48,6 +51,7 @@ export function serviceCheck(show: Show, spelling: Spelling, ports: CheckPorts, 
   let media: { rows: MediaCheck[]; key: string } | null = null
   let looking: { key: string; decode: boolean; rows: Promise<MediaCheck[]> } | null = null
   let fits = new Map<string, boolean>()
+  let fonts = new Map<string, boolean>()
   let stopped = false
 
   const publish = (next: Partial<CheckView>) => {
@@ -132,15 +136,30 @@ export function serviceCheck(show: Show, spelling: Spelling, ports: CheckPorts, 
     return new Set(slides.filter((s) => measured.get(s.key)).map((s) => s.id))
   }
 
+  /** A full pass looks for every font again: someone may have installed one. */
+  const learnFonts = async (full: boolean): Promise<Set<string>> => {
+    const families = [...new Set(fontsUsed(show.state()).map(({ family }) => family))].filter((family) => !BUNDLED_FONTS.includes(family))
+    const unknown = full ? families : families.filter((family) => !fonts.has(family))
+    if (unknown.length) {
+      try {
+        const answers = await ports.fontsMissing(unknown)
+        fonts = new Map([...fonts, ...unknown.flatMap((family, n) => (answers[n] === undefined ? [] : [[family, answers[n]] as const]))])
+      } catch (error) {
+        warn('check-fonts', error) // unanswered fonts are asked about again on the next pass
+      }
+    }
+    return new Set(families.filter((family) => fonts.get(family)))
+  }
+
   const check = async (full: boolean): Promise<CheckView> => {
     clearTimeout(timer)
     timer = undefined
     const mine = ++pass
     const state = show.state()
-    const [rows, misspellings, tooLong] = await Promise.all([learnMedia(full), learnSpelling(), learnFit(mine)])
+    const [rows, misspellings, tooLong, missingFonts] = await Promise.all([learnMedia(full), learnSpelling(), learnFit(mine), learnFonts(full)])
     if (stopped) return view
     if (state.documentId !== show.state().documentId) return full ? check(true) : view
-    const learned: Learned = { media: rows, misspellings, tooLong }
+    const learned: Learned = { media: rows, misspellings, tooLong, missingFonts }
     const found: CheckView = { checking: running > (full ? 1 : 0), at: now(), findings: findingsOf(state, learned), spellingUnavailable: spelling.view().unavailable }
     // A newer pass has newer news; this one still answers whoever asked for it.
     if (mine === pass) publish(found)

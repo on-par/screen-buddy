@@ -1,6 +1,7 @@
 // Check service (spec 12.5): what the pass before going live finds, as main works it out and the Check panel lists it.
 import type { DesignElement } from './design'
 import type { FileRef } from './media'
+import type { StyleScope } from './model'
 import type { ResolvedStyle } from './style'
 
 export interface MediaCheck {
@@ -31,7 +32,7 @@ export const FINDING_GROUPS = ['fix', 'spelling', 'look'] as const
 export type FindingGroup = (typeof FINDING_GROUPS)[number]
 
 export type FindingKind =
-  | 'media_missing' | 'media_unplayable' | 'text_too_long' | 'empty_slide' | 'countdown_no_time' | 'no_slides' | 'screen_missing'
+  | 'media_missing' | 'media_unplayable' | 'text_too_long' | 'font_missing' | 'empty_slide' | 'countdown_no_time' | 'no_slides' | 'screen_missing'
   | 'misspelled' | 'unverified_lyrics' | 'layer_unseen' | 'no_screens'
 
 export interface Finding {
@@ -48,6 +49,8 @@ export interface Finding {
   screenId?: string
   /** The song's slides waiting for review. */
   slideIds?: string[]
+  /** Whose lyric style names the missing font. Not set when a slide's design does. */
+  styleScope?: StyleScope
   /** The media file to replace. */
   path?: string
   /** Set on a misspelled word: where it stands and its replacements, best first. */
@@ -68,6 +71,12 @@ export interface CheckView {
 export interface FitQuestion {
   id: number
   slides: { lines: string[]; style: ResolvedStyle; design?: DesignElement[] }[]
+}
+
+/** Font families for the page to look for on this Mac. It answers, for each, whether it is missing. */
+export interface FontQuestion {
+  id: number
+  families: string[]
 }
 
 /** The findings worth stopping for: the Go Live nudge counts these (spec 12.5). */

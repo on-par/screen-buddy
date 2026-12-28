@@ -3,11 +3,11 @@ import { keyAction } from '../../shared/keys'
 import { macroKey } from '../../shared/macro'
 import { hint } from '../../shared/shortcuts'
 import type { LinesPerSlide } from '../../shared/lyrics'
-import type { Action } from '../../shared/model'
+import type { Action, StyleScope } from '../../shared/model'
 import { resolveStyle } from '../../shared/style'
 import { Build, Lines, type Draft, type Reveal } from './Build'
 import { StylePanel } from './StylePanel'
-import type { ControlView } from '../../shared/view'
+import type { ControlView, MenuTarget } from '../../shared/view'
 import { slideMedia } from '../../shared/media'
 import { SlideGrid } from './SlideGrid'
 import { MediaBin } from './MediaBin'
@@ -20,24 +20,29 @@ import { runCheck } from './check'
 import { Settings } from './Settings'
 import { SpellMenu } from './spelling/SpellMenu'
 import { Timers } from './Timers'
-import { ShortcutsHelp } from './ShortcutsHelp'
+import { openShortcuts, ShortcutsHelp } from './ShortcutsHelp'
 import { MusicBar } from './MusicBar'
 import { StageMessage } from './StageMessage'
 import { MacroStatus } from './Macros'
+import { ScheduleBar } from './Schedule'
 import { ServiceOrder } from './ServiceOrder'
 import { Layers } from './Layers'
 import { MediaDrop } from './MediaDrop'
-import { NowPlaying, SoundStatus, useAudioView } from './MediaControls'
+import { SOUND_PROBLEM, type AudioView } from '../../shared/audio'
+import { NowPlaying, RestartSound, SoundStatus, useAudioView } from './MediaControls'
 import { act, Popover, useLiveConfirm, useShake } from './parts'
 import { warn } from '../../shared/warn'
 import { Canvas, ScreenMenu, ScreenStrip } from './Screens'
 import { ImportBox, ReviewSheet, useNotesReader } from './NotesSheet'
 import { Ask } from './Ask'
+import { UpdateCard, useUpdates } from './UpdateCard'
 import './show.css'
 import { SlideTools, type SlideTool } from './SlideTools'
 import { DeckSheet } from './DeckSheet'
 
 type Tab = 'build' | 'show' | 'screens'
+const soundOff = (audio: AudioView | null): audio is AudioView & { status: 'missing' | 'stopped' } => audio?.status === 'missing' || audio?.status === 'stopped'
+
 function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle, checking, setChecking, onSettings }: { checking: boolean; setChecking: (open: boolean) => void; onSettings: () => void; audio: ReturnType<typeof useAudioView>; view: ControlView; tab: Tab; setTab: (tab: Tab) => void; lines: LinesPerSlide | null; setLines: (n: LinesPerSlide) => void; onStyle: () => void }) {
   const [confirming, setConfirming] = useState(false)
   const noScreens = !view.screens.length
@@ -77,7 +82,7 @@ function Toolbar({ view, audio, tab, setTab, lines, setLines, onStyle, checking,
       <AssistantToggle />
       <ShortcutsHelp />
       <button type="button" className="btn icon" aria-label="Settings" title={hint('settings')} aria-haspopup="dialog" onClick={onSettings}><GearIcon /></button>
-      {audio?.status === 'missing' && <span className="chip-warn" title="Sound output not found"><span>Sound output not found</span></span>}
+      {soundOff(audio) && <span className="chip-warn" title={SOUND_PROBLEM[audio.status]}><span>{SOUND_PROBLEM[audio.status]}</span></span>}
       {view.lostChip && (
         <span className="chip-warn" role="status" title={view.lostChip}>
           <MonitorIcon size={14} />
@@ -173,11 +178,27 @@ function Banner({ view, banner, review }: { review: () => void; view: ControlVie
   )
 }
 
-function Toast({ text, undo }: { text: string; undo: boolean }) {
+interface ToastState { id: number; text: string; undo?: boolean; saveFailed?: true }
+/** How long a toast stays: longer when work is not saved yet. */
+const TOAST_MS = 4000
+const SAVE_FAILED_MS = 15_000
+
+const fileCommand = (command: 'save' | 'saveAs' | 'retrySave' | 'open' | 'create') =>
+  void window.files.command(command).catch((error: unknown) => warn('file-command', error))
+
+function Toast({ toast: { text, undo, saveFailed }, close }: { toast: ToastState; close: () => void }) {
+  const save = (command: 'retrySave' | 'saveAs') => {
+    close()
+    fileCommand(command)
+  }
   return (
     <div className="toast panel" role="status">
       {text}
       {undo && <button type="button" className="btn" onClick={() => void act({ type: 'undo' })}>Undo</button>}
+      {saveFailed && <>
+        <button type="button" className="btn" onClick={() => save('retrySave')}>Try again</button>
+        <button type="button" className="btn" onClick={() => save('saveAs')}>Save As…</button>
+      </>}
     </div>
   )
 }
@@ -185,7 +206,7 @@ function Toast({ text, undo }: { text: string; undo: boolean }) {
 export function App() {
   const audio = useAudioView()
   const [view, setView] = useState<ControlView | null>(null)
-  const [toast, setToast] = useState<{ id: number; text: string; undo?: boolean } | null>(null)
+  const [toast, setToast] = useState<ToastState | null>(null)
   const [settings, setSettings] = useState(false)
   const [mediaOpen, setMediaOpen] = useState(false)
   const [request, liveConfirm] = useLiveConfirm(view)
@@ -211,7 +232,11 @@ export function App() {
     setPanel('check')
     runCheck()
   }, [])
-  const toggleStyle = useCallback(() => setPanel((open) => (open === 'style' ? null : 'style')), [])
+  const [styleScope, setStyleScope] = useState<StyleScope | null>(null)
+  const toggleStyle = useCallback(() => {
+    setStyleScope(null)
+    setPanel((open) => (open === 'style' ? null : 'style'))
+  }, [])
   const [reveal, setReveal] = useState<Reveal | null>(null)
   // Another service may use the same ids: a slide draft belongs to the one it was opened in.
   const [openTool, setOpenTool] = useState<{ tool: SlideTool; documentId: number } | null>(null)
@@ -223,6 +248,7 @@ export function App() {
   // Collapsed sections, by service: another service may use the same ids.
   const [collapsed, setCollapsed] = useState<{ documentId: number; ids: ReadonlySet<string> }>({ documentId: 0, ids: new Set() })
   const showToast = useCallback((text: string) => setToast({ id: Date.now(), text }), [])
+  const updates = useUpdates(showToast)
   // A finished PDF deck under review (issue 15).
   const [deck, setDeck] = useState<{ name: string; bytes: Uint8Array } | null>(null)
   const openDeck = useCallback((name: string, bytes: Uint8Array) => setDeck({ name, bytes }), [])
@@ -254,9 +280,13 @@ export function App() {
     setMediaOpen((open) => tab !== 'show' || !open)
     setTab('show')
   }, [tab])
-  const menuOpen = useRef<(what: 'media' | 'settings') => void>(() => undefined)
+  const menuOpen = useRef<(what: MenuTarget) => void>(() => undefined)
   useEffect(() => {
-    menuOpen.current = (what) => (what === 'media' ? toggleMedia() : setSettings(true))
+    menuOpen.current = (what) => {
+      if (what === 'media') toggleMedia()
+      else if (what === 'settings') setSettings(true)
+      else openShortcuts()
+    }
   }, [toggleMedia])
   useEffect(() => window.menu.onOpen((what) => menuOpen.current(what)), [])
   const openBuild = (mode: 'new' | 'item') => {
@@ -274,13 +304,13 @@ export function App() {
     const notice = view?.notice
     if (notice && notice.id !== lastNotice.current) {
       lastNotice.current = notice.id
-      setToast({ id: Date.now(), text: notice.text, ...(notice.undo && { undo: true }) })
+      setToast({ id: Date.now(), text: notice.text, ...(notice.undo && { undo: true }), ...(notice.saveFailed && { saveFailed: true }) })
     }
   }, [view?.notice])
 
   useEffect(() => {
     if (!toast) return undefined
-    const timer = setTimeout(() => setToast(null), 4000)
+    const timer = setTimeout(() => setToast(null), toast.saveFailed ? SAVE_FAILED_MS : TOAST_MS)
     return () => clearTimeout(timer)
   }, [toast])
 
@@ -306,7 +336,7 @@ export function App() {
       const command = key === 's' ? (event.shiftKey ? 'saveAs' : 'save') : key === 'o' ? 'open' : key === 'n' ? 'create' : null
       if (!command) return
       event.preventDefault()
-      window.files.command(command).catch((error: unknown) => warn('file-command', error))
+      fileCommand(command)
     }
     window.addEventListener('keydown', onFileKey)
     return () => window.removeEventListener('keydown', onFileKey)
@@ -361,8 +391,8 @@ export function App() {
         setPanel(null)
         return
       }
-      // Space activates the focused Check control without also advancing the show. A mouse click leaves none focused.
-      if (event.key === ' ' && target instanceof HTMLButtonElement && target.closest('.side-panel, .check-button')) return
+      // Space activates the focused Check, update or toast control without also advancing the show. A mouse click leaves none focused.
+      if (event.key === ' ' && target instanceof HTMLButtonElement && target.closest('.side-panel, .check-button, .update-card, .toast')) return
       const action = keyAction(event, view.layers, tab === 'show' ? view.video : null, Date.now(), view.hold) ?? macroKey(event, view.macros)
       if (!action) return
       event.preventDefault()
@@ -378,14 +408,19 @@ export function App() {
 
   if (!view) return null
   /** Goes to what a Check service row is about (spec 12.5). */
-  const jump = ({ tab: to, itemId, slideId, media }: Jump) => {
+  const jump = ({ tab: to, itemId, slideId, media, style, design }: Jump) => {
     if (media) setMediaOpen(true)
+    if (style) {
+      setStyleScope(style)
+      setPanel('style')
+    }
+    if (design && itemId && slideId) setSlideTool({ kind: 'design', itemId, slideId })
     if (itemId) {
       setFind('') // Show goes to that item, not back to a search.
       void act({ type: 'select_item', itemId })
     }
     if (to === 'build') setBuildMode('item')
-    setReveal(slideId ? { slideId, done: () => setReveal(null) } : null)
+    setReveal(slideId && !design ? { slideId, done: () => setReveal(null) } : null)
     setTab(to)
   }
   // The song being styled: the selected one, except while a new song is being pasted in Build.
@@ -410,11 +445,11 @@ export function App() {
       <MediaDrop onSlide={onSlide} />
       <Toolbar audio={audio} view={view} tab={tab} setTab={setTab} lines={buildMode === 'new' ? lines : null} setLines={setLines} onStyle={toggleStyle}
         checking={checking} setChecking={(open) => (open ? openCheck() : setPanel(null))} onSettings={() => setSettings(true)} />
-      {audio?.status === 'missing' && (
+      {soundOff(audio) && (
         <div className="banner panel" role="status" style={view.banner ? { marginTop: 'calc(var(--banner-height) + 8px)' } : undefined}>
-          <strong>Sound output not found</strong>
-          <span className="text">Sound is off. The screens keep playing. {audio.label} is not connected.</span>
-          <button type="button" className="btn" onClick={() => setSettings(true)}>Choose output</button>
+          <strong>{SOUND_PROBLEM[audio.status]}</strong>
+          <span className="text">Sound is off. The screens keep playing.{audio.status === 'missing' && ` ${audio.label} is not connected.`}</span>
+          {audio.status === 'stopped' ? <RestartSound /> : <button type="button" className="btn" onClick={() => setSettings(true)}>Choose output</button>}
         </div>
       )}
       {view.banner && <Banner key={view.banner.screenId} view={view} banner={view.banner} review={() => setTab('screens')} />}
@@ -443,7 +478,7 @@ export function App() {
               })} />
             <Layers view={view} />
           </div>
-          <main className={`show-main${view.banner || audio?.status === 'missing' ? ' with-banner' : ''}${view.banner && audio?.status === 'missing' ? ' two' : ''}`}>
+          <main className={`show-main${view.banner || soundOff(audio) ? ' with-banner' : ''}${view.banner && soundOff(audio) ? ' two' : ''}`}>
             <SlideGrid view={view} find={find} setFind={setFind} nextShaking={nextShaking} mediaOpen={mediaOpen} onMedia={toggleMedia} putMedia={putMedia}
               clearMedia={clearMedia} onError={showToast} onThemes={(itemId) => setSlideTool({ kind: 'themes', itemId, slideIds: [] })} onEdit={(itemId) => setSlideTool({ kind: 'editor', itemId, slideId: view.onScreen?.itemId === itemId ? view.onScreen.slideId : null })}
               onSlideMenu={({ itemId, slideId }, x, y) => setSlideTool({ kind: 'menu', itemId, slideId, x, y })} onPaste={() => openBuild('new')} />
@@ -451,6 +486,7 @@ export function App() {
             {mediaOpen && <MediaBin view={view} request={request} onError={showToast} putMedia={putMedia} onClose={toggleMedia} />}
             <footer className="status-line">
               <ScreenStrip view={view} />
+              <ScheduleBar view={view} />
               <SoundStatus audio={audio} onOpen={() => setSettings(true)} />
             </footer>
           </main>
@@ -483,6 +519,7 @@ export function App() {
         <StylePanel
           view={view}
           itemId={styledItem}
+          startScope={styleScope}
           previewLines={view.items.find((i) => i.id === styledItem)?.cues[0]?.lines ?? ['Amazing grace! How sweet the sound', 'That saved a wretch like me!']}
           onClose={() => setPanel(null)}
         />
@@ -505,7 +542,8 @@ export function App() {
       {deck && <DeckSheet view={view} name={deck.name} bytes={deck.bytes} onClose={closeDeck} />}
       {view.macroRun && tab !== 'show' && <MacroStatus run={view.macroRun} floating />}
       <AssistantDock />
-      {toast && <Toast key={toast.id} text={toast.text} undo={toast.undo === true} />}
+      {updates.card && <UpdateCard card={updates.card} onLater={updates.later} />}
+      {toast && <Toast key={toast.id} toast={toast} close={() => setToast(null)} />}
       {view.ask && <Ask key={view.ask.id} ask={view.ask} />}
     </>
   )

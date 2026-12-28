@@ -7,6 +7,7 @@ import { hint } from '../../shared/shortcuts'
 import type { ControlView, CueView, ItemView } from '../../shared/view'
 import { carries, PICTURE_DRAG, SOUND_DRAG } from './media-drag'
 import { MediaThumbnail } from './MediaThumbnail'
+import { useCheck } from './check'
 import { useDesignProblems } from './design-problems'
 import { act } from './parts'
 import { Preview } from './Preview'
@@ -43,8 +44,11 @@ function SlideTile({ item, cue, state, onSlideMenu, putMedia, clearMedia, onErro
   }, [over])
   const words = item.kind === 'song' || item.kind === 'text'
   const design = cue.thumb.layers.find((l) => l.kind === 'slide')?.design
-  const problems = useDesignProblems(design, cue.lines)
   const target = { itemId: item.id, slideId: cue.slideId }
+  const designProblems = useDesignProblems(design, cue.lines)
+  // Without a design there is one thing to say, and Check service has measured it.
+  const tooLong = useCheck()?.findings.some((f) => f.kind === 'text_too_long' && f.itemId === item.id && f.slideId === cue.slideId)
+  const problems = !design && tooLong ? ['Text too long: some words are cut off.'] : designProblems
   return (
     <div
       ref={tile}

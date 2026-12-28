@@ -14,6 +14,8 @@
     "src/main/stage.ts",
     "src/main/macros.ts",
     "src/shared/macro.ts",
+    "src/main/schedule.ts",
+    "src/shared/schedule.ts",
     "src/main/stream.ts",
     "src/shared/stage.ts",
     "src/shared/stream.ts",
@@ -71,7 +73,14 @@
     "src/main/assistant/vault.ts",
     "src/main/assistant/command.ts",
     "src/shared/song-import.ts",
-    "src/main/song-files.ts"
+    "src/main/song-files.ts",
+    "src/main/auto-updater.ts",
+    "src/shared/update.ts",
+    "src/release/dmg-notarization.ts",
+    "src/release/update-feed.ts",
+    "src/release/signing.ts",
+    "src/release/version.ts",
+    "src/release/notices.ts"
   ],
   "reporters": [
     "clear-text",

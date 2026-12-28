@@ -9,6 +9,17 @@ import { Preview } from './Preview'
 import { SpellInput } from './spelling/SpellField'
 import './macros.css'
 
+/** Lets macros and scheduled actions run by themselves, or stops them all at once. */
+export function AutoButton({ view }: { view: ControlView }) {
+  return (
+    <button type="button" className="btn" aria-pressed={view.macrosArmed} data-on={view.macrosArmed}
+      title={view.macrosArmed ? 'Actions run by themselves. Turn off to stop them all.' : 'Let macros and scheduled actions run by themselves'}
+      onClick={() => void act({ type: 'arm_macros', armed: !view.macrosArmed })}>
+      {view.macrosArmed ? 'Auto on' : 'Auto off'}
+    </button>
+  )
+}
+
 /** One press runs a macro. Problems show here, before anyone needs it. */
 export function MacroStrip({ view, edit }: { view: ControlView; edit: () => void }) {
   const [error, setError] = useState('')
@@ -16,16 +27,13 @@ export function MacroStrip({ view, edit }: { view: ControlView; edit: () => void
     const result = await act({ type: 'run_macro', macroId: macro.id })
     setError(result?.ok ? '' : (result?.error ?? 'Couldn’t run the macro.'))
   }
-  const automatic = view.macros.some((m) => m.trigger)
+  // One switch for all that runs by itself. With a schedule, it is in the status line.
+  const automatic = !view.schedule.length && view.macros.some((m) => m.trigger)
   return (
     <section className="macros" aria-label="Macros">
       <header>
         <h3>Macros</h3>
-        {automatic && <button type="button" className="btn" aria-pressed={view.macrosArmed} data-on={view.macrosArmed}
-          title={view.macrosArmed ? 'Macros start by themselves. Turn off to stop them all.' : 'Let macros start by themselves'}
-          onClick={() => void act({ type: 'arm_macros', armed: !view.macrosArmed })}>
-          {view.macrosArmed ? 'Auto on' : 'Auto off'}
-        </button>}
+        {automatic && <AutoButton view={view} />}
         <button type="button" className="btn" aria-label="Edit macros" onClick={edit}>Edit</button>
       </header>
       {view.macroRun ? <MacroStatus run={view.macroRun} /> : <div className="macro-list">
@@ -60,6 +68,7 @@ export function MacroStatus({ run, floating = false }: { run: NonNullable<Contro
 
 const STEP_NAMES: Record<MacroStep['do'], string> = {
   show_item: 'Show an item',
+  select_item: 'Get an item ready',
   next: 'Next slide',
   start_timer: 'Start a timer',
   fade_music: 'Fade out the music',
@@ -76,11 +85,11 @@ const EVENTS: Record<MacroTrigger['on'], string> = {
 }
 
 /** The items a step or trigger can use. */
-const itemsFor = (items: ItemView[], use: MacroStep['do'] | MacroTrigger['on']): ItemView[] =>
+export const itemsFor = (items: ItemView[], use: MacroStep['do'] | MacroTrigger['on']): ItemView[] =>
   items.filter((i) => use === 'start_timer' || use === 'timer_finished' ? i.kind === 'countdown'
     : use === 'media_ended' ? i.cues.some((c) => c.media === 'video' || c.media === 'audio') : i.cues.length > 0)
 
-function ItemPicker({ items, value, onChange, label }: { items: ItemView[]; value: string; onChange: (id: string) => void; label: string }) {
+export function ItemPicker({ items, value, onChange, label }: { items: ItemView[]; value: string; onChange: (id: string) => void; label: string }) {
   return (
     <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
       {!items.some((i) => i.id === value) && <option value={value}>{value ? 'Missing item: choose another' : 'Choose…'}</option>}
@@ -92,6 +101,7 @@ function ItemPicker({ items, value, onChange, label }: { items: ItemView[]; valu
 function newStep(kind: string, view: ControlView): MacroStep | null {
   switch (kind) {
     case 'show_item':
+    case 'select_item':
     case 'start_timer': return { do: kind, itemId: itemsFor(view.items, kind)[0]?.id ?? '' }
     case 'next':
     case 'fade_music':
@@ -111,6 +121,7 @@ function newStep(kind: string, view: ControlView): MacroStep | null {
 function StepFields({ step, view, change }: { step: MacroStep; view: ControlView; change: (step: MacroStep) => void }) {
   switch (step.do) {
     case 'show_item':
+    case 'select_item':
     case 'start_timer':
       return <ItemPicker label="Item" items={itemsFor(view.items, step.do)} value={step.itemId} onChange={(itemId) => change({ ...step, itemId })} />
     case 'stage_view': {

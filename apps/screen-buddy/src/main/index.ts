@@ -4,22 +4,30 @@ import { readFile, stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { portableFilter, presentationFiles } from './file-menu'
 import { findPassage } from './bible'
+import { helpMenu } from './help-menu'
 import { controlMcp } from './mcp'
 import { startAssistant } from './assistant/assistant-main'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type WebContents } from 'electron'
+import { app, autoUpdater as squirrel, BrowserWindow, clipboard, dialog, ipcMain, Menu, powerSaveBlocker, shell, type WebContents } from 'electron'
+import electronUpdater from 'electron-updater'
+import { autoUpdates, mayUpdate } from './auto-updater'
 import type { DisplayProvider } from './displays'
 import { electronDisplays } from './electron-displays'
 import { fileDisplays } from './file-displays'
+import { keepWarnings, logFilePath, logWriter, thrownAt } from './log-file'
 import { outputWindows } from './output-window'
 import { runShow } from './outputs'
 import { loadPage, securePreferences } from './pages'
+import { retry } from './retry'
 import { workspaceFiles } from './saved'
 import { SAMPLE_NAME } from './sample-service'
 import { EXTENSION } from './service-file'
 import { readServiceFile, serviceSession } from './service-session'
 import { emptyService } from './songs'
+import { blockerNeeded, type Blocker } from './stay-awake'
 import { startSpelling } from './spelling-main'
 import { clock, testSeam } from './test-seam'
+import { isDate } from '../shared/schedule'
+import type { MenuTarget } from '../shared/view'
 import { warn } from '../shared/warn'
 import { loopback, watchServer } from './watch'
 import { mayUse as mediaMayUse, registerMediaScheme, startMedia } from './media/media-main'
@@ -33,8 +41,10 @@ import { readSongFiles } from './song-files'
 import { SONG_EXTENSIONS, type SongFiles } from '../shared/song-import'
 
 const seam = testSeam(process.env, app.isPackaged)
-// Electron shows a native dialog for an uncaught main-process error (often a test quitting mid-IPC); headless runs log it instead.
-if (seam.headless) process.on('uncaughtException', (error) => warn('main-uncaught', error))
+keepWarnings(console, logWriter(logFilePath(app), app.getVersion()))
+// Electron shows a native dialog for an uncaught main-process error, which could cover the show. The show goes on; the log says where it was.
+process.on('uncaughtException', (error) => warn(`main-uncaught${thrownAt(error)}`, error))
+process.on('unhandledRejection', (error) => warn(`main-rejection${thrownAt(error)}`, error))
 registerMediaScheme()
 // The control window: the one page allowed to list this Mac's fonts (Beckett Q-U).
 let controlContents: WebContents | null = null
@@ -66,6 +76,13 @@ function start(): void {
   })
   controlContents = control.webContents
   if (!seam.headless) control.once('ready-to-show', () => control.show())
+  const comeForward = () => {
+    if (control.isDestroyed() || seam.headless) return
+    if (control.isMinimized()) control.restore()
+    control.show()
+    control.focus()
+  }
+  app.on('second-instance', comeForward)
   // The operator display is the one the control window is on: it opens on the primary display, then follows the window.
   // The library and workspace are written after every change; the service lives in its .screenbuddy file (13.11).
   const folder = app.getPath('userData')
@@ -74,10 +91,11 @@ function start(): void {
     .some((name) => existsSync(join(folder, name)))
   const files = workspaceFiles(folder)
   const show = runShow(displays, outputs, control, emptyService(), clock(seam.nowStart), files.appStyle, files.screens, files.library, readServiceFile, files.lowerThirds, files.themes)
+  const notice = (text: string) => show.setFile({ notice: { id: (show.state().notice?.id ?? 0) + 1, text } })
   const media = startMedia(control, show)
   const spelling = startSpelling(control, show, media.check)
   const assistant = startAssistant(control, show, folder, seam.assistantScript)
-  const mcp = controlMcp(assistant.clientDoor, spelling.check)
+  const mcp = controlMcp(assistant.clientDoor, spelling.check, app.getVersion())
   const isControl = (event: Electron.IpcMainInvokeEvent) =>
     event.sender === controlContents && event.senderFrame === event.sender.mainFrame
   ipcMain.handle('mcp:status', event => isControl(event) ? mcp.status() : { enabled: false, addresses: [] })
@@ -99,11 +117,21 @@ function start(): void {
       ? watch.enable(enabled, address) : null)
   ipcMain.handle('watch:share-stage', (event, share: unknown) =>
     isControl(event) && typeof share === 'boolean' ? watch.shareStage(share) : null)
-  control.webContents.on('render-process-gone', () => {
+  // The show lives here in main: the outputs stay as they are, and the page comes back to the show as it is now.
+  const controlPage = retry(() => {
+    if (!control.isDestroyed()) loadPage(control, 'control')
+  })
+  control.webContents.on('render-process-gone', (_event, { reason }) => {
+    // Their switches are in this page, and each start has new keys: only the operator turns them on again.
+    const off = [...(mcp.status().enabled ? ['MCP'] : []), ...(watch.status().enabled ? ['Watch'] : [])]
+    if (off.length) notice(`This window restarted. Now off: ${off.join(' and ')}. Turn on again what you need.`)
     mcp.stop()
     watch.stop()
+    if (control.isDestroyed()) return
+    console.warn(`[screen-buddy] control page failed code=${reason}`)
+    if (!controlPage.crashed()) console.warn('[screen-buddy] control page reload stopped code=CRASH_LOOP')
   })
-  show.setFile({ recent: files.recent, logo: files.logo })
+  show.setFile({ recent: files.recent, logo: files.logo, scheduleLog: files.scheduleLog })
   // The first run previews the sample service, as an untouched new service (not unsaved work).
   if (firstRun) show.act({ type: 'create_service', name: SAMPLE_NAME, sample: true })
   const offSave = show.onChange(() => files.save(show.state()))
@@ -125,7 +153,11 @@ function start(): void {
   }
   const commands = {
     save: async () => {
-      if (!session.save()) await saveAs()
+      if (session.hasFile()) session.save()
+      else await saveAs()
+    },
+    retrySave: async () => {
+      if (!session.retrySave()) await saveAs()
     },
     saveAs,
     open: async () => {
@@ -136,15 +168,38 @@ function start(): void {
     create: () => session.create(),
     sample: () => session.openSample(),
   }
-  const openInPage = (what: 'media' | 'settings') => () => {
+  const openInPage = (what: MenuTarget) => () => {
     if (!control.isDestroyed()) control.webContents.send('menu:open', what)
   }
+  // Updates (ADR-014). Reading `electronUpdater.autoUpdater` builds the real updater, so only the packaged app does.
+  const updates = mayUpdate(process.env, app.isPackaged) ? autoUpdates({
+    updater: electronUpdater.autoUpdater,
+    squirrel,
+    currentVersion: app.getVersion(),
+    send: (event) => {
+      if (!control.isDestroyed()) control.webContents.send('update:event', event)
+    },
+    installFailed: () => {
+      if (control.isDestroyed()) app.quit()
+    },
+  }) : null
+  const quitUnlessInstalling = () => {
+    // Quitting before Squirrel does would install the update but not reopen the app.
+    if (!updates?.installing()) app.quit()
+  }
+  app.on('window-all-closed', quitUnlessInstalling)
+  ipcMain.handle('update:check', (event) => isControl(event) ? updates?.checkForUpdates(false) : undefined)
+  ipcMain.handle('update:download', (event) => isControl(event) ? updates?.downloadUpdate() : undefined)
+  ipcMain.handle('update:install', (event) => {
+    if (isControl(event) && updates?.ready() && session.mayQuit(updates.installUpdate)) updates.installUpdate()
+  })
   // The shortcuts are the page's (App.tsx), so they work the same in tests; the menu only shows them.
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {
       label: app.name,
       submenu: [
         { role: 'about' },
+        { label: 'Check for Updates…', enabled: updates !== null, click: run(() => updates?.checkForUpdates(false)) },
         { type: 'separator' },
         { label: 'Settings…', accelerator: 'CmdOrCtrl+,', registerAccelerator: false, click: openInPage('settings') },
         { type: 'separator' },
@@ -187,10 +242,21 @@ function start(): void {
       ],
     },
     { role: 'windowMenu' },
+    helpMenu({
+      openExternal: (url) => shell.openExternal(url),
+      reveal: (path) => shell.showItemInFolder(path),
+      openFile: (path) => shell.openPath(path),
+      exists: existsSync,
+      shortcuts: openInPage('shortcuts'),
+      notice,
+    }, {
+      log: logFilePath(app),
+      notices: join(app.isPackaged ? process.resourcesPath : join(import.meta.dirname, '../../resources'), 'THIRD_PARTY_NOTICES.txt'),
+    }),
   ]))
   // The page's keys (⌘S, ⌘O, ⌘N) and its dialog answers. The page never names a path: the native pickers live here.
   ipcMain.handle('file:command', (_event, command: unknown) => {
-    if (command === 'save' || command === 'saveAs' || command === 'open' || command === 'create' || command === 'sample') return commands[command]()
+    if (command === 'save' || command === 'saveAs' || command === 'retrySave' || command === 'open' || command === 'create' || command === 'sample') return commands[command]()
     console.warn('[screen-buddy] file-command blocked code=UNKNOWN_COMMAND')
     return undefined
   })
@@ -199,6 +265,11 @@ function start(): void {
   })
   ipcMain.handle('template:save', (event, name: unknown) =>
     isControl(event) && typeof name === 'string' ? session.saveTemplate(name) : { ok: false, error: 'Use the control window.' })
+  ipcMain.handle('template:rename', (event, from: unknown, to: unknown) =>
+    isControl(event) && typeof from === 'string' && typeof to === 'string' ? session.renameTemplate(from, to) : { ok: false, error: 'Use the control window.' })
+  ipcMain.handle('template:delete', (event, name: unknown) => {
+    if (isControl(event) && typeof name === 'string') session.deleteTemplate(name)
+  })
   ipcMain.handle('template:create', (event, name: unknown) => {
     if (isControl(event) && typeof name === 'string') session.createFromTemplate(name)
   })
@@ -283,9 +354,19 @@ function start(): void {
     isControl(event) && typeof reference === 'string' ? findPassage(reference) : 'Use the control window.')
   // Trying a macro changes nothing; saving and running are actions.
   ipcMain.handle('macros:rehearse', (event, macro: unknown) => isControl(event) ? show.rehearse(macro) : null)
+  ipcMain.handle('schedule:rehearse', (event, date: unknown) => isControl(event) ? show.rehearseDay(isDate(date) ? date : null) : null)
   if (seam.outputHook) {
     Object.assign(globalThis, { screenBuddyE2E: { outputs: () => outputs.reports() } })
   }
+  let awake: { id: number; blocker: Blocker } | null = null
+  const stayAwake = () => {
+    const blocker = blockerNeeded(show)
+    if (blocker === (awake?.blocker ?? null)) return
+    const before = awake
+    awake = blocker && { id: powerSaveBlocker.start(blocker), blocker }
+    if (before) powerSaveBlocker.stop(before.id)
+  }
+  const offAwake = show.onChange(stayAwake)
   const unsubscribe = show.onChange(() => {
     if (!control.isDestroyed()) control.webContents.send('show:view', show.view())
   })
@@ -294,11 +375,15 @@ function start(): void {
     session.start()
   presentations.listen()
     title()
+    void updates?.checkForUpdates(true)
   })
 
   control.on('closed', () => {
     clearTimeout(settle)
+    controlPage.stop()
     unsubscribe()
+    offAwake()
+    if (awake) powerSaveBlocker.stop(awake.id)
     mcp.stop()
     assistant.stop()
     watch.stop()
@@ -310,8 +395,9 @@ function start(): void {
     presentations.stop()
     session.stop()
     app.off('before-quit', beforeQuit)
+    app.off('second-instance', comeForward)
     show.stop()
-    app.quit()
+    quitUnlessInstalling()
   })
 }
 
@@ -333,10 +419,14 @@ app.on('web-contents-created', (_event, contents) => {
   contents.session.setPermissionCheckHandler((requester, permission) => mayUse(requester, permission))
 })
 
-app
-  .whenReady()
-  .then(start)
-  .catch((error: unknown) => {
-    warn('app-start', error)
-    app.exit(1)
-  })
+// Two copies would write the same data folder and recovery file: the second one hands over to the first and quits.
+// The lock belongs to the data folder, so e2e runs with folders of their own do not meet.
+if (app.requestSingleInstanceLock()) {
+  app
+    .whenReady()
+    .then(start)
+    .catch((error: unknown) => {
+      warn('app-start', error)
+      app.exit(1)
+    })
+} else app.quit()

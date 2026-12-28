@@ -1,18 +1,20 @@
 // Control window preload: the only door from the page to the show. It passes actions in and views out, nothing else.
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AssistantBridge, AssistantCommand, AssistantView, CommandResult } from '../shared/assistant'
-import type { CheckView, FitQuestion } from '../shared/check-service'
+import type { CheckView, FitQuestion, FontQuestion } from '../shared/check-service'
 import type { SpellingSettings, SpellingView, Word } from '../shared/spelling'
 import type { McpCopyField, McpStatus } from '../shared/mcp'
 import type { WatchStatus } from '../shared/watch'
 import type { Action, ActionResult } from '../shared/model'
 import type { AudioView } from '../shared/audio'
-import type { ControlView } from '../shared/view'
+import type { ControlView, MenuTarget } from '../shared/view'
 import type { DeckRead } from '../shared/deck'
 import type { NotesDoc } from '../shared/notes'
 import type { SongFiles } from '../shared/song-import'
 import type { Passage } from '../shared/passage'
 import type { MacroInput, MacroRehearsal } from '../shared/macro'
+import type { ScheduleRehearsal } from '../shared/schedule'
+import type { UpdateEvent } from '../shared/update'
 
 type NotesRead = { ok: true; doc: NotesDoc } | { ok: false; error: string }
 
@@ -52,6 +54,8 @@ contextBridge.exposeInMainWorld('media', {
   masterVolume: (level: number): Promise<ActionResult> => ipcRenderer.invoke('audio:volume', level) as Promise<ActionResult>,
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   chooseAudio: (deviceId: string): Promise<ActionResult> => ipcRenderer.invoke('audio:choose', deviceId) as Promise<ActionResult>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  restartSound: (): Promise<ActionResult> => ipcRenderer.invoke('audio:restart') as Promise<ActionResult>,
 })
 
 // Notes import (spec 9.1): main reads the file; the page only gets the notes back for review.
@@ -93,19 +97,42 @@ contextBridge.exposeInMainWorld('macros', {
   rehearse: (macro: MacroInput): Promise<MacroRehearsal | null> => ipcRenderer.invoke('macros:rehearse', macro) as Promise<MacroRehearsal | null>,
 })
 
+// The schedule: one day of it, run on a copy of the show in main.
+contextBridge.exposeInMainWorld('schedule', {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  rehearse: (date: string | null): Promise<ScheduleRehearsal | null> => ipcRenderer.invoke('schedule:rehearse', date) as Promise<ScheduleRehearsal | null>,
+})
+
 // The service file: the page asks, main shows the native pickers and writes (13.11). Answers to the control window's questions go back by id.
 contextBridge.exposeInMainWorld('files', {
-  command: (command: 'save' | 'saveAs' | 'open' | 'create' | 'sample'): Promise<void> => ipcRenderer.invoke('file:command', command).then(() => undefined),
+  command: (command: 'save' | 'saveAs' | 'retrySave' | 'open' | 'create' | 'sample'): Promise<void> => ipcRenderer.invoke('file:command', command).then(() => undefined),
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   saveTemplate: (name: string): Promise<ActionResult> => ipcRenderer.invoke('template:save', name) as Promise<ActionResult>,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
+  renameTemplate: (from: string, to: string): Promise<ActionResult> => ipcRenderer.invoke('template:rename', from, to) as Promise<ActionResult>,
+  deleteTemplate: (name: string): Promise<void> => ipcRenderer.invoke('template:delete', name).then(() => undefined),
   createFromTemplate: (name: string): Promise<void> => ipcRenderer.invoke('template:create', name).then(() => undefined),
   answer: (askId: number, answer: string): Promise<void> => ipcRenderer.invoke('file:answer', askId, answer).then(() => undefined),
 })
 
 // Menu items that open something in the page.
 contextBridge.exposeInMainWorld('menu', {
-  onOpen(listener: (what: 'media' | 'settings') => void): void {
-    ipcRenderer.on('menu:open', (_event, what: 'media' | 'settings') => listener(what))
+  onOpen(listener: (what: MenuTarget) => void): void {
+    ipcRenderer.on('menu:open', (_event, what: MenuTarget) => listener(what))
+  },
+})
+
+// App updates: main checks, downloads and installs; the page shows the card.
+contextBridge.exposeInMainWorld('updates', {
+  checkForUpdates: (): Promise<void> => ipcRenderer.invoke('update:check').then(() => undefined),
+  downloadUpdate: (): Promise<void> => ipcRenderer.invoke('update:download').then(() => undefined),
+  installUpdate: (): Promise<void> => ipcRenderer.invoke('update:install').then(() => undefined),
+  onUpdate(listener: (event: UpdateEvent) => void): () => void {
+    const push = (_event: unknown, update: UpdateEvent) => listener(update)
+    ipcRenderer.on('update:event', push)
+    return () => {
+      ipcRenderer.off('update:event', push)
+    }
   },
 })
 
@@ -137,7 +164,7 @@ contextBridge.exposeInMainWorld('spelling', {
   },
 })
 
-// Check service (spec 12.5): main runs the pass; the page shows it, and measures slide text when main asks.
+// Check service (spec 12.5): main runs the pass; the page shows it, and measures slide text and looks for fonts when main asks.
 contextBridge.exposeInMainWorld('check', {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- answered by our own main process
   view: (): Promise<CheckView> => ipcRenderer.invoke('check:view') as Promise<CheckView>,
@@ -149,7 +176,10 @@ contextBridge.exposeInMainWorld('check', {
   onMeasure(listener: (question: FitQuestion) => void): void {
     ipcRenderer.on('check:measure', (_event, question: FitQuestion) => listener(question))
   },
-  measured: (id: number, tooLong: boolean[]): void => ipcRenderer.send('check:measured', id, tooLong),
+  onFonts(listener: (question: FontQuestion) => void): void {
+    ipcRenderer.on('check:fonts', (_event, question: FontQuestion) => listener(question))
+  },
+  answered: (id: number, answers: boolean[]): void => ipcRenderer.send('check:answered', id, answers),
 })
 
 // Watching the screens from other devices: the switch, who is watching, and how to connect.

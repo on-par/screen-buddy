@@ -1,7 +1,7 @@
 // Electron side of spelling and Check service: the control window's IPC, and asking it to measure slide text.
 // A thin adapter: the decisions are in spelling.ts, check-service.ts and check-rules.ts.
 import { app, ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
-import type { CheckView, FitQuestion } from '../shared/check-service'
+import type { CheckView, FitQuestion, FontQuestion } from '../shared/check-service'
 import { isSpellingLanguage, type SpellingSettings } from '../shared/spelling'
 import { serviceCheck, type CheckPorts } from './check-service'
 import { bundledDictionary } from './dictionaries'
@@ -9,7 +9,7 @@ import type { Show } from './outputs'
 import { runSpelling } from './spelling'
 import { spellingFile } from './spelling-store'
 
-/** How long the page gets to measure a service's slides. */
+/** How long the page gets to answer about a service's slides or fonts. */
 const MEASURE_MS = 10_000
 /** The longest text checked at once: well past the 10,000 words of spec 12.7. */
 const MAX_TEXT = 1_000_000
@@ -34,26 +34,28 @@ export function startSpelling(control: BrowserWindow, show: Show, media: CheckPo
   }
 
   let lastQuestion = 0
-  const waiting = new Map<number, (tooLong: boolean[]) => void>()
+  const waiting = new Map<number, (answers: boolean[]) => void>()
   const loaded = new Promise<void>((resolve) => { control.webContents.once('did-finish-load', () => resolve()) })
-  const tooLong = async (slides: FitQuestion['slides']): Promise<boolean[]> => {
+  const ask = async (channel: 'check:measure' | 'check:fonts', question: Omit<FitQuestion, 'id'> | Omit<FontQuestion, 'id'>): Promise<boolean[]> => {
     await loaded
     const id = ++lastQuestion
     let timer: ReturnType<typeof setTimeout> | undefined
     return await new Promise<boolean[]>((resolve, reject) => {
       waiting.set(id, resolve)
-      timer = setTimeout(() => reject(Object.assign(new Error('The page did not measure.'), { code: 'NO_ANSWER' })), MEASURE_MS)
-      send('check:measure', { id, slides } satisfies FitQuestion)
+      timer = setTimeout(() => reject(Object.assign(new Error('The page did not answer.'), { code: 'NO_ANSWER' })), MEASURE_MS)
+      send(channel, { id, ...question })
     }).finally(() => {
       clearTimeout(timer)
       waiting.delete(id)
     })
   }
-  const check = serviceCheck(show, spelling, { media, tooLong })
+  const check = serviceCheck(show, spelling, {
+    media, tooLong: (slides) => ask('check:measure', { slides }), fontsMissing: (families) => ask('check:fonts', { families }),
+  })
 
   const isControl = (event: IpcMainInvokeEvent | IpcMainEvent) =>
     !control.isDestroyed() && event.sender === control.webContents && event.senderFrame === event.sender.mainFrame
-  ipcMain.on('check:measured', (event, id: unknown, answers: unknown) => {
+  ipcMain.on('check:answered', (event, id: unknown, answers: unknown) => {
     if (isControl(event) && typeof id === 'number' && Array.isArray(answers)) waiting.get(id)?.(answers.map((a) => a === true))
   })
   ipcMain.handle('spelling:view', () => spelling.view())

@@ -13,6 +13,7 @@ import { warn } from '../../shared/warn'
 import type { CheckPorts } from '../check-service'
 import type { Show } from '../outputs'
 import { loadPage, securePreferences } from '../pages'
+import { retry } from '../retry'
 import { audioCue, audioMayUse, runAudio, type AudioOutputPort, type ChoiceStore } from './audio-output'
 import { importOutcome, parseProbe, type ProbeResult } from './media-import'
 import { slideDrop, referencedPaths } from './media-show'
@@ -107,9 +108,12 @@ export function startMedia(control: BrowserWindow, show: Show): { check: CheckPo
   loadPage(audioWindow, 'audio')
 
   let devices: AudioDevice[] = []
+  /** The page died too often and stays down until Restart sound. */
+  let stopped = false
   const deviceListeners = new Set<() => void>()
   const port: AudioOutputPort = {
     list: () => devices,
+    stopped: () => stopped,
     onChange(listener) {
       deviceListeners.add(listener)
       return () => deviceListeners.delete(listener)
@@ -123,6 +127,23 @@ export function startMedia(control: BrowserWindow, show: Show): { check: CheckPo
       const { deviceId, label } = d
       return isOutputId(deviceId) && typeof label === 'string' ? [{ deviceId, label }] : []
     })
+    stopped = false
+    for (const listener of deviceListeners) listener()
+  })
+
+  // The plan lives here in main and follows the clock, so a page that comes back goes on where the sound should be now.
+  const loadAudio = () => {
+    if (!audioWindow.isDestroyed()) loadPage(audioWindow, 'audio')
+  }
+  const audioReload = retry(loadAudio)
+  audioPage.on('render-process-gone', (_event, { reason }) => {
+    if (audioWindow.isDestroyed()) return
+    console.warn(`[screen-buddy] audio page failed code=${reason}`)
+    if (audioReload.crashed()) return
+    console.warn('[screen-buddy] audio page reload stopped code=CRASH_LOOP')
+    // No page, no outputs: the operator sees that sound stopped, with Restart sound.
+    devices = []
+    stopped = true
     for (const listener of deviceListeners) listener()
   })
 
@@ -343,12 +364,22 @@ export function startMedia(control: BrowserWindow, show: Show): { check: CheckPo
   })
   ipcMain.handle('audio:view', audioView)
   ipcMain.handle('audio:volume', (event, level: unknown) => isControl(event) ? audio.setMasterVolume(level) : denied)
+  // It gets every try again, and plays only what the show's plan has playing now.
+  ipcMain.handle('audio:restart', (event): ActionResult => {
+    if (!isControl(event)) return denied
+    if (stopped) {
+      audioReload.stop()
+      loadAudio()
+    }
+    return { ok: true }
+  })
   ipcMain.handle('audio:choose', (event, deviceId: unknown) => isControl(event) ? audio.choose(deviceId) : denied)
 
   return {
     check,
     stop() {
       clearTimeout(toneTimer)
+      audioReload.stop()
       offShow()
       offAudio()
       audio.stop()

@@ -47,6 +47,27 @@ test('AC 48, 49: ⌘S writes one file that reopens exactly; after a crash, Resto
   await expect(launched.control.getByRole('dialog')).toHaveCount(0)
 })
 
+test('after a crash, a saved service that is damaged offers the last autosave', async () => {
+  launched = await launch()
+  const { control, userData } = launched
+  const file = join(mkdtempSync(join(tmpdir(), 'screen-buddy-services-')), 'Sunday.screenbuddy')
+  await addSong(control, 'Grace', 'Amazing grace')
+  await pickNext(launched, 'save', file)
+  await control.keyboard.press('Meta+S')
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Sunday')
+  await addSong(control, 'Doxology', 'Praise God')
+  await expect.poll(() => existsSync(recovery(userData)), { timeout: 4000 }).toBe(true)
+  process.kill(launched.app.process().pid ?? 0, 'SIGKILL')
+  await launched.app.waitForEvent('close')
+  writeFileSync(file, '{broken')
+
+  launched = await launch(undefined, undefined, userData)
+  await launched.control.getByRole('dialog', { name: 'Restore last session?' }).getByRole('button', { name: "Don't restore" }).click()
+  await launched.control.getByRole('dialog', { name: "This service can't be opened." }).getByRole('button', { name: 'Open last autosave' }).click()
+  await expect(tabs(launched)).toHaveText(['Grace', 'Doxology'])
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Sunday •')
+})
+
 test("AC 50, 51: a broken file or one from a newer version can't be opened and is left byte for byte", async () => {
   launched = await launch()
   const dir = mkdtempSync(join(tmpdir(), 'screen-buddy-services-'))
@@ -77,6 +98,15 @@ test("AC 54: a failed save says so and the work stays open", async () => {
   await expect(launched.control.getByRole('status').filter({ hasText: "Couldn't save. Your work is still open." })).toBeVisible()
   await expect(tabs(launched)).toHaveText(['Grace'])
   await expect.poll(() => launched.title()).toBe('Screen Buddy – Untitled service •')
+  // The toast tries the same place again, or asks for another.
+  const toast = launched.control.getByRole('status').filter({ hasText: "Couldn't save." })
+  await toast.getByRole('button', { name: 'Try again' }).click()
+  await expect(toast).toBeVisible()
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Untitled service •')
+  await pickNext(launched, 'save', join(mkdtempSync(join(tmpdir(), 'screen-buddy-services-')), 'Elsewhere.screenbuddy'))
+  await toast.getByRole('button', { name: 'Save As…' }).click()
+  await expect.poll(() => launched.title()).toBe('Screen Buddy – Elsewhere')
+  await expect(toast).toHaveCount(0)
   chmodSync(dir, 0o700)
 })
 
