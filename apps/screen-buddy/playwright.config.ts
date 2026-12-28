@@ -6,6 +6,8 @@ export default defineConfig({
   timeout: 180_000,
   expect: { timeout: 20_000 },
   retries: 0,
+  // One app at a time. fullyParallel lets CI split the run by test, not by file, so its runners get even shares.
   workers: 1,
+  fullyParallel: true,
   reporter: 'list',
 })

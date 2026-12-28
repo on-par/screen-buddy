@@ -42,7 +42,7 @@ e2e runs headless by default (`SCREEN_BUDDY_HEADLESS=1`: windows open and draw b
 
 The pre-commit hook (`.githooks/pre-commit`) runs `oxlint --fix` on staged TypeScript and stages the fixes. `npm install` turns it on (root `prepare` sets `core.hooksPath`).
 
-CI runs on Linux, in two required checks: `verify-linux` (`scripts/verify typecheck lint schema test`) and `e2e-linux` (the e2e tests under `xvfb-run`, split over two runners). Both must pass before merging. CI checks no macOS window behaviour and builds no package: run `scripts/verify e2e` on a Mac before merging window changes.
+CI runs on Linux, in two required checks: `verify-linux` (`scripts/verify typecheck lint schema test`) and `e2e-linux` (the e2e tests under `xvfb-run`, split over several runners). Both must pass before merging. CI checks no macOS window behaviour and builds no package: run `scripts/verify e2e` on a Mac before merging window changes.
 
 `npm run package -w screen-buddy` builds an unsigned arm64 `Screen Buddy.app`, `.zip`, `.dmg` and `latest-mac.yml` into `apps/screen-buddy/dist` (electron-builder, with Electron at the version in `package.json`, no signing). Only `electron-updater` ships as a package; Vite bundles the rest into `out/`, so a new dependency is also excluded under `build.files`. `node scripts/verify-update-feed.mjs` then checks the update feed against the files.
 
