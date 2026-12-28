@@ -48,7 +48,7 @@ CI runs on Linux, in two required checks: `verify-linux` (`scripts/verify typech
 
 ## Release
 
-`scripts/release patch` puts a new version on a branch for a pull request. On an up-to-date `main`, `scripts/release` tags that version and waits for the release workflow, which signs, notarizes and publishes. Try either with `--dry-run`. ADR-014 has the steps, the one-time setup and the secret names. The workflow file is not in the repository yet, and `scripts/release` refuses to tag without it. Never tag a release by hand.
+`scripts/release patch` puts a new version on a branch for a pull request. On an up-to-date `main`, `scripts/release` tags that version and waits for the release workflow, which signs, notarizes and publishes. Try either with `--dry-run`. ADR-014 has the steps, the one-time setup and the secret names. The workflow has not made a release yet. Never tag a release by hand.
 
 ## Rules
 

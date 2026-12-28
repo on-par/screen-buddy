@@ -25,7 +25,7 @@ Volunteers will not watch a releases page, so the app has to offer new versions 
 
 ## Releasing
 
-`scripts/release` cuts a release and `.github/workflows/release.yml` makes it. Sound Buddy works the same way. **The workflow file is not in the repository yet:** the owner has to add it before the first release.
+`scripts/release` cuts a release and `.github/workflows/release.yml` makes it. Sound Buddy works the same way. The workflow has not made a release yet, so watch the first one.
 
 1. `scripts/release patch` (or `minor`, `major`, `1.2.3`) commits the new version on a branch of its own. Merge it by pull request: nothing is pushed to `main` directly. Skip this when `main` already holds a version that is not released yet.
 2. On an up-to-date `main`, `scripts/release` runs `scripts/verify`, tags the commit, pushes the tag and waits. `--dry-run` shows what would happen and changes nothing. It refuses to tag when the workflow file is missing.

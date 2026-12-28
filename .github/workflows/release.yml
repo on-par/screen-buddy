@@ -1,0 +1,127 @@
+name: Release
+
+# Builds, signs, notarizes and publishes the macOS app for a v* tag (ADR-014). Cut one with scripts/release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # Apart from the build, so the tests run without the secrets and without write access.
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - run: scripts/verify
+
+  publish:
+    needs: verify
+    # Apple Silicon, like the app.
+    runs-on: macos-15
+    # Most of it is waiting for Apple.
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Check that the tag is the app's version
+        run: |
+          VERSION="$(node -p 'require("./apps/screen-buddy/package.json").version')"
+          [ "$GITHUB_REF_NAME" = "v$VERSION" ] || { echo "The tag is $GITHUB_REF_NAME and the app is $VERSION" >&2; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Check that every signing secret is set
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: node scripts/ci-signing.mjs check-secrets
+
+      - run: npm ci
+      # npm ci does not download Electron itself, and the build packs the copy in node_modules.
+      - run: npx --no-install install-electron
+
+      - name: Import the certificate into a temporary keychain
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -o pipefail
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          CERT="$RUNNER_TEMP/signing.p12"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 24)"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          printf '%s' "$APPLE_CERT_P12_BASE64" | base64 --decode > "$CERT"
+          security import "$CERT" -k "$KEYCHAIN" -P "$APPLE_CERT_PASSWORD" -f pkcs12 -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$CERT"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          # codesign looks only in the keychains on this list.
+          security list-keychains -d user -s "$KEYCHAIN" "$HOME/Library/Keychains/login.keychain-db"
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | node scripts/ci-signing.mjs identity)"
+          # electron-builder wants the name without its prefix.
+          echo "SIGNING_IDENTITY=${IDENTITY#Developer ID Application: }" >> "$GITHUB_ENV"
+          echo "CSC_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+
+      - name: Build, sign, notarize and staple
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: npm run package -w screen-buddy -- -c.mac.identity="$SIGNING_IDENTITY" -c.mac.notarize=true -c.forceCodeSigning=true
+
+      - name: Delete the temporary keychain
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/signing.p12"
+          if [ -f "$RUNNER_TEMP/signing.keychain-db" ]; then security delete-keychain "$RUNNER_TEMP/signing.keychain-db"; fi
+
+      - name: Check the signatures and Apple's tickets
+        working-directory: apps/screen-buddy/dist
+        run: |
+          APP="mac-arm64/Screen Buddy.app"
+          DMG="Screen.Buddy-$VERSION-arm64-mac.dmg"
+          codesign --verify --deep --strict "$APP"
+          xcrun stapler validate "$APP"
+          xcrun stapler validate "$DMG"
+          spctl --assess --type execute --verbose=4 "$APP"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG"
+
+      - name: Check the update feed
+        run: node scripts/verify-update-feed.mjs
+
+      # gh keeps the release a draft until every file is up, and stops when one is missing.
+      - name: Publish
+        working-directory: apps/screen-buddy/dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo on-par/screen-buddy --verify-tag --latest \
+            --title "Screen Buddy $VERSION" --generate-notes \
+            "Screen.Buddy-$VERSION-arm64-mac.dmg" \
+            "Screen.Buddy-$VERSION-arm64-mac.zip" \
+            "Screen.Buddy-$VERSION-arm64-mac.zip.blockmap" \
+            latest-mac.yml
