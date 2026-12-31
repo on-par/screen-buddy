@@ -1,0 +1,7 @@
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+# Your signing team, for a real iPad: DEVELOPMENT_TEAM = …
+Local.xcconfig

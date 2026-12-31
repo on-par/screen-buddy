@@ -1,0 +1,3 @@
+// Signing stays out of the repo. To run on a real device, put DEVELOPMENT_TEAM = <your team> in
+// apps/screen-buddy-ios/Local.xcconfig (git ignores it). Simulator builds need no team.
+#include? "../Local.xcconfig"
